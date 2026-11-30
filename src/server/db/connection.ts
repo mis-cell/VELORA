@@ -17,6 +17,9 @@ const SENSITIVE_COLUMNS = new Set([
 ]);
 
 export function getDbPath(): string {
+  if (process.env.VELORA_SQLITE_PATH === ':memory:') {
+    return ':memory:';
+  }
   return process.env.VELORA_SQLITE_PATH
     ? path.resolve(process.cwd(), process.env.VELORA_SQLITE_PATH)
     : path.resolve(process.cwd(), 'data', 'velora.db');
