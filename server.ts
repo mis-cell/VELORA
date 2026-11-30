@@ -6,6 +6,12 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { createServer as createViteServer } from 'vite';
 import { getDb, resetCorruptedDb } from './src/server/db/connection.ts';
+import {
+  closePostgresBridge,
+  getPostgresStatus,
+  initializePostgresBridge,
+  syncChangesToPostgres,
+} from './src/server/db/postgresBridge.ts';
 import { initializeSchema } from './src/server/db/schema.ts';
 import { seedEnterpriseDatabase } from './src/server/db/seed.ts';
 import { requestIdMiddleware } from './src/server/security/auth.ts';
@@ -48,17 +54,34 @@ export function createVeloraApp() {
   app.use(express.json({ limit: '5mb' }));
   app.use(requestIdMiddleware);
 
+  // Live write-through sync to isolated PostgreSQL `sale` database on every mutating API call
+  app.use('/api/v1', (req, res, next) => {
+    if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS') {
+      res.on('finish', () => {
+        if (res.statusCode < 400) {
+          void syncChangesToPostgres();
+        }
+      });
+    }
+    next();
+  });
+
   // Health & Readiness endpoints
   app.get('/api/v1/health', (_req, res) => {
     try {
       const db = getDb();
       const check = db.prepare('SELECT 1 AS ok').get() as { ok: number };
+      const pgStatus = getPostgresStatus();
       res.json({
         status: check.ok === 1 ? 'healthy' : 'degraded',
         app: 'Velora',
         company: 'Bally Jute Company Limited',
         architecture: 'Single-Mill Enterprise Sales ERP',
         version: '2.0.0',
+        database: pgStatus.connected
+          ? `PostgreSQL (${pgStatus.database} / ${pgStatus.schema})`
+          : 'SQLite (standalone)',
+        postgres: pgStatus,
         timestamp: new Date().toISOString(),
         timezone: process.env.APP_TIMEZONE || 'Asia/Kolkata',
       });
@@ -114,6 +137,7 @@ export function createVeloraApp() {
 }
 
 async function startServer() {
+  await initializePostgresBridge();
   const app = createVeloraApp();
   const isProd = process.env.NODE_ENV === 'production';
   const port = Number(process.env.PORT) || 3000;
@@ -142,7 +166,9 @@ async function startServer() {
   });
 
   const shutdown = () => {
-    server.close(() => process.exit(0));
+    void closePostgresBridge().finally(() => {
+      server.close(() => process.exit(0));
+    });
   };
   process.on('SIGTERM', shutdown);
   process.on('SIGINT', shutdown);

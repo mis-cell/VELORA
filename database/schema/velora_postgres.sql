@@ -1,461 +1,1601 @@
 -- =============================================================================
 -- Velora — Enterprise Sales & Distribution ERP (Single-Mill Architecture)
 -- Exclusive Installation: Bally Jute Company Limited
--- Target Database: sale (STRICTLY ENFORCED — NEVER alters any other database)
+-- PostgreSQL Server: BJCL (Ubuntu 24.04 Local Server 192.168.1.6)
+-- Target Database: sale (STRICTLY ENFORCED — NEVER touches SQC, bjcl_db, production)
 -- Target Schema:   velora
+-- Total Tables:    87 complete Velora ERP tables & fields
 -- =============================================================================
 
 DO $$
 BEGIN
   IF current_database() <> 'sale' THEN
-    RAISE EXCEPTION 'SAFETY ABORT: Velora schema installation is strictly restricted to individual database "sale". Connected to "%". No existing databases were modified.', current_database();
+    RAISE EXCEPTION 'SAFETY ABORT: Velora schema installation is strictly restricted to individual database "sale". Connected to "%". Existing databases (SQC, bjcl_db, production) were NOT modified.', current_database();
   END IF;
 END $$;
 
 CREATE SCHEMA IF NOT EXISTS velora;
-SET search_path TO velora;
+SET search_path TO velora, public;
 
--- 1. Protected Singleton Application Configuration (Replaces Company & Mill Masters)
-CREATE TABLE IF NOT EXISTS velora.app_configuration (
-  id SMALLINT PRIMARY KEY DEFAULT 1 CHECK (id = 1),
-  software_name VARCHAR(64) NOT NULL DEFAULT 'Velora',
-  company_name VARCHAR(200) NOT NULL DEFAULT 'Bally Jute Company Limited',
-  mill_name VARCHAR(200) NOT NULL DEFAULT 'Bally Jute Company Limited',
-  gstin VARCHAR(20) NOT NULL DEFAULT '19AABCB1234F1Z5',
-  pan VARCHAR(16) NOT NULL DEFAULT 'AABCB1234F',
-  cin VARCHAR(32) NOT NULL DEFAULT 'L17232WB1919PLC003456',
-  registered_address TEXT NOT NULL DEFAULT '5, Bally Jute Mill Road, Bally, Howrah, West Bengal - 711201, India',
-  state VARCHAR(80) NOT NULL DEFAULT 'West Bengal',
-  state_code VARCHAR(8) NOT NULL DEFAULT '19',
-  phone VARCHAR(40) NOT NULL DEFAULT '+91-33-2654-1200',
-  email VARCHAR(160) NOT NULL DEFAULT 'sales@ballyjute.co.in',
-  website VARCHAR(160) NOT NULL DEFAULT 'https://ballyjute.co.in',
-  base_currency VARCHAR(8) NOT NULL DEFAULT 'INR',
-  invoice_prefix VARCHAR(16) NOT NULL DEFAULT 'INV',
-  contract_prefix VARCHAR(16) NOT NULL DEFAULT 'SD',
-  bale_prefix VARCHAR(16) NOT NULL DEFAULT 'BL',
-  updated_by VARCHAR(80),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+-- Table: velora.application_settings (6 columns)
+CREATE TABLE IF NOT EXISTS velora."application_settings" (
+  "key" TEXT PRIMARY KEY,
+  "value" TEXT,
+  "category" TEXT,
+  "description" TEXT,
+  "updated_by" TEXT,
+  "updated_at" TEXT
 );
 
-INSERT INTO velora.app_configuration (id) VALUES (1) ON CONFLICT (id) DO NOTHING;
-
--- 2. Reference Masters (Departments, Financial Years, Multiple Godowns)
-CREATE TABLE IF NOT EXISTS velora.departments (
-  id VARCHAR(64) PRIMARY KEY,
-  code VARCHAR(32) NOT NULL UNIQUE,
-  name VARCHAR(120) NOT NULL,
-  status VARCHAR(24) NOT NULL DEFAULT 'Active'
+-- Table: velora.approval_requests (21 columns)
+CREATE TABLE IF NOT EXISTS velora."approval_requests" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "mill_id" TEXT,
+  "document_number" TEXT,
+  "entity_type" TEXT,
+  "entity_id" TEXT,
+  "module_code" TEXT,
+  "title" TEXT,
+  "requested_by" TEXT,
+  "requested_by_id" TEXT,
+  "amount_inr" DOUBLE PRECISION,
+  "quantity_mt" DOUBLE PRECISION,
+  "current_level" BIGINT,
+  "total_levels" BIGINT,
+  "approver_role" TEXT,
+  "escalation_due_at" TEXT,
+  "status" TEXT,
+  "decision_by" TEXT,
+  "decision_at" TEXT,
+  "decision_remarks" TEXT,
+  "created_at" TEXT
 );
 
-CREATE TABLE IF NOT EXISTS velora.financial_years (
-  id VARCHAR(64) PRIMARY KEY,
-  code VARCHAR(32) NOT NULL UNIQUE,
-  label VARCHAR(64) NOT NULL,
-  start_date DATE NOT NULL,
-  end_date DATE NOT NULL,
-  is_active BOOLEAN NOT NULL DEFAULT FALSE
+-- Table: velora.audit_logs (16 columns)
+CREATE TABLE IF NOT EXISTS velora."audit_logs" (
+  "id" TEXT PRIMARY KEY,
+  "user_id" TEXT,
+  "username" TEXT,
+  "action" TEXT,
+  "module_code" TEXT,
+  "record_id" TEXT,
+  "document_number" TEXT,
+  "company_id" TEXT,
+  "mill_id" TEXT,
+  "previous_value" TEXT,
+  "new_value" TEXT,
+  "ip_address" TEXT,
+  "request_id" TEXT,
+  "result" TEXT,
+  "reason" TEXT,
+  "created_at" TEXT
 );
 
-CREATE TABLE IF NOT EXISTS velora.godowns (
-  id VARCHAR(64) PRIMARY KEY,
-  code VARCHAR(32) NOT NULL UNIQUE,
-  name VARCHAR(160) NOT NULL,
-  godown_type VARCHAR(48) NOT NULL DEFAULT 'Finished Goods',
-  capacity_mt NUMERIC(14,3) NOT NULL DEFAULT 0,
-  capacity_bales INTEGER NOT NULL DEFAULT 0,
-  incharge_name VARCHAR(120),
-  bin_zones VARCHAR(160),
-  status VARCHAR(24) NOT NULL DEFAULT 'Active',
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+-- Table: velora.backup_history (9 columns)
+CREATE TABLE IF NOT EXISTS velora."backup_history" (
+  "id" TEXT PRIMARY KEY,
+  "file_name" TEXT,
+  "target_database" TEXT,
+  "size_bytes" BIGINT,
+  "backup_type" TEXT,
+  "integrity_status" TEXT,
+  "triggered_by" TEXT,
+  "status" TEXT,
+  "created_at" TEXT
 );
 
--- 3. Security, Users, Roles & 22-Action Deny-by-Default RBAC
-CREATE TABLE IF NOT EXISTS velora.roles (
-  id VARCHAR(64) PRIMARY KEY,
-  code VARCHAR(64) NOT NULL UNIQUE,
-  name VARCHAR(120) NOT NULL,
-  description TEXT,
-  is_system BOOLEAN NOT NULL DEFAULT FALSE,
-  is_admin BOOLEAN NOT NULL DEFAULT FALSE,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+-- Table: velora.bales (27 columns)
+CREATE TABLE IF NOT EXISTS velora."bales" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "mill_id" TEXT,
+  "document_number" TEXT,
+  "barcode_qr" TEXT,
+  "lot_number" TEXT,
+  "batch_id" TEXT,
+  "product_id" TEXT,
+  "press_date" TEXT,
+  "press_shift" TEXT,
+  "press_machine" TEXT,
+  "packing_spec" TEXT,
+  "bags_per_bale" BIGINT,
+  "gross_weight_kg" DOUBLE PRECISION,
+  "tare_weight_kg" DOUBLE PRECISION,
+  "net_weight_kg" DOUBLE PRECISION,
+  "avg_bag_weight_g" DOUBLE PRECISION,
+  "godown_id" TEXT,
+  "bin_location" TEXT,
+  "inspection_status" TEXT,
+  "stock_status" TEXT,
+  "government_order_id" TEXT,
+  "delivery_order_id" TEXT,
+  "dispatch_id" TEXT,
+  "remarks" TEXT,
+  "status" TEXT,
+  "created_at" TEXT
 );
 
-CREATE TABLE IF NOT EXISTS velora.users (
-  id VARCHAR(64) PRIMARY KEY,
-  employee_code VARCHAR(40) NOT NULL UNIQUE,
-  full_name VARCHAR(140) NOT NULL,
-  username VARCHAR(64) NOT NULL UNIQUE,
-  email VARCHAR(160) NOT NULL UNIQUE,
-  mobile VARCHAR(32),
-  designation VARCHAR(100),
-  department_id VARCHAR(64) REFERENCES velora.departments(id),
-  role_id VARCHAR(64) NOT NULL REFERENCES velora.roles(id),
-  password_hash TEXT NOT NULL,
-  password_salt TEXT NOT NULL,
-  must_change_password BOOLEAN NOT NULL DEFAULT FALSE,
-  mfa_enabled BOOLEAN NOT NULL DEFAULT FALSE,
-  status VARCHAR(24) NOT NULL DEFAULT 'Active',
-  failed_login_count INTEGER NOT NULL DEFAULT 0,
-  locked_until TIMESTAMPTZ,
-  account_expires_at TIMESTAMPTZ,
-  last_login_at TIMESTAMPTZ,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+-- Table: velora.broker_commission_accruals (18 columns)
+CREATE TABLE IF NOT EXISTS velora."broker_commission_accruals" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "document_number" TEXT,
+  "broker_id" TEXT,
+  "contract_id" TEXT,
+  "invoice_id" TEXT,
+  "accrual_date" TEXT,
+  "eligible_sales_inr" DOUBLE PRECISION,
+  "eligible_qty_mt" DOUBLE PRECISION,
+  "commission_basis" TEXT,
+  "commission_rate" DOUBLE PRECISION,
+  "commission_amount_inr" DOUBLE PRECISION,
+  "tds_inr" DOUBLE PRECISION,
+  "net_payable_inr" DOUBLE PRECISION,
+  "paid_date" TEXT,
+  "payment_ref" TEXT,
+  "status" TEXT,
+  "created_at" TEXT
 );
 
-CREATE TABLE IF NOT EXISTS velora.role_permissions (
-  id VARCHAR(64) PRIMARY KEY,
-  role_id VARCHAR(64) NOT NULL REFERENCES velora.roles(id) ON DELETE CASCADE,
-  module_code VARCHAR(64) NOT NULL,
-  action VARCHAR(32) NOT NULL,
-  granted BOOLEAN NOT NULL DEFAULT TRUE,
-  UNIQUE (role_id, module_code, action)
+-- Table: velora.brokerage_rules (12 columns)
+CREATE TABLE IF NOT EXISTS velora."brokerage_rules" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "code" TEXT,
+  "broker_id" TEXT,
+  "product_category" TEXT,
+  "basis" TEXT,
+  "rate_value" DOUBLE PRECISION,
+  "eligibility_stage" TEXT,
+  "valid_from" TEXT,
+  "valid_to" TEXT,
+  "status" TEXT,
+  "created_at" TEXT
 );
 
-CREATE TABLE IF NOT EXISTS velora.user_permissions (
-  id VARCHAR(64) PRIMARY KEY,
-  user_id VARCHAR(64) NOT NULL REFERENCES velora.users(id) ON DELETE CASCADE,
-  module_code VARCHAR(64) NOT NULL,
-  action VARCHAR(32) NOT NULL,
-  effect VARCHAR(16) NOT NULL CHECK (effect IN ('allow', 'deny')),
-  updated_by VARCHAR(64),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  UNIQUE (user_id, module_code, action)
+-- Table: velora.brokers (15 columns)
+CREATE TABLE IF NOT EXISTS velora."brokers" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "code" TEXT,
+  "name" TEXT,
+  "territory_id" TEXT,
+  "gstin" TEXT,
+  "pan" TEXT,
+  "contact_person" TEXT,
+  "email" TEXT,
+  "phone" TEXT,
+  "commission_basis" TEXT,
+  "commission_rate" DOUBLE PRECISION,
+  "settlement_trigger" TEXT,
+  "status" TEXT,
+  "created_at" TEXT
 );
 
-CREATE TABLE IF NOT EXISTS velora.user_sessions (
-  id VARCHAR(64) PRIMARY KEY,
-  user_id VARCHAR(64) NOT NULL REFERENCES velora.users(id) ON DELETE CASCADE,
-  token_hash VARCHAR(128) NOT NULL UNIQUE,
-  ip_address VARCHAR(64),
-  user_agent VARCHAR(255),
-  remember_me BOOLEAN NOT NULL DEFAULT FALSE,
-  expires_at TIMESTAMPTZ NOT NULL,
-  revoked_at TIMESTAMPTZ,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+-- Table: velora.commercial_terms (8 columns)
+CREATE TABLE IF NOT EXISTS velora."commercial_terms" (
+  "id" TEXT PRIMARY KEY,
+  "code" TEXT,
+  "name" TEXT,
+  "incoterm" TEXT,
+  "freight_responsibility" TEXT,
+  "insurance_responsibility" TEXT,
+  "description" TEXT,
+  "status" TEXT
 );
 
-CREATE TABLE IF NOT EXISTS velora.audit_logs (
-  id VARCHAR(64) PRIMARY KEY,
-  user_id VARCHAR(64),
-  username VARCHAR(80),
-  action VARCHAR(80) NOT NULL,
-  module_code VARCHAR(64),
-  record_id VARCHAR(64),
-  document_number VARCHAR(64),
-  previous_value JSONB,
-  new_value JSONB,
-  ip_address VARCHAR(64),
-  request_id VARCHAR(64),
-  result VARCHAR(24) NOT NULL DEFAULT 'SUCCESS',
-  reason TEXT,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+-- Table: velora.companies (16 columns)
+CREATE TABLE IF NOT EXISTS velora."companies" (
+  "id" TEXT PRIMARY KEY,
+  "code" TEXT,
+  "name" TEXT,
+  "legal_name" TEXT,
+  "gstin" TEXT,
+  "pan" TEXT,
+  "cin" TEXT,
+  "state" TEXT,
+  "city" TEXT,
+  "address" TEXT,
+  "base_currency" TEXT,
+  "email" TEXT,
+  "phone" TEXT,
+  "status" TEXT,
+  "created_at" TEXT,
+  "updated_at" TEXT
 );
 
--- 4. Commercial Masters (Single-Mill: NO company_id or mill_id)
-CREATE TABLE IF NOT EXISTS velora.customers (
-  id VARCHAR(64) PRIMARY KEY,
-  code VARCHAR(32) NOT NULL UNIQUE,
-  name VARCHAR(180) NOT NULL,
-  segment VARCHAR(32) NOT NULL,
-  gstin VARCHAR(20),
-  pan VARCHAR(16),
-  kyc_status VARCHAR(32) NOT NULL DEFAULT 'Verified',
-  city VARCHAR(80),
-  state VARCHAR(80) NOT NULL DEFAULT 'West Bengal',
-  country VARCHAR(80) NOT NULL DEFAULT 'India',
-  contact_person VARCHAR(120),
-  email VARCHAR(160),
-  phone VARCHAR(40),
-  credit_limit_inr NUMERIC(18,2) NOT NULL DEFAULT 0,
-  credit_exposure_inr NUMERIC(18,2) NOT NULL DEFAULT 0,
-  sales_executive VARCHAR(120),
-  status VARCHAR(24) NOT NULL DEFAULT 'Active',
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+-- Table: velora.contract_amendments (17 columns)
+CREATE TABLE IF NOT EXISTS velora."contract_amendments" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "document_number" TEXT,
+  "contract_id" TEXT,
+  "amendment_no" BIGINT,
+  "amendment_date" TEXT,
+  "previous_qty_mt" DOUBLE PRECISION,
+  "new_qty_mt" DOUBLE PRECISION,
+  "previous_rate" DOUBLE PRECISION,
+  "new_rate" DOUBLE PRECISION,
+  "previous_valid_to" TEXT,
+  "new_valid_to" TEXT,
+  "reason" TEXT,
+  "status" TEXT,
+  "created_by" TEXT,
+  "approved_by" TEXT,
+  "created_at" TEXT
 );
 
-CREATE TABLE IF NOT EXISTS velora.brokers (
-  id VARCHAR(64) PRIMARY KEY,
-  code VARCHAR(32) NOT NULL UNIQUE,
-  name VARCHAR(180) NOT NULL,
-  gstin VARCHAR(20),
-  contact_person VARCHAR(120),
-  phone VARCHAR(40),
-  commission_basis VARCHAR(32) NOT NULL DEFAULT 'Percentage',
-  commission_rate NUMERIC(12,4) NOT NULL DEFAULT 0.75,
-  settlement_trigger VARCHAR(40) NOT NULL DEFAULT 'Invoice Posting',
-  status VARCHAR(24) NOT NULL DEFAULT 'Active'
+-- Table: velora.contract_cost_sheets (18 columns)
+CREATE TABLE IF NOT EXISTS velora."contract_cost_sheets" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "mill_id" TEXT,
+  "document_number" TEXT,
+  "contract_id" TEXT,
+  "product_id" TEXT,
+  "quantity_mt" DOUBLE PRECISION,
+  "raw_jute_cost_inr" DOUBLE PRECISION,
+  "batching_oil_stores_inr" DOUBLE PRECISION,
+  "labour_conversion_inr" DOUBLE PRECISION,
+  "power_overhead_inr" DOUBLE PRECISION,
+  "packing_baling_inr" DOUBLE PRECISION,
+  "freight_logistics_inr" DOUBLE PRECISION,
+  "brokerage_expense_inr" DOUBLE PRECISION,
+  "total_expenditure_inr" DOUBLE PRECISION,
+  "cost_per_mt_inr" DOUBLE PRECISION,
+  "status" TEXT,
+  "created_at" TEXT
 );
 
-CREATE TABLE IF NOT EXISTS velora.products (
-  id VARCHAR(64) PRIMARY KEY,
-  code VARCHAR(40) NOT NULL UNIQUE,
-  name VARCHAR(180) NOT NULL,
-  category VARCHAR(64) NOT NULL,
-  primary_uom VARCHAR(16) NOT NULL DEFAULT 'MT',
-  secondary_uom VARCHAR(16) NOT NULL DEFAULT 'BALE',
-  kg_per_secondary_unit NUMERIC(12,3) NOT NULL DEFAULT 500,
-  hsn_code VARCHAR(16) NOT NULL,
-  gst_rate_pct NUMERIC(6,2) NOT NULL DEFAULT 5.00,
-  standard_rate_inr NUMERIC(16,2) NOT NULL DEFAULT 0,
-  status VARCHAR(24) NOT NULL DEFAULT 'Active'
+-- Table: velora.contract_mill_allocations (10 columns)
+CREATE TABLE IF NOT EXISTS velora."contract_mill_allocations" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "contract_id" TEXT,
+  "mill_id" TEXT,
+  "allocated_qty_mt" DOUBLE PRECISION,
+  "produced_qty_mt" DOUBLE PRECISION,
+  "dispatched_qty_mt" DOUBLE PRECISION,
+  "target_completion_date" TEXT,
+  "status" TEXT,
+  "created_at" TEXT
 );
 
--- 5. Jute Bale Lifecycle & Barcode/QR Register
-CREATE TABLE IF NOT EXISTS velora.bales (
-  id VARCHAR(64) PRIMARY KEY,
-  bale_number VARCHAR(64) NOT NULL UNIQUE,
-  barcode VARCHAR(80) NOT NULL UNIQUE,
-  qr_payload TEXT,
-  product_id VARCHAR(64) NOT NULL REFERENCES velora.products(id),
-  godown_id VARCHAR(64) NOT NULL REFERENCES velora.godowns(id),
-  bin_location VARCHAR(48),
-  lot_number VARCHAR(64),
-  production_date DATE NOT NULL,
-  pieces_per_bale INTEGER NOT NULL DEFAULT 500,
-  gross_weight_kg NUMERIC(12,2) NOT NULL,
-  tare_weight_kg NUMERIC(12,2) NOT NULL DEFAULT 4.00,
-  net_weight_kg NUMERIC(12,2) NOT NULL CHECK (net_weight_kg > 0),
-  avg_bag_weight_g NUMERIC(10,2) NOT NULL,
-  moisture_pct NUMERIC(6,2) NOT NULL DEFAULT 14.0,
-  quality_grade VARCHAR(32) NOT NULL DEFAULT 'Grade A',
-  inspection_status VARCHAR(32) NOT NULL DEFAULT 'Passed',
-  lifecycle_status VARCHAR(32) NOT NULL DEFAULT 'In Stock',
-  allocated_order_id VARCHAR(64),
-  dispatch_id VARCHAR(64),
-  remarks TEXT,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+-- Table: velora.contract_rate_adjustments (12 columns)
+CREATE TABLE IF NOT EXISTS velora."contract_rate_adjustments" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "document_number" TEXT,
+  "contract_id" TEXT,
+  "adjustment_date" TEXT,
+  "original_rate_inr" DOUBLE PRECISION,
+  "revised_rate_inr" DOUBLE PRECISION,
+  "applicable_qty_mt" DOUBLE PRECISION,
+  "difference_value_inr" DOUBLE PRECISION,
+  "reason" TEXT,
+  "status" TEXT,
+  "created_at" TEXT
 );
 
--- 6. Sales Contracts (Sauda), Sales Orders, Delivery Orders & Government JUTE-SMART / 2026 PDLSC
-CREATE TABLE IF NOT EXISTS velora.sales_contracts (
-  id VARCHAR(64) PRIMARY KEY,
-  financial_year_id VARCHAR(64) REFERENCES velora.financial_years(id),
-  document_number VARCHAR(64) NOT NULL UNIQUE,
-  external_ref VARCHAR(120),
-  contract_date DATE NOT NULL,
-  valid_from DATE NOT NULL,
-  valid_to DATE NOT NULL,
-  customer_id VARCHAR(64) NOT NULL REFERENCES velora.customers(id),
-  broker_id VARCHAR(64) REFERENCES velora.brokers(id),
-  sales_executive VARCHAR(120),
-  contract_type VARCHAR(32) NOT NULL,
-  product_id VARCHAR(64) NOT NULL REFERENCES velora.products(id),
-  original_qty_mt NUMERIC(14,3) NOT NULL,
-  net_contract_qty_mt NUMERIC(14,3) NOT NULL,
-  delivered_qty_mt NUMERIC(14,3) NOT NULL DEFAULT 0,
-  pending_qty_mt NUMERIC(14,3) NOT NULL,
-  rate_per_mt NUMERIC(16,2) NOT NULL,
-  benchmark_rate_inr NUMERIC(16,2),
-  currency VARCHAR(8) NOT NULL DEFAULT 'INR',
-  exchange_rate NUMERIC(12,4) NOT NULL DEFAULT 1.0,
-  discount_pct NUMERIC(6,2) NOT NULL DEFAULT 0,
-  freight_per_mt NUMERIC(14,2) NOT NULL DEFAULT 0,
-  tax_pct NUMERIC(6,2) NOT NULL DEFAULT 5.0,
-  total_value_inr NUMERIC(18,2) NOT NULL,
-  qty_tolerance_pct NUMERIC(6,2) NOT NULL DEFAULT 5.0,
-  brokerage_rate NUMERIC(10,4) NOT NULL DEFAULT 0,
-  version INTEGER NOT NULL DEFAULT 1,
-  status VARCHAR(32) NOT NULL DEFAULT 'Draft',
-  approved_by VARCHAR(120),
-  created_by VARCHAR(80),
-  remarks TEXT,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+-- Table: velora.credit_debit_notes (15 columns)
+CREATE TABLE IF NOT EXISTS velora."credit_debit_notes" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "mill_id" TEXT,
+  "document_number" TEXT,
+  "note_type" TEXT,
+  "note_date" TEXT,
+  "customer_id" TEXT,
+  "invoice_id" TEXT,
+  "reason" TEXT,
+  "taxable_amount_inr" DOUBLE PRECISION,
+  "gst_amount_inr" DOUBLE PRECISION,
+  "total_amount_inr" DOUBLE PRECISION,
+  "status" TEXT,
+  "created_by" TEXT,
+  "created_at" TEXT
 );
 
-CREATE TABLE IF NOT EXISTS velora.sales_orders (
-  id VARCHAR(64) PRIMARY KEY,
-  document_number VARCHAR(64) NOT NULL UNIQUE,
-  order_type VARCHAR(32) NOT NULL,
-  contract_id VARCHAR(64) REFERENCES velora.sales_contracts(id),
-  order_date DATE NOT NULL,
-  requested_delivery_date DATE NOT NULL,
-  customer_id VARCHAR(64) NOT NULL REFERENCES velora.customers(id),
-  product_id VARCHAR(64) NOT NULL REFERENCES velora.products(id),
-  ordered_qty_mt NUMERIC(14,3) NOT NULL,
-  delivered_qty_mt NUMERIC(14,3) NOT NULL DEFAULT 0,
-  open_qty_mt NUMERIC(14,3) NOT NULL,
-  rate_per_mt NUMERIC(16,2) NOT NULL,
-  order_value_inr NUMERIC(18,2) NOT NULL,
-  credit_check_status VARCHAR(32) NOT NULL DEFAULT 'Passed',
-  stock_status VARCHAR(32) NOT NULL DEFAULT 'Available',
-  status VARCHAR(32) NOT NULL DEFAULT 'Confirmed',
-  created_by VARCHAR(80),
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+-- Table: velora.currencies (6 columns)
+CREATE TABLE IF NOT EXISTS velora."currencies" (
+  "code" TEXT PRIMARY KEY,
+  "name" TEXT,
+  "symbol" TEXT,
+  "exchange_rate_to_inr" DOUBLE PRECISION,
+  "effective_date" TEXT,
+  "status" TEXT
 );
 
-CREATE TABLE IF NOT EXISTS velora.delivery_orders (
-  id VARCHAR(64) PRIMARY KEY,
-  document_number VARCHAR(64) NOT NULL UNIQUE,
-  do_date DATE NOT NULL,
-  valid_until DATE NOT NULL,
-  sales_order_id VARCHAR(64) REFERENCES velora.sales_orders(id),
-  contract_id VARCHAR(64) REFERENCES velora.sales_contracts(id),
-  customer_id VARCHAR(64) NOT NULL REFERENCES velora.customers(id),
-  product_id VARCHAR(64) NOT NULL REFERENCES velora.products(id),
-  godown_id VARCHAR(64) REFERENCES velora.godowns(id),
-  ordered_bales INTEGER NOT NULL DEFAULT 0,
-  authorized_qty_mt NUMERIC(14,3) NOT NULL,
-  issued_qty_mt NUMERIC(14,3) NOT NULL DEFAULT 0,
-  balance_qty_mt NUMERIC(14,3) NOT NULL,
-  consignee_name VARCHAR(180),
-  destination VARCHAR(140),
-  status VARCHAR(32) NOT NULL DEFAULT 'Issued',
-  remarks TEXT,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+-- Table: velora.customer_communications (11 columns)
+CREATE TABLE IF NOT EXISTS velora."customer_communications" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "customer_id" TEXT,
+  "comm_date" TEXT,
+  "channel" TEXT,
+  "subject" TEXT,
+  "summary" TEXT,
+  "owner_name" TEXT,
+  "follow_up_date" TEXT,
+  "status" TEXT,
+  "created_at" TEXT
 );
 
-CREATE TABLE IF NOT EXISTS velora.government_orders (
-  id VARCHAR(64) PRIMARY KEY,
-  document_number VARCHAR(64) NOT NULL UNIQUE,
-  pcso_number VARCHAR(64) NOT NULL UNIQUE,
-  pcso_date DATE NOT NULL,
-  agency_name VARCHAR(160) NOT NULL,
-  customer_id VARCHAR(64) NOT NULL REFERENCES velora.customers(id),
-  product_id VARCHAR(64) NOT NULL REFERENCES velora.products(id),
-  allocated_bales INTEGER NOT NULL DEFAULT 0,
-  allocated_qty_mt NUMERIC(14,3) NOT NULL,
-  dispatched_bales INTEGER NOT NULL DEFAULT 0,
-  dispatched_qty_mt NUMERIC(14,3) NOT NULL DEFAULT 0,
-  icall_number VARCHAR(64),
-  inote_number VARCHAR(64),
-  inspection_agency VARCHAR(80) NOT NULL DEFAULT 'QCI / IJIRA',
-  inspection_status VARCHAR(32) NOT NULL DEFAULT 'Scheduled',
-  loading_supervision_required BOOLEAN NOT NULL DEFAULT FALSE,
-  pdlsc_number VARCHAR(64),
-  pdlsc_status VARCHAR(32) NOT NULL DEFAULT 'Not Required',
-  consignee_state VARCHAR(80),
-  jute_smart_sync_status VARCHAR(64) NOT NULL DEFAULT 'Configuration Required (JUTE-SMART API)',
-  status VARCHAR(32) NOT NULL DEFAULT 'Open',
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+-- Table: velora.customer_complaints (14 columns)
+CREATE TABLE IF NOT EXISTS velora."customer_complaints" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "mill_id" TEXT,
+  "document_number" TEXT,
+  "complaint_date" TEXT,
+  "customer_id" TEXT,
+  "sales_order_id" TEXT,
+  "category" TEXT,
+  "severity" TEXT,
+  "description" TEXT,
+  "resolution_notes" TEXT,
+  "owner_name" TEXT,
+  "status" TEXT,
+  "created_at" TEXT
 );
 
-CREATE TABLE IF NOT EXISTS velora.pdlsc_certificates (
-  id VARCHAR(64) PRIMARY KEY,
-  document_number VARCHAR(64) NOT NULL UNIQUE,
-  government_order_id VARCHAR(64) NOT NULL REFERENCES velora.government_orders(id) ON DELETE CASCADE,
-  pcso_number VARCHAR(64) NOT NULL,
-  inspection_agency VARCHAR(80) NOT NULL DEFAULT 'QCI / SGS',
-  supervisor_name VARCHAR(120) NOT NULL,
-  supervision_date DATE NOT NULL,
-  bales_supervised INTEGER NOT NULL,
-  sample_avg_bag_weight_g NUMERIC(10,2) NOT NULL DEFAULT 580.0,
-  moisture_checked_pct NUMERIC(6,2) NOT NULL DEFAULT 13.8,
-  wagon_or_truck_no VARCHAR(48),
-  seal_number VARCHAR(64),
-  certificate_status VARCHAR(32) NOT NULL DEFAULT 'Pending',
-  remarks TEXT,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+-- Table: velora.customer_receipts (19 columns)
+CREATE TABLE IF NOT EXISTS velora."customer_receipts" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "mill_id" TEXT,
+  "financial_year_id" TEXT,
+  "document_number" TEXT,
+  "receipt_date" TEXT,
+  "receipt_type" TEXT,
+  "customer_id" TEXT,
+  "invoice_id" TEXT,
+  "contract_id" TEXT,
+  "payment_mode" TEXT,
+  "bank_reference" TEXT,
+  "amount_inr" DOUBLE PRECISION,
+  "allocated_amount_inr" DOUBLE PRECISION,
+  "unallocated_amount_inr" DOUBLE PRECISION,
+  "status" TEXT,
+  "remarks" TEXT,
+  "created_by" TEXT,
+  "created_at" TEXT
 );
 
--- 7. Dispatches, Gate Passes, Weighbridge, GST Invoices & Receipts
-CREATE TABLE IF NOT EXISTS velora.dispatches (
-  id VARCHAR(64) PRIMARY KEY,
-  document_number VARCHAR(64) NOT NULL UNIQUE,
-  dispatch_date DATE NOT NULL,
-  contract_id VARCHAR(64) REFERENCES velora.sales_contracts(id),
-  sales_order_id VARCHAR(64) REFERENCES velora.sales_orders(id),
-  delivery_order_id VARCHAR(64) REFERENCES velora.delivery_orders(id),
-  government_order_id VARCHAR(64) REFERENCES velora.government_orders(id),
-  customer_id VARCHAR(64) NOT NULL REFERENCES velora.customers(id),
-  product_id VARCHAR(64) NOT NULL REFERENCES velora.products(id),
-  godown_id VARCHAR(64) REFERENCES velora.godowns(id),
-  vehicle_number VARCHAR(32) NOT NULL,
-  lr_number VARCHAR(64),
-  bales_loaded INTEGER NOT NULL DEFAULT 0,
-  dispatched_qty_mt NUMERIC(14,3) NOT NULL,
-  agreed_freight_inr NUMERIC(14,2) NOT NULL DEFAULT 0,
-  actual_freight_inr NUMERIC(14,2) NOT NULL DEFAULT 0,
-  pod_status VARCHAR(32) NOT NULL DEFAULT 'In Transit',
-  invoiced BOOLEAN NOT NULL DEFAULT FALSE,
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+-- Table: velora.customers (24 columns)
+CREATE TABLE IF NOT EXISTS velora."customers" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "code" TEXT,
+  "name" TEXT,
+  "segment" TEXT,
+  "gstin" TEXT,
+  "pan" TEXT,
+  "kyc_status" TEXT,
+  "territory_id" TEXT,
+  "city" TEXT,
+  "state" TEXT,
+  "country" TEXT,
+  "contact_person" TEXT,
+  "email" TEXT,
+  "phone" TEXT,
+  "payment_term_id" TEXT,
+  "credit_limit_inr" DOUBLE PRECISION,
+  "credit_exposure_inr" DOUBLE PRECISION,
+  "is_credit_blocked" BIGINT,
+  "sales_executive" TEXT,
+  "retained_from_prior_fy" BIGINT,
+  "status" TEXT,
+  "created_at" TEXT,
+  "updated_at" TEXT
 );
 
-CREATE TABLE IF NOT EXISTS velora.gate_passes (
-  id VARCHAR(64) PRIMARY KEY,
-  document_number VARCHAR(64) NOT NULL UNIQUE,
-  pass_type VARCHAR(24) NOT NULL DEFAULT 'Gate Out',
-  pass_date TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  dispatch_id VARCHAR(64) REFERENCES velora.dispatches(id),
-  delivery_order_id VARCHAR(64) REFERENCES velora.delivery_orders(id),
-  vehicle_number VARCHAR(32) NOT NULL,
-  driver_name VARCHAR(120),
-  driver_mobile VARCHAR(32),
-  bales_count INTEGER NOT NULL DEFAULT 0,
-  net_weight_kg NUMERIC(14,2) NOT NULL DEFAULT 0,
-  security_officer VARCHAR(120),
-  gate_status VARCHAR(32) NOT NULL DEFAULT 'Cleared Out',
-  remarks TEXT
+-- Table: velora.delivery_orders (22 columns)
+CREATE TABLE IF NOT EXISTS velora."delivery_orders" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "mill_id" TEXT,
+  "document_number" TEXT,
+  "do_date" TEXT,
+  "valid_until" TEXT,
+  "sales_order_id" TEXT,
+  "contract_id" TEXT,
+  "government_order_id" TEXT,
+  "customer_id" TEXT,
+  "product_id" TEXT,
+  "godown_id" TEXT,
+  "ordered_bales" BIGINT,
+  "allocated_bales" BIGINT,
+  "dispatched_bales" BIGINT,
+  "quantity_mt" DOUBLE PRECISION,
+  "transporter_id" TEXT,
+  "vehicle_number" TEXT,
+  "status" TEXT,
+  "remarks" TEXT,
+  "created_by" TEXT,
+  "created_at" TEXT
 );
 
-CREATE TABLE IF NOT EXISTS velora.weighbridge_records (
-  id VARCHAR(64) PRIMARY KEY,
-  document_number VARCHAR(64) NOT NULL UNIQUE,
-  dispatch_id VARCHAR(64) REFERENCES velora.dispatches(id),
-  vehicle_number VARCHAR(32) NOT NULL,
-  weighbridge_ref VARCHAR(64),
-  capture_mode VARCHAR(120) NOT NULL,
-  gross_weight_kg NUMERIC(14,2) NOT NULL,
-  tare_weight_kg NUMERIC(14,2) NOT NULL,
-  net_weight_kg NUMERIC(14,2) NOT NULL CHECK (net_weight_kg > 0),
-  standard_weight_kg NUMERIC(14,2) NOT NULL,
-  variance_kg NUMERIC(14,2) NOT NULL,
-  variance_pct NUMERIC(8,3) NOT NULL,
-  tolerance_pct NUMERIC(6,2) NOT NULL DEFAULT 1.50,
-  within_tolerance BOOLEAN NOT NULL DEFAULT TRUE,
-  operator_name VARCHAR(120),
-  weighment_time TIMESTAMPTZ NOT NULL DEFAULT NOW(),
-  status VARCHAR(32) NOT NULL
+-- Table: velora.delivery_schedules (15 columns)
+CREATE TABLE IF NOT EXISTS velora."delivery_schedules" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "mill_id" TEXT,
+  "document_number" TEXT,
+  "contract_id" TEXT,
+  "sales_order_id" TEXT,
+  "customer_id" TEXT,
+  "product_id" TEXT,
+  "scheduled_date" TEXT,
+  "planned_qty_mt" DOUBLE PRECISION,
+  "dispatched_qty_mt" DOUBLE PRECISION,
+  "destination" TEXT,
+  "priority" TEXT,
+  "status" TEXT,
+  "created_at" TEXT
 );
 
-CREATE TABLE IF NOT EXISTS velora.sales_invoices (
-  id VARCHAR(64) PRIMARY KEY,
-  document_number VARCHAR(64) NOT NULL UNIQUE,
-  invoice_date DATE NOT NULL,
-  due_date DATE NOT NULL,
-  contract_id VARCHAR(64) REFERENCES velora.sales_contracts(id),
-  sales_order_id VARCHAR(64) REFERENCES velora.sales_orders(id),
-  dispatch_id VARCHAR(64) UNIQUE REFERENCES velora.dispatches(id),
-  customer_id VARCHAR(64) NOT NULL REFERENCES velora.customers(id),
-  product_id VARCHAR(64) NOT NULL REFERENCES velora.products(id),
-  sale_channel VARCHAR(32) NOT NULL DEFAULT 'Domestic',
-  hsn_code VARCHAR(16) NOT NULL,
-  billed_qty_mt NUMERIC(14,3) NOT NULL,
-  rate_per_mt NUMERIC(16,2) NOT NULL,
-  taxable_value_inr NUMERIC(18,2) NOT NULL,
-  gst_type VARCHAR(16) NOT NULL,
-  cgst_inr NUMERIC(16,2) NOT NULL DEFAULT 0,
-  sgst_inr NUMERIC(16,2) NOT NULL DEFAULT 0,
-  igst_inr NUMERIC(16,2) NOT NULL DEFAULT 0,
-  total_invoice_inr NUMERIC(18,2) NOT NULL,
-  paid_amount_inr NUMERIC(18,2) NOT NULL DEFAULT 0,
-  outstanding_inr NUMERIC(18,2) NOT NULL,
-  einvoice_status VARCHAR(64) NOT NULL DEFAULT 'Configuration Required (GSP API)',
-  eway_bill_status VARCHAR(64) NOT NULL DEFAULT 'Configuration Required (NIC API)',
-  status VARCHAR(32) NOT NULL DEFAULT 'Posted',
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+-- Table: velora.departments (7 columns)
+CREATE TABLE IF NOT EXISTS velora."departments" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "code" TEXT,
+  "name" TEXT,
+  "head_name" TEXT,
+  "status" TEXT,
+  "created_at" TEXT
 );
 
-CREATE TABLE IF NOT EXISTS velora.customer_receipts (
-  id VARCHAR(64) PRIMARY KEY,
-  document_number VARCHAR(64) NOT NULL UNIQUE,
-  receipt_date DATE NOT NULL,
-  customer_id VARCHAR(64) NOT NULL REFERENCES velora.customers(id),
-  contract_id VARCHAR(64) REFERENCES velora.sales_contracts(id),
-  invoice_id VARCHAR(64) REFERENCES velora.sales_invoices(id),
-  receipt_type VARCHAR(32) NOT NULL DEFAULT 'Invoice Payment',
-  payment_mode VARCHAR(32) NOT NULL,
-  utr_reference VARCHAR(120),
-  amount_inr NUMERIC(18,2) NOT NULL CHECK (amount_inr > 0),
-  status VARCHAR(32) NOT NULL DEFAULT 'Cleared',
-  created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+-- Table: velora.discount_rules (11 columns)
+CREATE TABLE IF NOT EXISTS velora."discount_rules" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "code" TEXT,
+  "name" TEXT,
+  "rule_type" TEXT,
+  "min_qty_mt" DOUBLE PRECISION,
+  "discount_pct" DOUBLE PRECISION,
+  "valid_from" TEXT,
+  "valid_to" TEXT,
+  "status" TEXT,
+  "created_at" TEXT
 );
 
--- Indexes for fast commercial & audit queries
-CREATE INDEX IF NOT EXISTS idx_velora_bales_godown_status ON velora.bales(godown_id, lifecycle_status);
-CREATE INDEX IF NOT EXISTS idx_velora_contracts_status ON velora.sales_contracts(status, contract_date DESC);
-CREATE INDEX IF NOT EXISTS idx_velora_govt_pcso ON velora.government_orders(pcso_number, pdlsc_status);
-CREATE INDEX IF NOT EXISTS idx_velora_invoices_date ON velora.sales_invoices(invoice_date DESC, status);
-CREATE INDEX IF NOT EXISTS idx_velora_audit_created ON velora.audit_logs(created_at DESC);
+-- Table: velora.dispatches (34 columns)
+CREATE TABLE IF NOT EXISTS velora."dispatches" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "mill_id" TEXT,
+  "financial_year_id" TEXT,
+  "document_number" TEXT,
+  "dispatch_date" TEXT,
+  "contract_id" TEXT,
+  "sales_order_id" TEXT,
+  "customer_id" TEXT,
+  "product_id" TEXT,
+  "batch_id" TEXT,
+  "transporter_id" TEXT,
+  "vehicle_number" TEXT,
+  "lr_number" TEXT,
+  "gate_entry_time" TEXT,
+  "gate_exit_time" TEXT,
+  "bales_loaded" BIGINT,
+  "planned_qty_mt" DOUBLE PRECISION,
+  "dispatched_qty_mt" DOUBLE PRECISION,
+  "received_qty_mt" DOUBLE PRECISION,
+  "shortage_qty_mt" DOUBLE PRECISION,
+  "excess_qty_mt" DOUBLE PRECISION,
+  "agreed_freight_inr" DOUBLE PRECISION,
+  "actual_freight_inr" DOUBLE PRECISION,
+  "expected_delivery_date" TEXT,
+  "actual_delivery_date" TEXT,
+  "delivered_on_time" BIGINT,
+  "pod_status" TEXT,
+  "government_order_id" TEXT,
+  "delivery_order_id" TEXT,
+  "invoiced" BIGINT,
+  "status" TEXT,
+  "created_by" TEXT,
+  "created_at" TEXT
+);
+
+-- Table: velora.document_number_sequences (6 columns)
+CREATE TABLE IF NOT EXISTS velora."document_number_sequences" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "doc_type" TEXT,
+  "prefix" TEXT,
+  "financial_year" TEXT,
+  "last_number" BIGINT
+);
+
+-- Table: velora.documents (14 columns)
+CREATE TABLE IF NOT EXISTS velora."documents" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "document_number" TEXT,
+  "title" TEXT,
+  "doc_category" TEXT,
+  "linked_entity_type" TEXT,
+  "linked_entity_ref" TEXT,
+  "file_name" TEXT,
+  "mime_type" TEXT,
+  "file_size_kb" BIGINT,
+  "version_no" BIGINT,
+  "uploaded_by" TEXT,
+  "status" TEXT,
+  "created_at" TEXT
+);
+
+-- Table: velora.enquiries (15 columns)
+CREATE TABLE IF NOT EXISTS velora."enquiries" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "mill_id" TEXT,
+  "document_number" TEXT,
+  "enquiry_date" TEXT,
+  "customer_id" TEXT,
+  "broker_id" TEXT,
+  "product_id" TEXT,
+  "quantity_mt" DOUBLE PRECISION,
+  "target_rate_inr" DOUBLE PRECISION,
+  "delivery_timeline" TEXT,
+  "converted_to_quote" BIGINT,
+  "status" TEXT,
+  "remarks" TEXT,
+  "created_at" TEXT
+);
+
+-- Table: velora.export_orders (27 columns)
+CREATE TABLE IF NOT EXISTS velora."export_orders" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "mill_id" TEXT,
+  "document_number" TEXT,
+  "contract_id" TEXT,
+  "customer_id" TEXT,
+  "product_id" TEXT,
+  "order_date" TEXT,
+  "destination_country" TEXT,
+  "loading_port" TEXT,
+  "discharge_port" TEXT,
+  "incoterm" TEXT,
+  "container_type" TEXT,
+  "container_number" TEXT,
+  "shipping_line" TEXT,
+  "vessel_etd" TEXT,
+  "lc_number" TEXT,
+  "lc_bank" TEXT,
+  "lc_expiry_date" TEXT,
+  "currency" TEXT,
+  "exchange_rate" DOUBLE PRECISION,
+  "foreign_value" DOUBLE PRECISION,
+  "inr_value" DOUBLE PRECISION,
+  "quantity_mt" DOUBLE PRECISION,
+  "shipping_bill_no" TEXT,
+  "status" TEXT,
+  "created_at" TEXT
+);
+
+-- Table: velora.financial_years (9 columns)
+CREATE TABLE IF NOT EXISTS velora."financial_years" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "code" TEXT,
+  "label" TEXT,
+  "start_date" TEXT,
+  "end_date" TEXT,
+  "is_active" BIGINT,
+  "status" TEXT,
+  "created_at" TEXT
+);
+
+-- Table: velora.gate_passes (25 columns)
+CREATE TABLE IF NOT EXISTS velora."gate_passes" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "mill_id" TEXT,
+  "document_number" TEXT,
+  "pass_type" TEXT,
+  "pass_date" TEXT,
+  "dispatch_id" TEXT,
+  "delivery_order_id" TEXT,
+  "vehicle_number" TEXT,
+  "driver_name" TEXT,
+  "driver_license" TEXT,
+  "driver_phone" TEXT,
+  "transporter_id" TEXT,
+  "bales_count" BIGINT,
+  "net_weight_kg" DOUBLE PRECISION,
+  "invoice_verified" BIGINT,
+  "eway_verified" BIGINT,
+  "pdlsc_verified" BIGINT,
+  "seal_number" TEXT,
+  "security_officer" TEXT,
+  "entry_time" TEXT,
+  "exit_time" TEXT,
+  "status" TEXT,
+  "remarks" TEXT,
+  "created_at" TEXT
+);
+
+-- Table: velora.godowns (12 columns)
+CREATE TABLE IF NOT EXISTS velora."godowns" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "mill_id" TEXT,
+  "code" TEXT,
+  "name" TEXT,
+  "godown_type" TEXT,
+  "bin_zones" TEXT,
+  "capacity_bales" BIGINT,
+  "capacity_mt" DOUBLE PRECISION,
+  "supervisor_name" TEXT,
+  "status" TEXT,
+  "created_at" TEXT
+);
+
+-- Table: velora.government_orders (32 columns)
+CREATE TABLE IF NOT EXISTS velora."government_orders" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "mill_id" TEXT,
+  "document_number" TEXT,
+  "jco_indent_number" TEXT,
+  "allocation_month" TEXT,
+  "agency_name" TEXT,
+  "consignee_name" TEXT,
+  "contract_id" TEXT,
+  "product_id" TEXT,
+  "order_date" TEXT,
+  "delivery_deadline" TEXT,
+  "allocated_bales" BIGINT,
+  "bags_per_bale" BIGINT,
+  "allocated_bags" BIGINT,
+  "ordered_qty_mt" DOUBLE PRECISION,
+  "delivered_qty_mt" DOUBLE PRECISION,
+  "pending_qty_mt" DOUBLE PRECISION,
+  "rate_per_mt_inr" DOUBLE PRECISION,
+  "total_value_inr" DOUBLE PRECISION,
+  "inspection_agency" TEXT,
+  "icall_number" TEXT,
+  "icall_date" TEXT,
+  "inote_number" TEXT,
+  "inote_date" TEXT,
+  "inote_status" TEXT,
+  "loading_supervision_required" BIGINT,
+  "pdlsc_status" TEXT,
+  "printing_instructions" TEXT,
+  "packing_instructions" TEXT,
+  "status" TEXT,
+  "created_at" TEXT
+);
+
+-- Table: velora.intercompany_transactions (12 columns)
+CREATE TABLE IF NOT EXISTS velora."intercompany_transactions" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "document_number" TEXT,
+  "seller_company_id" TEXT,
+  "buyer_company_id" TEXT,
+  "product_id" TEXT,
+  "transaction_date" TEXT,
+  "quantity_mt" DOUBLE PRECISION,
+  "transfer_rate_inr" DOUBLE PRECISION,
+  "total_value_inr" DOUBLE PRECISION,
+  "status" TEXT,
+  "created_at" TEXT
+);
+
+-- Table: velora.inventory_batches (19 columns)
+CREATE TABLE IF NOT EXISTS velora."inventory_batches" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "mill_id" TEXT,
+  "warehouse_id" TEXT,
+  "batch_number" TEXT,
+  "lot_number" TEXT,
+  "product_id" TEXT,
+  "grade_id" TEXT,
+  "manufactured_date" TEXT,
+  "total_qty_mt" DOUBLE PRECISION,
+  "reserved_qty_mt" DOUBLE PRECISION,
+  "available_qty_mt" DOUBLE PRECISION,
+  "blocked_qty_mt" DOUBLE PRECISION,
+  "bales_count" BIGINT,
+  "standard_weight_kg" DOUBLE PRECISION,
+  "actual_weight_kg" DOUBLE PRECISION,
+  "quality_status" TEXT,
+  "status" TEXT,
+  "created_at" TEXT
+);
+
+-- Table: velora.laboratory_tests (18 columns)
+CREATE TABLE IF NOT EXISTS velora."laboratory_tests" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "mill_id" TEXT,
+  "document_number" TEXT,
+  "certificate_number" TEXT,
+  "inspection_id" TEXT,
+  "batch_id" TEXT,
+  "product_id" TEXT,
+  "test_date" TEXT,
+  "moisture_pct" DOUBLE PRECISION,
+  "max_moisture_allowed_pct" DOUBLE PRECISION,
+  "measured_gsm" DOUBLE PRECISION,
+  "tensile_strength_kgf" DOUBLE PRECISION,
+  "oil_content_pct" DOUBLE PRECISION,
+  "compliance_status" TEXT,
+  "lab_chemist" TEXT,
+  "status" TEXT,
+  "created_at" TEXT
+);
+
+-- Table: velora.leads (15 columns)
+CREATE TABLE IF NOT EXISTS velora."leads" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "document_number" TEXT,
+  "company_name" TEXT,
+  "contact_name" TEXT,
+  "email" TEXT,
+  "phone" TEXT,
+  "segment" TEXT,
+  "source" TEXT,
+  "product_interest" TEXT,
+  "estimated_qty_mt" DOUBLE PRECISION,
+  "estimated_value_inr" DOUBLE PRECISION,
+  "assigned_to" TEXT,
+  "status" TEXT,
+  "created_at" TEXT
+);
+
+-- Table: velora.login_attempts (7 columns)
+CREATE TABLE IF NOT EXISTS velora."login_attempts" (
+  "id" TEXT PRIMARY KEY,
+  "username_or_email" TEXT,
+  "user_id" TEXT,
+  "ip_address" TEXT,
+  "success" BIGINT,
+  "failure_reason" TEXT,
+  "created_at" TEXT
+);
+
+-- Table: velora.market_intelligence (12 columns)
+CREATE TABLE IF NOT EXISTS velora."market_intelligence" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "record_date" TEXT,
+  "product_category" TEXT,
+  "grade_name" TEXT,
+  "competitor_name" TEXT,
+  "market_hub" TEXT,
+  "competitor_rate_inr" DOUBLE PRECISION,
+  "velora_rate_inr" DOUBLE PRECISION,
+  "trend" TEXT,
+  "notes" TEXT,
+  "created_at" TEXT
+);
+
+-- Table: velora.market_rates (11 columns)
+CREATE TABLE IF NOT EXISTS velora."market_rates" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "rate_date" TEXT,
+  "product_id" TEXT,
+  "grade_id" TEXT,
+  "market_name" TEXT,
+  "rate_per_mt_inr" DOUBLE PRECISION,
+  "previous_rate_inr" DOUBLE PRECISION,
+  "change_pct" DOUBLE PRECISION,
+  "source" TEXT,
+  "created_at" TEXT
+);
+
+-- Table: velora.material_requirements (15 columns)
+CREATE TABLE IF NOT EXISTS velora."material_requirements" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "mill_id" TEXT,
+  "document_number" TEXT,
+  "production_plan_id" TEXT,
+  "material_name" TEXT,
+  "material_grade" TEXT,
+  "required_qty_mt" DOUBLE PRECISION,
+  "available_stock_mt" DOUBLE PRECISION,
+  "procurement_qty_mt" DOUBLE PRECISION,
+  "estimated_cost_inr" DOUBLE PRECISION,
+  "procurement_ref" TEXT,
+  "required_by_date" TEXT,
+  "status" TEXT,
+  "created_at" TEXT
+);
+
+-- Table: velora.mills (13 columns)
+CREATE TABLE IF NOT EXISTS velora."mills" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "code" TEXT,
+  "name" TEXT,
+  "location" TEXT,
+  "state" TEXT,
+  "installed_spindles" BIGINT,
+  "installed_looms" BIGINT,
+  "daily_capacity_mt" DOUBLE PRECISION,
+  "mill_head" TEXT,
+  "status" TEXT,
+  "created_at" TEXT,
+  "updated_at" TEXT
+);
+
+-- Table: velora.modules (7 columns)
+CREATE TABLE IF NOT EXISTS velora."modules" (
+  "code" TEXT PRIMARY KEY,
+  "parent_code" TEXT,
+  "name" TEXT,
+  "route" TEXT,
+  "section_label" TEXT,
+  "is_admin_only" BIGINT,
+  "sort_order" BIGINT
+);
+
+-- Table: velora.notifications (10 columns)
+CREATE TABLE IF NOT EXISTS velora."notifications" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "user_id" TEXT,
+  "alert_type" TEXT,
+  "severity" TEXT,
+  "title" TEXT,
+  "message" TEXT,
+  "route" TEXT,
+  "is_read" BIGINT,
+  "created_at" TEXT
+);
+
+-- Table: velora.opportunities (15 columns)
+CREATE TABLE IF NOT EXISTS velora."opportunities" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "document_number" TEXT,
+  "lead_id" TEXT,
+  "customer_id" TEXT,
+  "title" TEXT,
+  "product_id" TEXT,
+  "stage" TEXT,
+  "probability_pct" DOUBLE PRECISION,
+  "expected_qty_mt" DOUBLE PRECISION,
+  "expected_value_inr" DOUBLE PRECISION,
+  "expected_close_date" TEXT,
+  "owner_name" TEXT,
+  "status" TEXT,
+  "created_at" TEXT
+);
+
+-- Table: velora.packaging_types (8 columns)
+CREATE TABLE IF NOT EXISTS velora."packaging_types" (
+  "id" TEXT PRIMARY KEY,
+  "code" TEXT,
+  "name" TEXT,
+  "standard_bale_weight_kg" DOUBLE PRECISION,
+  "pieces_per_bale" BIGINT,
+  "strapping_spec" TEXT,
+  "moisture_allowance_pct" DOUBLE PRECISION,
+  "status" TEXT
+);
+
+-- Table: velora.password_reset_tokens (6 columns)
+CREATE TABLE IF NOT EXISTS velora."password_reset_tokens" (
+  "id" TEXT PRIMARY KEY,
+  "user_id" TEXT,
+  "reset_token_hash" TEXT,
+  "expires_at" TEXT,
+  "used_at" TEXT,
+  "created_at" TEXT
+);
+
+-- Table: velora.payment_terms (8 columns)
+CREATE TABLE IF NOT EXISTS velora."payment_terms" (
+  "id" TEXT PRIMARY KEY,
+  "code" TEXT,
+  "name" TEXT,
+  "credit_days" BIGINT,
+  "advance_pct" DOUBLE PRECISION,
+  "lc_required" BIGINT,
+  "description" TEXT,
+  "status" TEXT
+);
+
+-- Table: velora.pdlsc_certificates (21 columns)
+CREATE TABLE IF NOT EXISTS velora."pdlsc_certificates" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "mill_id" TEXT,
+  "document_number" TEXT,
+  "government_order_id" TEXT,
+  "dispatch_id" TEXT,
+  "inspection_agency" TEXT,
+  "supervisor_name" TEXT,
+  "icall_number" TEXT,
+  "inote_number" TEXT,
+  "accepted_lot_ref" TEXT,
+  "supervised_bales" BIGINT,
+  "bags_per_bale" BIGINT,
+  "vehicle_number" TEXT,
+  "vehicle_condition" TEXT,
+  "seal_numbers" TEXT,
+  "loading_date" TEXT,
+  "status" TEXT,
+  "remarks" TEXT,
+  "created_by" TEXT,
+  "created_at" TEXT
+);
+
+-- Table: velora.permission_change_logs (7 columns)
+CREATE TABLE IF NOT EXISTS velora."permission_change_logs" (
+  "id" TEXT PRIMARY KEY,
+  "target_type" TEXT,
+  "target_id" TEXT,
+  "target_name" TEXT,
+  "changed_by" TEXT,
+  "summary" TEXT,
+  "created_at" TEXT
+);
+
+-- Table: velora.price_conditions (7 columns)
+CREATE TABLE IF NOT EXISTS velora."price_conditions" (
+  "id" TEXT PRIMARY KEY,
+  "code" TEXT,
+  "name" TEXT,
+  "condition_type" TEXT,
+  "calculation_method" TEXT,
+  "default_value" DOUBLE PRECISION,
+  "status" TEXT
+);
+
+-- Table: velora.price_negotiations (13 columns)
+CREATE TABLE IF NOT EXISTS velora."price_negotiations" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "quotation_id" TEXT,
+  "customer_id" TEXT,
+  "round_no" BIGINT,
+  "negotiation_date" TEXT,
+  "offered_rate_inr" DOUBLE PRECISION,
+  "customer_counter_rate_inr" DOUBLE PRECISION,
+  "agreed_rate_inr" DOUBLE PRECISION,
+  "negotiated_by" TEXT,
+  "status" TEXT,
+  "remarks" TEXT,
+  "created_at" TEXT
+);
+
+-- Table: velora.product_grades (8 columns)
+CREATE TABLE IF NOT EXISTS velora."product_grades" (
+  "id" TEXT PRIMARY KEY,
+  "code" TEXT,
+  "name" TEXT,
+  "category" TEXT,
+  "bis_standard" TEXT,
+  "moisture_max_pct" DOUBLE PRECISION,
+  "description" TEXT,
+  "status" TEXT
+);
+
+-- Table: velora.product_samples (13 columns)
+CREATE TABLE IF NOT EXISTS velora."product_samples" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "mill_id" TEXT,
+  "document_number" TEXT,
+  "customer_id" TEXT,
+  "product_id" TEXT,
+  "dispatch_date" TEXT,
+  "sample_qty_kg" DOUBLE PRECISION,
+  "courier_ref" TEXT,
+  "lab_report_ref" TEXT,
+  "customer_feedback" TEXT,
+  "status" TEXT,
+  "created_at" TEXT
+);
+
+-- Table: velora.product_specifications (13 columns)
+CREATE TABLE IF NOT EXISTS velora."product_specifications" (
+  "id" TEXT PRIMARY KEY,
+  "code" TEXT,
+  "name" TEXT,
+  "category" TEXT,
+  "gsm" DOUBLE PRECISION,
+  "yarn_count" TEXT,
+  "ply" BIGINT,
+  "width_inch" DOUBLE PRECISION,
+  "length_inch" DOUBLE PRECISION,
+  "standard_weight_g" DOUBLE PRECISION,
+  "weight_tolerance_pct" DOUBLE PRECISION,
+  "porter_shot" TEXT,
+  "status" TEXT
+);
+
+-- Table: velora.production_capacity (11 columns)
+CREATE TABLE IF NOT EXISTS velora."production_capacity" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "mill_id" TEXT,
+  "period_label" TEXT,
+  "machine_group" TEXT,
+  "machine_count" BIGINT,
+  "available_capacity_mt" DOUBLE PRECISION,
+  "used_capacity_mt" DOUBLE PRECISION,
+  "efficiency_pct" DOUBLE PRECISION,
+  "status" TEXT,
+  "created_at" TEXT
+);
+
+-- Table: velora.production_plans (16 columns)
+CREATE TABLE IF NOT EXISTS velora."production_plans" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "mill_id" TEXT,
+  "document_number" TEXT,
+  "plan_type" TEXT,
+  "contract_id" TEXT,
+  "sales_order_id" TEXT,
+  "product_id" TEXT,
+  "plan_period" TEXT,
+  "target_qty_mt" DOUBLE PRECISION,
+  "actual_qty_mt" DOUBLE PRECISION,
+  "atp_qty_mt" DOUBLE PRECISION,
+  "start_date" TEXT,
+  "end_date" TEXT,
+  "status" TEXT,
+  "created_at" TEXT
+);
+
+-- Table: velora.products (15 columns)
+CREATE TABLE IF NOT EXISTS velora."products" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "code" TEXT,
+  "name" TEXT,
+  "category" TEXT,
+  "grade_id" TEXT,
+  "spec_id" TEXT,
+  "primary_uom" TEXT,
+  "secondary_uom" TEXT,
+  "kg_per_secondary_unit" DOUBLE PRECISION,
+  "hsn_code" TEXT,
+  "gst_rate_pct" DOUBLE PRECISION,
+  "standard_rate_inr" DOUBLE PRECISION,
+  "status" TEXT,
+  "created_at" TEXT
+);
+
+-- Table: velora.quality_claims (16 columns)
+CREATE TABLE IF NOT EXISTS velora."quality_claims" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "mill_id" TEXT,
+  "document_number" TEXT,
+  "claim_type" TEXT,
+  "claim_date" TEXT,
+  "customer_id" TEXT,
+  "contract_id" TEXT,
+  "dispatch_id" TEXT,
+  "affected_qty_mt" DOUBLE PRECISION,
+  "moisture_deduction_pct" DOUBLE PRECISION,
+  "claim_amount_inr" DOUBLE PRECISION,
+  "root_cause" TEXT,
+  "corrective_action" TEXT,
+  "status" TEXT,
+  "created_at" TEXT
+);
+
+-- Table: velora.quality_inspections (19 columns)
+CREATE TABLE IF NOT EXISTS velora."quality_inspections" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "mill_id" TEXT,
+  "document_number" TEXT,
+  "inspection_date" TEXT,
+  "contract_id" TEXT,
+  "sales_order_id" TEXT,
+  "batch_id" TEXT,
+  "customer_id" TEXT,
+  "product_id" TEXT,
+  "inspected_qty_mt" DOUBLE PRECISION,
+  "accepted_qty_mt" DOUBLE PRECISION,
+  "rejected_qty_mt" DOUBLE PRECISION,
+  "bis_standard" TEXT,
+  "inspector_name" TEXT,
+  "result" TEXT,
+  "remarks" TEXT,
+  "status" TEXT,
+  "created_at" TEXT
+);
+
+-- Table: velora.quotations (21 columns)
+CREATE TABLE IF NOT EXISTS velora."quotations" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "mill_id" TEXT,
+  "document_number" TEXT,
+  "revision_no" BIGINT,
+  "enquiry_id" TEXT,
+  "rfq_id" TEXT,
+  "customer_id" TEXT,
+  "broker_id" TEXT,
+  "product_id" TEXT,
+  "quote_date" TEXT,
+  "valid_until" TEXT,
+  "quantity_mt" DOUBLE PRECISION,
+  "rate_per_mt" DOUBLE PRECISION,
+  "currency" TEXT,
+  "exchange_rate" DOUBLE PRECISION,
+  "discount_pct" DOUBLE PRECISION,
+  "freight_per_mt" DOUBLE PRECISION,
+  "net_value_inr" DOUBLE PRECISION,
+  "status" TEXT,
+  "created_at" TEXT
+);
+
+-- Table: velora.rfqs (12 columns)
+CREATE TABLE IF NOT EXISTS velora."rfqs" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "document_number" TEXT,
+  "enquiry_id" TEXT,
+  "customer_id" TEXT,
+  "product_id" TEXT,
+  "rfq_date" TEXT,
+  "due_date" TEXT,
+  "requested_qty_mt" DOUBLE PRECISION,
+  "specification_notes" TEXT,
+  "status" TEXT,
+  "created_at" TEXT
+);
+
+-- Table: velora.role_permissions (6 columns)
+CREATE TABLE IF NOT EXISTS velora."role_permissions" (
+  "id" TEXT PRIMARY KEY,
+  "role_id" TEXT,
+  "module_code" TEXT,
+  "action" TEXT,
+  "granted" BIGINT,
+  "updated_at" TEXT
+);
+
+-- Table: velora.roles (9 columns)
+CREATE TABLE IF NOT EXISTS velora."roles" (
+  "id" TEXT PRIMARY KEY,
+  "code" TEXT,
+  "name" TEXT,
+  "description" TEXT,
+  "is_system" BIGINT,
+  "is_admin" BIGINT,
+  "status" TEXT,
+  "created_at" TEXT,
+  "updated_at" TEXT
+);
+
+-- Table: velora.sales_budgets (13 columns)
+CREATE TABLE IF NOT EXISTS velora."sales_budgets" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "mill_id" TEXT,
+  "financial_year_id" TEXT,
+  "document_number" TEXT,
+  "period_type" TEXT,
+  "period_label" TEXT,
+  "product_category" TEXT,
+  "budget_qty_mt" DOUBLE PRECISION,
+  "budget_value_inr" DOUBLE PRECISION,
+  "status" TEXT,
+  "created_by" TEXT,
+  "created_at" TEXT
+);
+
+-- Table: velora.sales_contracts (45 columns)
+CREATE TABLE IF NOT EXISTS velora."sales_contracts" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "mill_id" TEXT,
+  "financial_year_id" TEXT,
+  "document_number" TEXT,
+  "external_ref" TEXT,
+  "quotation_id" TEXT,
+  "contract_date" TEXT,
+  "valid_from" TEXT,
+  "valid_to" TEXT,
+  "customer_id" TEXT,
+  "broker_id" TEXT,
+  "sales_executive" TEXT,
+  "contract_type" TEXT,
+  "product_id" TEXT,
+  "grade_id" TEXT,
+  "original_qty_mt" DOUBLE PRECISION,
+  "amended_qty_mt" DOUBLE PRECISION,
+  "cancelled_qty_mt" DOUBLE PRECISION,
+  "net_contract_qty_mt" DOUBLE PRECISION,
+  "delivered_qty_mt" DOUBLE PRECISION,
+  "pending_qty_mt" DOUBLE PRECISION,
+  "uom" TEXT,
+  "rate_per_mt" DOUBLE PRECISION,
+  "benchmark_rate_inr" DOUBLE PRECISION,
+  "currency" TEXT,
+  "exchange_rate" DOUBLE PRECISION,
+  "discount_pct" DOUBLE PRECISION,
+  "freight_per_mt" DOUBLE PRECISION,
+  "tax_pct" DOUBLE PRECISION,
+  "total_value_inr" DOUBLE PRECISION,
+  "payment_term_id" TEXT,
+  "commercial_term_id" TEXT,
+  "delivery_location" TEXT,
+  "qty_tolerance_pct" DOUBLE PRECISION,
+  "quality_tolerance_notes" TEXT,
+  "brokerage_rate" DOUBLE PRECISION,
+  "brokerage_basis" TEXT,
+  "status" TEXT,
+  "version" BIGINT,
+  "remarks" TEXT,
+  "created_by" TEXT,
+  "approved_by" TEXT,
+  "created_at" TEXT,
+  "updated_at" TEXT
+);
+
+-- Table: velora.sales_invoices (36 columns)
+CREATE TABLE IF NOT EXISTS velora."sales_invoices" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "mill_id" TEXT,
+  "financial_year_id" TEXT,
+  "document_number" TEXT,
+  "invoice_date" TEXT,
+  "due_date" TEXT,
+  "sale_channel" TEXT,
+  "contract_id" TEXT,
+  "sales_order_id" TEXT,
+  "dispatch_id" TEXT,
+  "customer_id" TEXT,
+  "broker_id" TEXT,
+  "product_id" TEXT,
+  "hsn_code" TEXT,
+  "billed_qty_mt" DOUBLE PRECISION,
+  "rate_per_mt" DOUBLE PRECISION,
+  "currency" TEXT,
+  "exchange_rate" DOUBLE PRECISION,
+  "gross_value_inr" DOUBLE PRECISION,
+  "discount_value_inr" DOUBLE PRECISION,
+  "taxable_value_inr" DOUBLE PRECISION,
+  "cgst_inr" DOUBLE PRECISION,
+  "sgst_inr" DOUBLE PRECISION,
+  "igst_inr" DOUBLE PRECISION,
+  "freight_charged_inr" DOUBLE PRECISION,
+  "total_invoice_inr" DOUBLE PRECISION,
+  "paid_amount_inr" DOUBLE PRECISION,
+  "outstanding_inr" DOUBLE PRECISION,
+  "cogs_inr" DOUBLE PRECISION,
+  "einvoice_status" TEXT,
+  "eway_bill_status" TEXT,
+  "is_posted" BIGINT,
+  "status" TEXT,
+  "created_by" TEXT,
+  "created_at" TEXT
+);
+
+-- Table: velora.sales_orders (29 columns)
+CREATE TABLE IF NOT EXISTS velora."sales_orders" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "mill_id" TEXT,
+  "financial_year_id" TEXT,
+  "document_number" TEXT,
+  "order_type" TEXT,
+  "contract_id" TEXT,
+  "order_date" TEXT,
+  "requested_delivery_date" TEXT,
+  "customer_id" TEXT,
+  "broker_id" TEXT,
+  "product_id" TEXT,
+  "ordered_qty_mt" DOUBLE PRECISION,
+  "delivered_qty_mt" DOUBLE PRECISION,
+  "open_qty_mt" DOUBLE PRECISION,
+  "secondary_qty" DOUBLE PRECISION,
+  "secondary_uom" TEXT,
+  "rate_per_mt" DOUBLE PRECISION,
+  "currency" TEXT,
+  "exchange_rate" DOUBLE PRECISION,
+  "order_value_inr" DOUBLE PRECISION,
+  "credit_check_status" TEXT,
+  "stock_status" TEXT,
+  "delivered_on_time" BIGINT,
+  "delivered_in_full" BIGINT,
+  "status" TEXT,
+  "created_by" TEXT,
+  "created_at" TEXT,
+  "updated_at" TEXT
+);
+
+-- Table: velora.sales_returns (17 columns)
+CREATE TABLE IF NOT EXISTS velora."sales_returns" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "mill_id" TEXT,
+  "document_number" TEXT,
+  "return_date" TEXT,
+  "customer_id" TEXT,
+  "invoice_id" TEXT,
+  "contract_id" TEXT,
+  "product_id" TEXT,
+  "returned_qty_mt" DOUBLE PRECISION,
+  "approved_replacement_qty_mt" DOUBLE PRECISION,
+  "replaced_qty_mt" DOUBLE PRECISION,
+  "return_value_inr" DOUBLE PRECISION,
+  "reason" TEXT,
+  "inspection_result" TEXT,
+  "status" TEXT,
+  "created_at" TEXT
+);
+
+-- Table: velora.sales_targets (14 columns)
+CREATE TABLE IF NOT EXISTS velora."sales_targets" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "mill_id" TEXT,
+  "financial_year_id" TEXT,
+  "document_number" TEXT,
+  "target_dimension" TEXT,
+  "dimension_name" TEXT,
+  "period_label" TEXT,
+  "target_qty_mt" DOUBLE PRECISION,
+  "target_value_inr" DOUBLE PRECISION,
+  "achieved_qty_mt" DOUBLE PRECISION,
+  "achieved_value_inr" DOUBLE PRECISION,
+  "status" TEXT,
+  "created_at" TEXT
+);
+
+-- Table: velora.saved_reports (9 columns)
+CREATE TABLE IF NOT EXISTS velora."saved_reports" (
+  "id" TEXT PRIMARY KEY,
+  "user_id" TEXT,
+  "report_code" TEXT,
+  "name" TEXT,
+  "filters_json" TEXT,
+  "columns_json" TEXT,
+  "schedule_cron" TEXT,
+  "recipients" TEXT,
+  "created_at" TEXT
+);
+
+-- Table: velora.stock_reservations (14 columns)
+CREATE TABLE IF NOT EXISTS velora."stock_reservations" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "mill_id" TEXT,
+  "document_number" TEXT,
+  "batch_id" TEXT,
+  "contract_id" TEXT,
+  "sales_order_id" TEXT,
+  "customer_id" TEXT,
+  "reserved_qty_mt" DOUBLE PRECISION,
+  "reserved_bales" BIGINT,
+  "reserved_date" TEXT,
+  "expires_on" TEXT,
+  "status" TEXT,
+  "created_at" TEXT
+);
+
+-- Table: velora.stock_transfers (14 columns)
+CREATE TABLE IF NOT EXISTS velora."stock_transfers" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "document_number" TEXT,
+  "from_mill_id" TEXT,
+  "to_mill_id" TEXT,
+  "product_id" TEXT,
+  "batch_id" TEXT,
+  "transfer_qty_mt" DOUBLE PRECISION,
+  "transfer_date" TEXT,
+  "received_date" TEXT,
+  "vehicle_no" TEXT,
+  "status" TEXT,
+  "remarks" TEXT,
+  "created_at" TEXT
+);
+
+-- Table: velora.tenders (14 columns)
+CREATE TABLE IF NOT EXISTS velora."tenders" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "document_number" TEXT,
+  "tender_ref" TEXT,
+  "issuing_authority" TEXT,
+  "tender_type" TEXT,
+  "product_id" TEXT,
+  "submission_date" TEXT,
+  "tender_qty_mt" DOUBLE PRECISION,
+  "bid_rate_inr" DOUBLE PRECISION,
+  "emd_amount_inr" DOUBLE PRECISION,
+  "status" TEXT,
+  "remarks" TEXT,
+  "created_at" TEXT
+);
+
+-- Table: velora.territories (10 columns)
+CREATE TABLE IF NOT EXISTS velora."territories" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "code" TEXT,
+  "name" TEXT,
+  "region" TEXT,
+  "state" TEXT,
+  "country" TEXT,
+  "manager_name" TEXT,
+  "status" TEXT,
+  "created_at" TEXT
+);
+
+-- Table: velora.transporters (12 columns)
+CREATE TABLE IF NOT EXISTS velora."transporters" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "code" TEXT,
+  "name" TEXT,
+  "gstin" TEXT,
+  "contact_person" TEXT,
+  "phone" TEXT,
+  "rate_per_mt_km" DOUBLE PRECISION,
+  "vehicle_fleet_size" BIGINT,
+  "on_time_rating" DOUBLE PRECISION,
+  "status" TEXT,
+  "created_at" TEXT
+);
+
+-- Table: velora.units_of_measure (7 columns)
+CREATE TABLE IF NOT EXISTS velora."units_of_measure" (
+  "id" TEXT PRIMARY KEY,
+  "code" TEXT,
+  "name" TEXT,
+  "category" TEXT,
+  "base_factor_kg" DOUBLE PRECISION,
+  "is_product_specific" BIGINT,
+  "status" TEXT
+);
+
+-- Table: velora.user_company_access (2 columns)
+CREATE TABLE IF NOT EXISTS velora."user_company_access" (
+  "user_id" TEXT,
+  "company_id" TEXT,
+  PRIMARY KEY ("user_id", "company_id")
+);
+
+-- Table: velora.user_data_scopes (5 columns)
+CREATE TABLE IF NOT EXISTS velora."user_data_scopes" (
+  "id" TEXT PRIMARY KEY,
+  "user_id" TEXT,
+  "scope_type" TEXT,
+  "scope_value" TEXT,
+  "created_at" TEXT
+);
+
+-- Table: velora.user_mill_access (2 columns)
+CREATE TABLE IF NOT EXISTS velora."user_mill_access" (
+  "user_id" TEXT,
+  "mill_id" TEXT,
+  PRIMARY KEY ("user_id", "mill_id")
+);
+
+-- Table: velora.user_permissions (7 columns)
+CREATE TABLE IF NOT EXISTS velora."user_permissions" (
+  "id" TEXT PRIMARY KEY,
+  "user_id" TEXT,
+  "module_code" TEXT,
+  "action" TEXT,
+  "effect" TEXT,
+  "updated_by" TEXT,
+  "updated_at" TEXT
+);
+
+-- Table: velora.user_preferences (6 columns)
+CREATE TABLE IF NOT EXISTS velora."user_preferences" (
+  "user_id" TEXT PRIMARY KEY,
+  "theme" TEXT,
+  "number_format" TEXT,
+  "dashboard_widgets" TEXT,
+  "table_configs" TEXT,
+  "updated_at" TEXT
+);
+
+-- Table: velora.user_sessions (10 columns)
+CREATE TABLE IF NOT EXISTS velora."user_sessions" (
+  "id" TEXT PRIMARY KEY,
+  "user_id" TEXT,
+  "token_hash" TEXT,
+  "ip_address" TEXT,
+  "user_agent" TEXT,
+  "remember_me" BIGINT,
+  "expires_at" TEXT,
+  "revoked_at" TEXT,
+  "created_at" TEXT,
+  "last_seen_at" TEXT
+);
+
+-- Table: velora.users (23 columns)
+CREATE TABLE IF NOT EXISTS velora."users" (
+  "id" TEXT PRIMARY KEY,
+  "employee_code" TEXT,
+  "full_name" TEXT,
+  "username" TEXT,
+  "email" TEXT,
+  "mobile" TEXT,
+  "designation" TEXT,
+  "department_id" TEXT,
+  "default_company_id" TEXT,
+  "default_mill_id" TEXT,
+  "role_id" TEXT,
+  "password_hash" TEXT,
+  "password_salt" TEXT,
+  "must_change_password" BIGINT,
+  "mfa_enabled" BIGINT,
+  "mfa_secret" TEXT,
+  "failed_login_count" BIGINT,
+  "locked_until" TEXT,
+  "account_expires_at" TEXT,
+  "status" TEXT,
+  "last_login_at" TEXT,
+  "created_at" TEXT,
+  "updated_at" TEXT
+);
+
+-- Table: velora.vehicles (11 columns)
+CREATE TABLE IF NOT EXISTS velora."vehicles" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "transporter_id" TEXT,
+  "vehicle_number" TEXT,
+  "vehicle_type" TEXT,
+  "capacity_mt" DOUBLE PRECISION,
+  "driver_name" TEXT,
+  "driver_phone" TEXT,
+  "fitness_valid_until" TEXT,
+  "status" TEXT,
+  "created_at" TEXT
+);
+
+-- Table: velora.warehouses (7 columns)
+CREATE TABLE IF NOT EXISTS velora."warehouses" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "mill_id" TEXT,
+  "code" TEXT,
+  "name" TEXT,
+  "capacity_mt" DOUBLE PRECISION,
+  "status" TEXT
+);
+
+-- Table: velora.weighbridge_records (20 columns)
+CREATE TABLE IF NOT EXISTS velora."weighbridge_records" (
+  "id" TEXT PRIMARY KEY,
+  "company_id" TEXT,
+  "mill_id" TEXT,
+  "document_number" TEXT,
+  "dispatch_id" TEXT,
+  "vehicle_number" TEXT,
+  "weighbridge_ref" TEXT,
+  "capture_mode" TEXT,
+  "gross_weight_kg" DOUBLE PRECISION,
+  "tare_weight_kg" DOUBLE PRECISION,
+  "net_weight_kg" DOUBLE PRECISION,
+  "standard_weight_kg" DOUBLE PRECISION,
+  "variance_kg" DOUBLE PRECISION,
+  "variance_pct" DOUBLE PRECISION,
+  "tolerance_pct" DOUBLE PRECISION,
+  "within_tolerance" BIGINT,
+  "operator_name" TEXT,
+  "weighment_time" TEXT,
+  "status" TEXT,
+  "created_at" TEXT
+);

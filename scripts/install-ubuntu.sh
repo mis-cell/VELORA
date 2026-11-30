@@ -1,32 +1,61 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Velora Ubuntu 22.04/24.04 Local Server Installer (Bally Jute Company Limited)
-# Connects cleanly to existing PostgreSQL server using isolated database 'sale'
+# Velora Ubuntu 24.04 Isolated Server Installer (Bally Jute Company Limited)
+# Runs standalone on Port 3011 without disturbing any existing apps/databases
+# (SQC, bjcl_db, production, existing Nginx sites remain 100% untouched).
 # =============================================================================
 set -euo pipefail
 
 APP_DIR="/opt/velora"
 SERVICE_NAME="velora"
+BACKUP_DIR="/var/backups/velora"
 
-echo "[Velora] Installing Bally Jute Company Limited ERP on Ubuntu (Port 3011)..."
-mkdir -p "$APP_DIR"
-cp -r . "$APP_DIR/"
+echo "[Velora] Installing Bally Jute Company Limited ERP into ${APP_DIR} (Port 3011)..."
+
+# 1. Create isolated system user if it does not already exist
+if ! id -u velora >/dev/null 2>&1; then
+  sudo useradd --system --home-dir "$APP_DIR" --shell /usr/sbin/nologin velora
+fi
+
+# 2. Ensure directories exist
+sudo mkdir -p "$APP_DIR" "$APP_DIR/data" "$BACKUP_DIR"
+
+# 3. Copy source files into /opt/velora if running from another clone folder
+CURRENT_DIR="$(pwd)"
+if [[ "$CURRENT_DIR" != "$APP_DIR" ]]; then
+  sudo cp -a . "$APP_DIR/"
+fi
+
 cd "$APP_DIR"
 
-npm ci
-npm run build
+# 4. Install dependencies & build production frontend bundle
+echo "[Velora] Installing Node.js dependencies..."
+sudo npm install --no-audit --no-fund
+echo "[Velora] Building production frontend bundle..."
+sudo npm run build
 
-if [[ -f deployment/systemd/velora.service ]]; then
-  sudo cp deployment/systemd/velora.service /etc/systemd/system/${SERVICE_NAME}.service
-  sudo systemctl daemon-reload
-  sudo systemctl enable ${SERVICE_NAME}
-  sudo systemctl restart ${SERVICE_NAME}
+# 5. Set safe ownership exclusively for Velora directories
+sudo chown -R velora:velora "$APP_DIR" "$BACKUP_DIR"
+if [[ -f "$APP_DIR/.env" ]]; then
+  sudo chmod 600 "$APP_DIR/.env"
 fi
 
-if [[ -f deployment/nginx/velora.conf ]]; then
-  sudo cp deployment/nginx/velora.conf /etc/nginx/sites-available/velora.conf
-  sudo ln -sf /etc/nginx/sites-available/velora.conf /etc/nginx/sites-enabled/velora.conf
-  sudo nginx -t && sudo systemctl reload nginx
+# 6. Install & start isolated systemd service on Port 3011 (does NOT touch Nginx or other ports)
+NODE_BIN="$(command -v node)"
+echo "[Velora] Detected Node.js binary: ${NODE_BIN}"
+sudo sed "s|__NODE_BIN__|${NODE_BIN}|g" "$APP_DIR/deployment/systemd/velora.service" | sudo tee "/etc/systemd/system/${SERVICE_NAME}.service" >/dev/null
+
+sudo systemctl daemon-reload
+sudo systemctl enable "${SERVICE_NAME}"
+sudo systemctl restart "${SERVICE_NAME}"
+
+# 7. If UFW firewall is active, allow ONLY Port 3011 without altering any existing rules
+if command -v ufw >/dev/null 2>&1 && sudo ufw status | grep -q "Status: active"; then
+  sudo ufw allow 3011/tcp comment "Velora ERP (Bally Jute)"
 fi
 
-echo "[Velora] Installed and active on http://127.0.0.1:3011"
+echo ""
+echo "[Velora] Installed & running independently on Port 3011:"
+echo "  Local LAN URL : http://192.168.1.6:3011"
+echo "  Static IP URL : http://115.187.60.183:3011"
+echo "  Health Check  : http://127.0.0.1:3011/api/v1/health"
