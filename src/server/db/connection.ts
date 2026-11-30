@@ -22,6 +22,31 @@ export function getDbPath(): string {
     : path.resolve(process.cwd(), 'data', 'velora.db');
 }
 
+export function resetCorruptedDb(): void {
+  closeDb();
+  const targetPath = getDbPath();
+  if (targetPath && targetPath !== ':memory:') {
+    for (const suffix of ['', '-wal', '-shm', '-journal']) {
+      const file = `${targetPath}${suffix}`;
+      if (fs.existsSync(file)) {
+        try {
+          fs.unlinkSync(file);
+        } catch {
+          // ignore unlink error
+        }
+      }
+    }
+  }
+}
+
+function openSqlite(targetPath: string): DatabaseSync {
+  const db = new DatabaseSync(targetPath);
+  db.exec('PRAGMA journal_mode = WAL;');
+  db.exec('PRAGMA foreign_keys = ON;');
+  db.exec('PRAGMA busy_timeout = 5000;');
+  return db;
+}
+
 export function getDb(): DatabaseSync {
   const targetPath = getDbPath();
   if (dbInstance && activeDbPath === targetPath) {
@@ -35,17 +60,36 @@ export function getDb(): DatabaseSync {
     }
   }
 
-  dbInstance = new DatabaseSync(targetPath);
-  activeDbPath = targetPath;
-  dbInstance.exec('PRAGMA journal_mode = WAL;');
-  dbInstance.exec('PRAGMA foreign_keys = ON;');
-  dbInstance.exec('PRAGMA busy_timeout = 5000;');
+  try {
+    dbInstance = openSqlite(targetPath);
+    activeDbPath = targetPath;
+    if (targetPath !== ':memory:') {
+      const check = dbInstance.prepare('PRAGMA quick_check;').get() as { quick_check?: string } | undefined;
+      if (check?.quick_check && check.quick_check !== 'ok') {
+        throw new Error(`SQLite quick_check failed: ${check.quick_check}`);
+      }
+    }
+  } catch (err) {
+    if (targetPath !== ':memory:') {
+      console.warn('Velora SQLite database corrupted; rebuilding clean database:', err);
+      resetCorruptedDb();
+      dbInstance = openSqlite(targetPath);
+      activeDbPath = targetPath;
+    } else {
+      throw err;
+    }
+  }
+
   return dbInstance;
 }
 
 export function closeDb(): void {
   if (dbInstance) {
-    dbInstance.close();
+    try {
+      dbInstance.close();
+    } catch {
+      // ignore close error on malformed db
+    }
     dbInstance = null;
     activeDbPath = '';
   }

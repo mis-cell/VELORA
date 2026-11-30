@@ -5,7 +5,7 @@ import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
 import { createServer as createViteServer } from 'vite';
-import { getDb } from './src/server/db/connection.ts';
+import { getDb, resetCorruptedDb } from './src/server/db/connection.ts';
 import { initializeSchema } from './src/server/db/schema.ts';
 import { seedEnterpriseDatabase } from './src/server/db/seed.ts';
 import { requestIdMiddleware } from './src/server/security/auth.ts';
@@ -13,9 +13,24 @@ import { authRouter } from './src/server/routes/auth.ts';
 import { adminRouter } from './src/server/routes/admin.ts';
 import { erpRouter } from './src/server/routes/erp.ts';
 
-// Initialize relational schema & enterprise seed once on startup
-initializeSchema();
-seedEnterpriseDatabase();
+// Initialize relational schema & enterprise seed once on startup (with corruption recovery)
+function bootstrapDatabase() {
+  try {
+    initializeSchema();
+    seedEnterpriseDatabase();
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (msg.includes('malformed') || msg.includes('SQLITE_CORRUPT') || msg.includes('ERR_SQLITE_ERROR')) {
+      console.warn('Recovering from corrupted SQLite database on startup...');
+      resetCorruptedDb();
+      initializeSchema();
+      seedEnterpriseDatabase();
+    } else {
+      throw err;
+    }
+  }
+}
+bootstrapDatabase();
 
 export function createVeloraApp() {
   const app = express();

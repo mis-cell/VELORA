@@ -60,7 +60,7 @@ export function LoginScreen() {
         <div className="lg:col-span-5 relative min-h-[220px] lg:min-h-[540px] bg-gradient-to-br from-[#FCD6CC] via-[#F2D5DF] to-[#90CDE0] overflow-hidden flex flex-col justify-between">
           {!imgError && (
             <img
-              src="/assets/aistudio/isolated-feather-studio_ed250dd0.jpg"
+              src={`${import.meta.env.BASE_URL}assets/aistudio/isolated-feather-studio_ed250dd0.jpg`}
               alt="Velora Iridescent Feather Studio Artwork"
               referrerPolicy="no-referrer"
               onError={() => setImgError(true)}
