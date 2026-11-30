@@ -29,16 +29,14 @@ DDL_FILE="${SCRIPT_DIR}/../database/schema/velora_postgres.sql"
 
 if [[ "$CREATE_DB" == "1" ]]; then
   echo "[Velora] Ensuring dedicated role '${DB_USER}' and isolated database '${DB_NAME}' exist on PostgreSQL..."
-  sudo -u postgres psql -v ON_ERROR_STOP=1 -v velora_pw="${DB_PASSWORD}" <<SQL
-DO \$\$
-BEGIN
-  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${DB_USER}') THEN
-    EXECUTE format('CREATE ROLE %I LOGIN PASSWORD %L', '${DB_USER}', :'velora_pw');
-  ELSE
-    EXECUTE format('ALTER ROLE %I WITH LOGIN PASSWORD %L', '${DB_USER}', :'velora_pw');
-  END IF;
-END \$\$;
-SQL
+  ROLE_EXISTS="$(sudo -u postgres psql -tAc "SELECT 1 FROM pg_roles WHERE rolname = '${DB_USER}'")"
+  if [[ "$ROLE_EXISTS" != "1" ]]; then
+    printf "CREATE ROLE %s WITH LOGIN PASSWORD :'velora_pw';\n" "${DB_USER}" | sudo -u postgres psql -v ON_ERROR_STOP=1 -v velora_pw="${DB_PASSWORD}"
+    echo "[Velora] Created dedicated role '${DB_USER}'."
+  else
+    printf "ALTER ROLE %s WITH LOGIN PASSWORD :'velora_pw';\n" "${DB_USER}" | sudo -u postgres psql -v ON_ERROR_STOP=1 -v velora_pw="${DB_PASSWORD}"
+    echo "[Velora] Updated password for existing role '${DB_USER}'."
+  fi
 
   DB_EXISTS="$(sudo -u postgres psql -tAc "SELECT 1 FROM pg_database WHERE datname = '${DB_NAME}'")"
   if [[ "$DB_EXISTS" != "1" ]]; then
