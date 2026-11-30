@@ -1,0 +1,19 @@
+services:
+  velora:
+    build: .
+    container_name: velora-erp
+    restart: unless-stopped
+    ports:
+      - "3011:3011"
+    env_file:
+      - .env
+    environment:
+      NODE_ENV: production
+      PORT: "3011"
+      DATABASE_NAME: "sale"
+      DATABASE_SCHEMA: "velora"
+    volumes:
+      - velora_data:/app/data
+
+volumes:
+  velora_data:

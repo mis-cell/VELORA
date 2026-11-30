@@ -1,0 +1,142 @@
+import React, { useMemo, useState } from 'react';
+import { ShieldAlert } from 'lucide-react';
+import { AuthProvider, useAuth } from './context/AuthContext';
+import { LoginScreen } from './components/LoginScreen';
+import { AppShell } from './components/AppShell';
+import { VeloraLogo } from './components/VeloraLogo';
+import { ALL_SUBMODULES, getSubmoduleByRoute } from './shared/modules';
+import { ExecutiveDashboard } from './pages/ExecutiveDashboard';
+import { CommandCentre } from './pages/CommandCentre';
+import { PercentageAnalytics } from './pages/PercentageAnalytics';
+import { MisReportsStudio } from './pages/MisReportsStudio';
+import { ForecastingStudio } from './pages/ForecastingStudio';
+import { DynamicPricingEngine } from './pages/DynamicPricingEngine';
+import { JuteProductDesk } from './pages/JuteProductDesk';
+import { WeighbridgeDesk } from './pages/WeighbridgeDesk';
+import { WorkflowApprovals } from './pages/WorkflowApprovals';
+import { BaleManagementPage } from './pages/BaleManagementPage';
+import { GovernmentJuteSmartPage } from './pages/GovernmentJuteSmartPage';
+import { GenericModulePage } from './pages/GenericModulePage';
+import { AdminPanel, type AdminTab } from './pages/AdminPanel';
+
+function VeloraWorkspace() {
+  const { loading, user, can } = useAuth();
+  const [route, setRoute] = useState<string>('/executive/dashboard');
+
+  const firstAllowedRoute = useMemo(() => {
+    if (!user) return '/executive/dashboard';
+    const hit = ALL_SUBMODULES.find((s) => {
+      if (s.isAdminOnly && !user.is_admin && user.role_code !== 'SUPER_ADMIN') return false;
+      return can(s.code, 'access') || can(s.code, 'view');
+    });
+    return hit?.route || '/executive/dashboard';
+  }, [user, can]);
+
+  if (loading) {
+    return (
+      <div className="min-h-screen feather-canvas flex items-center justify-center">
+        <div className="text-center flex flex-col items-center">
+          <VeloraLogo size="lg" surface="light" showWordmark={false} />
+          <div className="mt-4 text-sm font-bold text-[#1F1926] dark:text-white tracking-tight">
+            Initialising Velora Enterprise ERP
+          </div>
+          <div className="mt-1 text-xs text-[#6E5F73] dark:text-[#A99BB0]">Bally Jute Company Limited</div>
+        </div>
+      </div>
+    );
+  }
+
+  if (!user) {
+    return <LoginScreen />;
+  }
+
+  const activeRoute = route || firstAllowedRoute;
+  const sub = getSubmoduleByRoute(activeRoute);
+
+  // Strict route-level RBAC check (deny-by-default)
+  const isAuthorised = (() => {
+    if (!sub) return false;
+    if (sub.isAdminOnly && !user.is_admin && user.role_code !== 'SUPER_ADMIN') return false;
+    return can(sub.code, 'access') || can(sub.code, 'view');
+  })();
+
+  const renderPage = () => {
+    if (!isAuthorised) {
+      return (
+        <div className="max-w-lg mx-auto my-16 p-8 rounded-xl bg-white/95 dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] text-center">
+          <ShieldAlert className="w-10 h-10 text-[#E6324B] mx-auto" />
+          <h2 className="mt-3 text-lg font-bold text-[#1F1926] dark:text-white">Access Restricted</h2>
+          <p className="mt-1.5 text-xs text-[#6E5F73] dark:text-[#A99BB0]">
+            Your assigned role ({user.role_name}) does not hold view permission for{' '}
+            <span className="font-mono font-semibold">{sub?.name || activeRoute}</span>. Contact your Velora Administrator to request access.
+          </p>
+          <button
+            type="button"
+            onClick={() => setRoute(firstAllowedRoute)}
+            className="mt-5 px-4 py-2 rounded-lg bg-[#E6324B] hover:bg-[#C81E45] text-white text-xs font-semibold"
+          >
+            Return to Authorised Workspace
+          </button>
+        </div>
+      );
+    }
+
+    switch (activeRoute) {
+      case '/executive/dashboard':
+        return <ExecutiveDashboard onNavigate={setRoute} />;
+      case '/executive/command-centre':
+        return <CommandCentre onNavigate={setRoute} />;
+      case '/executive/forecasting':
+        return <ForecastingStudio />;
+      case '/pricing/engine':
+        return <DynamicPricingEngine />;
+      case '/jute/workbench':
+        return <JuteProductDesk />;
+      case '/inventory/bales':
+        return <BaleManagementPage />;
+      case '/trade/jute-smart':
+        return <GovernmentJuteSmartPage />;
+      case '/logistics/weighbridge':
+        return <WeighbridgeDesk />;
+      case '/analytics/percentages':
+        return <PercentageAnalytics />;
+      case '/analytics/mis-reports':
+        return <MisReportsStudio />;
+      case '/workflow/approvals':
+        return <WorkflowApprovals />;
+      case '/admin/overview':
+      case '/admin/users':
+      case '/admin/permissions':
+      case '/admin/database':
+      case '/admin/audit': {
+        const tabMap: Record<string, AdminTab> = {
+          '/admin/overview': 'overview',
+          '/admin/users': 'users',
+          '/admin/permissions': 'permissions',
+          '/admin/database': 'database',
+          '/admin/audit': 'audit',
+        };
+        return <AdminPanel initialTab={tabMap[activeRoute]} onNavigate={setRoute} />;
+      }
+      default:
+        if (sub?.entityKey) {
+          return <GenericModulePage entityKey={sub.entityKey} onNavigate={setRoute} />;
+        }
+        return <ExecutiveDashboard onNavigate={setRoute} />;
+    }
+  };
+
+  return (
+    <AppShell currentRoute={activeRoute} onNavigate={setRoute}>
+      {renderPage()}
+    </AppShell>
+  );
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <VeloraWorkspace />
+    </AuthProvider>
+  );
+}

@@ -1,0 +1,362 @@
+import crypto from 'node:crypto';
+import type { Request, Response, NextFunction } from 'express';
+import { getDb } from '../db/connection.ts';
+import { ALL_SUBMODULES, PERMISSION_ACTIONS, type PermissionAction } from '../../shared/modules.ts';
+
+export interface AuthenticatedUser {
+  id: string;
+  employee_code: string;
+  full_name: string;
+  username: string;
+  email: string;
+  designation: string | null;
+  role_id: string;
+  role_code: string;
+  role_name: string;
+  is_admin: boolean;
+  default_company_id: string | null;
+  default_mill_id: string | null;
+  allowedCompanyIds: string[];
+  allowedMillIds: string[];
+  permissions: Record<string, Record<PermissionAction, boolean>>;
+  sessionId: string;
+}
+
+export interface VeloraRequest extends Request {
+  user?: AuthenticatedUser;
+  requestId?: string;
+}
+
+// In-memory login rate limiter (per IP + username)
+const loginRateBucket = new Map<string, { count: number; resetAt: number }>();
+
+export function checkLoginRateLimit(key: string): { allowed: boolean; retryAfterSec: number } {
+  const now = Date.now();
+  const entry = loginRateBucket.get(key);
+  if (!entry || entry.resetAt <= now) {
+    loginRateBucket.set(key, { count: 1, resetAt: now + 15 * 60 * 1000 });
+    return { allowed: true, retryAfterSec: 0 };
+  }
+  entry.count += 1;
+  if (entry.count > 20) {
+    return { allowed: false, retryAfterSec: Math.ceil((entry.resetAt - now) / 1000) };
+  }
+  return { allowed: true, retryAfterSec: 0 };
+}
+
+export function hashPassword(password: string, existingSalt?: string): { hash: string; salt: string } {
+  const salt = existingSalt || crypto.randomBytes(16).toString('hex');
+  const hash = crypto.scryptSync(password, salt, 64).toString('hex');
+  return { hash, salt };
+}
+
+export function verifyPassword(password: string, storedHash: string, storedSalt: string): boolean {
+  if (!storedHash || !storedSalt) return false;
+  const derived = crypto.scryptSync(password, storedSalt, 64);
+  const expected = Buffer.from(storedHash, 'hex');
+  if (derived.length !== expected.length) return false;
+  return crypto.timingSafeEqual(derived, expected);
+}
+
+export function validatePasswordStrength(password: string): string | null {
+  if (password.length < 8) return 'Password must be at least 8 characters long.';
+  if (!/[A-Z]/.test(password)) return 'Password must include at least one uppercase letter.';
+  if (!/[a-z]/.test(password)) return 'Password must include at least one lowercase letter.';
+  if (!/[0-9]/.test(password)) return 'Password must include at least one numeric digit.';
+  return null;
+}
+
+export function generateOpaqueToken(): { rawToken: string; tokenHash: string } {
+  const rawToken = crypto.randomBytes(32).toString('hex');
+  const tokenHash = crypto.createHash('sha256').update(rawToken).digest('hex');
+  return { rawToken, tokenHash };
+}
+
+export function hashToken(rawToken: string): string {
+  return crypto.createHash('sha256').update(rawToken).digest('hex');
+}
+
+/**
+ * Resolves effective permissions for a user using strict Deny-by-Default precedence:
+ * 1. Start with all permissions = false (deny-by-default).
+ * 2. Super Administrator role receives full access across all modules/actions unless explicitly overridden by user 'deny'.
+ * 3. Apply role_permissions where granted = 1.
+ * 4. Apply user_permissions overrides: 'allow' grants true, 'deny' revokes to false (highest precedence).
+ */
+export function resolveUserPermissions(userId: string, roleId: string, roleCode: string): Record<string, Record<PermissionAction, boolean>> {
+  const db = getDb();
+  const map: Record<string, Record<PermissionAction, boolean>> = {};
+
+  const isSuperAdmin = roleCode === 'SUPER_ADMIN';
+  for (const sub of ALL_SUBMODULES) {
+    const actionMap = {} as Record<PermissionAction, boolean>;
+    for (const act of PERMISSION_ACTIONS) {
+      actionMap[act.key] = isSuperAdmin;
+    }
+    map[sub.code] = actionMap;
+  }
+
+  if (!isSuperAdmin) {
+    const roleRows = db
+      .prepare(`SELECT module_code, action, granted FROM role_permissions WHERE role_id = ?`)
+      .all(roleId) as Array<{ module_code: string; action: PermissionAction; granted: number }>;
+
+    for (const row of roleRows) {
+      if (map[row.module_code] && row.action in map[row.module_code]) {
+        map[row.module_code][row.action] = row.granted === 1;
+      }
+    }
+  }
+
+  // Individual user overrides take precedence over role permissions
+  const userRows = db
+    .prepare(`SELECT module_code, action, effect FROM user_permissions WHERE user_id = ?`)
+    .all(userId) as Array<{ module_code: string; action: PermissionAction; effect: 'allow' | 'deny' }>;
+
+  for (const row of userRows) {
+    if (map[row.module_code] && row.action in map[row.module_code]) {
+      map[row.module_code][row.action] = row.effect === 'allow';
+    }
+  }
+
+  return map;
+}
+
+export function getUserScopes(userId: string, isSuperAdmin: boolean): { allowedCompanyIds: string[]; allowedMillIds: string[] } {
+  const db = getDb();
+  if (isSuperAdmin) {
+    const companies = db.prepare(`SELECT id FROM companies`).all() as Array<{ id: string }>;
+    const mills = db.prepare(`SELECT id FROM mills`).all() as Array<{ id: string }>;
+    return {
+      allowedCompanyIds: companies.map((c) => c.id),
+      allowedMillIds: mills.map((m) => m.id),
+    };
+  }
+
+  const companies = db
+    .prepare(`SELECT company_id FROM user_company_access WHERE user_id = ?`)
+    .all(userId) as Array<{ company_id: string }>;
+  const mills = db
+    .prepare(`SELECT mill_id FROM user_mill_access WHERE user_id = ?`)
+    .all(userId) as Array<{ mill_id: string }>;
+
+  return {
+    allowedCompanyIds: companies.map((c) => c.company_id),
+    allowedMillIds: mills.map((m) => m.mill_id),
+  };
+}
+
+export function writeAuditLog(params: {
+  userId?: string | null;
+  username?: string | null;
+  action: string;
+  moduleCode: string;
+  recordId?: string | null;
+  documentNumber?: string | null;
+  companyId?: string | null;
+  millId?: string | null;
+  previousValue?: unknown;
+  newValue?: unknown;
+  ipAddress?: string | null;
+  requestId?: string | null;
+  result?: 'SUCCESS' | 'DENIED' | 'FAILED';
+  reason?: string | null;
+}): void {
+  try {
+    const db = getDb();
+    const sanitizeObj = (val: unknown): string | null => {
+      if (val === undefined || val === null) return null;
+      const json = JSON.stringify(val, (key, v) => {
+        if (/password|secret|token|hash|api_key/i.test(key)) return '[MASKED]';
+        return v;
+      });
+      return json.slice(0, 4000);
+    };
+
+    db.prepare(
+      `INSERT INTO audit_logs (
+        id, user_id, username, action, module_code, record_id, document_number,
+        company_id, mill_id, previous_value, new_value, ip_address, request_id, result, reason
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ).run(
+      crypto.randomUUID(),
+      params.userId ?? null,
+      params.username ?? 'system',
+      params.action,
+      params.moduleCode,
+      params.recordId ?? null,
+      params.documentNumber ?? null,
+      params.companyId ?? null,
+      params.millId ?? null,
+      sanitizeObj(params.previousValue),
+      sanitizeObj(params.newValue),
+      params.ipAddress ?? null,
+      params.requestId ?? null,
+      params.result ?? 'SUCCESS',
+      params.reason ?? null
+    );
+  } catch (err) {
+    console.error('Audit log insert failed:', err);
+  }
+}
+
+export function requestIdMiddleware(req: VeloraRequest, res: Response, next: NextFunction): void {
+  const id = crypto.randomUUID();
+  req.requestId = id;
+  res.setHeader('X-Request-Id', id);
+  next();
+}
+
+export function requireAuth(req: VeloraRequest, res: Response, next: NextFunction): void {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    res.status(401).json({ error: 'Authentication required. Please sign in to VELORA.' });
+    return;
+  }
+
+  const rawToken = authHeader.slice('Bearer '.length).trim();
+  if (!rawToken) {
+    res.status(401).json({ error: 'Invalid session token.' });
+    return;
+  }
+
+  const tokenHash = hashToken(rawToken);
+  const db = getDb();
+
+  const row = db
+    .prepare(
+      `SELECT
+        s.id AS session_id, s.expires_at, s.revoked_at,
+        u.id, u.employee_code, u.full_name, u.username, u.email, u.designation,
+        u.role_id, u.default_company_id, u.default_mill_id, u.status, u.account_expires_at,
+        r.code AS role_code, r.name AS role_name, r.is_admin
+       FROM user_sessions s
+       JOIN users u ON u.id = s.user_id
+       JOIN roles r ON r.id = u.role_id
+       WHERE s.token_hash = ?`
+    )
+    .get(tokenHash) as Record<string, unknown> | undefined;
+
+  if (!row) {
+    res.status(401).json({ error: 'Session not found or expired.' });
+    return;
+  }
+
+  if (row.revoked_at) {
+    res.status(401).json({ error: 'Session has been revoked by an administrator.' });
+    return;
+  }
+
+  if (new Date(String(row.expires_at)).getTime() < Date.now()) {
+    res.status(401).json({ error: 'Session expired. Please sign in again.' });
+    return;
+  }
+
+  if (row.status !== 'Active') {
+    res.status(403).json({ error: `Account is currently ${row.status}. Contact your administrator.` });
+    return;
+  }
+
+  if (row.account_expires_at && new Date(String(row.account_expires_at)).getTime() < Date.now()) {
+    res.status(403).json({ error: 'User account has expired.' });
+    return;
+  }
+
+  const userId = String(row.id);
+  const roleId = String(row.role_id);
+  const roleCode = String(row.role_code);
+  const isSuperAdmin = roleCode === 'SUPER_ADMIN';
+  const scopes = getUserScopes(userId, isSuperAdmin);
+  const permissions = resolveUserPermissions(userId, roleId, roleCode);
+
+  db.prepare(`UPDATE user_sessions SET last_seen_at = datetime('now') WHERE id = ?`).run(String(row.session_id));
+
+  req.user = {
+    id: userId,
+    employee_code: String(row.employee_code),
+    full_name: String(row.full_name),
+    username: String(row.username),
+    email: String(row.email),
+    designation: row.designation ? String(row.designation) : null,
+    role_id: roleId,
+    role_code: roleCode,
+    role_name: String(row.role_name),
+    is_admin: Number(row.is_admin) === 1,
+    default_company_id: row.default_company_id ? String(row.default_company_id) : null,
+    default_mill_id: row.default_mill_id ? String(row.default_mill_id) : null,
+    allowedCompanyIds: scopes.allowedCompanyIds,
+    allowedMillIds: scopes.allowedMillIds,
+    permissions,
+    sessionId: String(row.session_id),
+  };
+
+  next();
+}
+
+export function hasPermission(user: AuthenticatedUser | undefined, moduleCode: string, action: PermissionAction): boolean {
+  if (!user) return false;
+  return Boolean(user.permissions[moduleCode]?.[action]);
+}
+
+export function requirePermission(moduleCode: string, action: PermissionAction) {
+  return (req: VeloraRequest, res: Response, next: NextFunction): void => {
+    if (!req.user) {
+      res.status(401).json({ error: 'Authentication required.' });
+      return;
+    }
+    if (!hasPermission(req.user, moduleCode, action)) {
+      writeAuditLog({
+        userId: req.user.id,
+        username: req.user.username,
+        action: `DENIED_${action.toUpperCase()}`,
+        moduleCode,
+        ipAddress: req.ip,
+        requestId: req.requestId,
+        result: 'DENIED',
+        reason: `Missing permission ${moduleCode}:${action}`,
+      });
+      res.status(403).json({
+        error: `Access denied. You do not have '${action}' permission for module ${moduleCode}.`,
+      });
+      return;
+    }
+    next();
+  };
+}
+
+export function requireAdmin(req: VeloraRequest, res: Response, next: NextFunction): void {
+  if (!req.user) {
+    res.status(401).json({ error: 'Authentication required.' });
+    return;
+  }
+  if (!req.user.is_admin && !hasPermission(req.user, 'ADMIN_DASHBOARD', 'access')) {
+    res.status(403).json({ error: 'Administrator privileges required.' });
+    return;
+  }
+  next();
+}
+
+/** Enforces company and mill data scope on query parameters and mutations */
+export function resolveAuthorizedScope(
+  user: AuthenticatedUser,
+  requestedCompanyId?: string,
+  requestedMillId?: string
+): { companyIds: string[]; millIds: string[]; forbidden?: string } {
+  if (requestedCompanyId && requestedCompanyId !== 'ALL') {
+    if (!user.allowedCompanyIds.includes(requestedCompanyId)) {
+      return { companyIds: [], millIds: [], forbidden: 'You are not authorised to access the requested company.' };
+    }
+  }
+  if (requestedMillId && requestedMillId !== 'ALL') {
+    if (!user.allowedMillIds.includes(requestedMillId)) {
+      return { companyIds: [], millIds: [], forbidden: 'You are not authorised to access the requested mill.' };
+    }
+  }
+
+  const companyIds =
+    requestedCompanyId && requestedCompanyId !== 'ALL' ? [requestedCompanyId] : user.allowedCompanyIds;
+  const millIds =
+    requestedMillId && requestedMillId !== 'ALL' ? [requestedMillId] : user.allowedMillIds;
+
+  return { companyIds, millIds };
+}

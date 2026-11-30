@@ -1,0 +1,50 @@
+#!/usr/bin/env bash
+# =============================================================================
+# Velora Safe PostgreSQL Setup Script (Bally Jute Company Limited)
+# STRICT ISOLATION: Targets ONLY individual database "sale" (schema "velora").
+# NEVER modifies, drops, or interferes with any other existing PostgreSQL DB.
+# =============================================================================
+set -euo pipefail
+
+DB_HOST="${DB_HOST:-127.0.0.1}"
+DB_PORT="${DB_PORT:-5432}"
+DB_NAME="${DB_NAME:-sale}"
+DB_SCHEMA="${DB_SCHEMA:-velora}"
+DB_USER="${DB_USER:-velora_app}"
+CREATE_DB="${CREATE_DB:-0}"
+
+if [[ "$DB_NAME" != "sale" ]]; then
+  echo "ABORTED: Velora is strictly restricted to individual database DB_NAME=sale (got: $DB_NAME)." >&2
+  exit 1
+fi
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+DDL_FILE="${SCRIPT_DIR}/../database/schema/velora_postgres.sql"
+
+if [[ "$CREATE_DB" == "1" ]]; then
+  echo "[Velora] Ensuring dedicated role '${DB_USER}' and individual database '${DB_NAME}' exist on existing PostgreSQL..."
+  if [[ -z "${DB_PASSWORD:-}" ]]; then
+    echo "ERROR: Set DB_PASSWORD when running with CREATE_DB=1." >&2
+    exit 1
+  fi
+  sudo -u postgres psql -v ON_ERROR_STOP=1 <<SQL
+DO \$\$
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = '${DB_USER}') THEN
+    CREATE ROLE ${DB_USER} LOGIN PASSWORD '${DB_PASSWORD}';
+  END IF;
+END \$\$;
+SQL
+  DB_EXISTS="$(sudo -u postgres psql -tAc "SELECT 1 FROM pg_database WHERE datname = '${DB_NAME}'")"
+  if [[ "$DB_EXISTS" != "1" ]]; then
+    sudo -u postgres createdb -O "${DB_USER}" "${DB_NAME}"
+    echo "[Velora] Created isolated database '${DB_NAME}' owned by '${DB_USER}'."
+  else
+    echo "[Velora] Database '${DB_NAME}' already exists — leaving existing databases untouched."
+  fi
+  sudo -u postgres psql -d "${DB_NAME}" -v ON_ERROR_STOP=1 -c "GRANT ALL PRIVILEGES ON DATABASE ${DB_NAME} TO ${DB_USER};"
+fi
+
+echo "[Velora] Applying schema '${DB_SCHEMA}' ONLY to database '${DB_NAME}' on ${DB_HOST}:${DB_PORT}..."
+psql "host=${DB_HOST} port=${DB_PORT} dbname=${DB_NAME} user=${DB_USER}" -v ON_ERROR_STOP=1 -f "${DDL_FILE}"
+echo "[Velora] Schema '${DB_SCHEMA}' applied safely to database '${DB_NAME}' for Bally Jute Company Limited."

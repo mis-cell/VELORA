@@ -1,0 +1,21 @@
+[Unit]
+Description=Velora Enterprise Sales & Distribution ERP — Bally Jute Company Limited (Port 3011)
+After=network.target postgresql.service
+
+[Service]
+Type=simple
+User=velora
+Group=velora
+WorkingDirectory=/opt/velora
+Environment=NODE_ENV=production
+Environment=PORT=3011
+EnvironmentFile=-/opt/velora/.env
+ExecStart=/usr/bin/npx tsx server.ts
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/opt/velora/data /var/backups/velora
+
+[Install]
+WantedBy=multi-user.target

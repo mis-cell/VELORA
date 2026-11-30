@@ -1,0 +1,140 @@
+import dotenv from 'dotenv';
+dotenv.config();
+
+import express from 'express';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createServer as createViteServer } from 'vite';
+import { getDb } from './src/server/db/connection.ts';
+import { initializeSchema } from './src/server/db/schema.ts';
+import { seedEnterpriseDatabase } from './src/server/db/seed.ts';
+import { requestIdMiddleware } from './src/server/security/auth.ts';
+import { authRouter } from './src/server/routes/auth.ts';
+import { adminRouter } from './src/server/routes/admin.ts';
+import { erpRouter } from './src/server/routes/erp.ts';
+
+// Initialize relational schema & enterprise seed once on startup
+initializeSchema();
+seedEnterpriseDatabase();
+
+export function createVeloraApp() {
+  const app = express();
+  app.disable('x-powered-by');
+  app.set('trust proxy', 1);
+
+  // Security headers compatible with iframe preview & production HTTPS
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    next();
+  });
+
+  app.use(express.json({ limit: '5mb' }));
+  app.use(requestIdMiddleware);
+
+  // Health & Readiness endpoints
+  app.get('/api/v1/health', (_req, res) => {
+    try {
+      const db = getDb();
+      const check = db.prepare('SELECT 1 AS ok').get() as { ok: number };
+      res.json({
+        status: check.ok === 1 ? 'healthy' : 'degraded',
+        app: 'Velora',
+        company: 'Bally Jute Company Limited',
+        architecture: 'Single-Mill Enterprise Sales ERP',
+        version: '2.0.0',
+        timestamp: new Date().toISOString(),
+        timezone: process.env.APP_TIMEZONE || 'Asia/Kolkata',
+      });
+    } catch {
+      res.status(503).json({ status: 'unhealthy' });
+    }
+  });
+
+  app.get('/api/v1/ready', (_req, res) => {
+    res.json({ ready: true, service: 'Velora Enterprise ERP — Bally Jute Company Limited' });
+  });
+
+  // OpenAPI 3.0 Documentation Endpoint
+  app.get('/api/v1/openapi.json', (_req, res) => {
+    res.json({
+      openapi: '3.0.3',
+      info: {
+        title: 'Velora Enterprise Sales & Distribution ERP API',
+        version: '2.0.0',
+        description: 'Single-Mill Enterprise Sales ERP API exclusively for Bally Jute Company Limited (Domestic, Government JUTE-SMART & Export).',
+      },
+      servers: [{ url: '/api/v1' }],
+      paths: {
+        '/health': { get: { summary: 'Health & DB readiness check' } },
+        '/auth/login': { post: { summary: 'Authenticate user and issue Bearer session token' } },
+        '/auth/bootstrap-admin': { post: { summary: 'One-time first-run Super Administrator setup' } },
+        '/dashboard/executive': { get: { summary: 'Real-time executive sales KPIs and charts' } },
+        '/analytics/percentages': { get: { summary: 'All 50 database-computed percentage KPIs (#121–#170)' } },
+        '/analytics/forecasts': { get: { summary: 'Statistical demand, sales, collection & risk forecasting' } },
+        '/reports/catalog': { get: { summary: 'List all 50 MIS reports (#171–#220)' } },
+        '/reports/run/{code}': { get: { summary: 'Execute MIS report with date filters' } },
+        '/entities/{entityKey}': { get: { summary: 'Scoped list records' }, post: { summary: 'Create record with business rules' } },
+        '/document-flow/{entityType}/{id}': { get: { summary: 'End-to-end Order-to-Cash document flow trace' } },
+        '/admin/app-config': { get: { summary: 'Bally Jute Company Limited protected Application Configuration' }, put: { summary: 'Update Application Configuration' } },
+        '/admin/permissions/matrix': { get: { summary: 'Fetch 22-action hierarchical RBAC matrix' }, put: { summary: 'Save role/user permissions live' } },
+        '/admin/database/tables': { get: { summary: 'Safe read-only schema & redacted table inspector' } },
+      },
+    });
+  });
+
+  // Mount Versioned REST API Routers
+  app.use('/api/v1/auth', authRouter);
+  app.use('/api/v1/admin', adminRouter);
+  app.use('/api/v1', erpRouter);
+
+  // Centralised JSON error handler for API routes
+  app.use('/api', (err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    console.error('Velora API error:', err);
+    res.status(500).json({ error: 'An unexpected server error occurred. Reference your request ID with support.' });
+  });
+
+  return app;
+}
+
+async function startServer() {
+  const app = createVeloraApp();
+  const isProd = process.env.NODE_ENV === 'production';
+  const port = Number(process.env.PORT) || 3000;
+
+  if (!isProd) {
+    const vite = await createViteServer({
+      server: { middlewareMode: true },
+      appType: 'spa',
+    });
+    app.use(vite.middlewares);
+  } else {
+    const distDir = path.resolve(process.cwd(), 'dist');
+    app.use(express.static(distDir));
+    app.get('*', (_req, res) => {
+      const indexHtml = path.join(distDir, 'index.html');
+      if (fs.existsSync(indexHtml)) {
+        res.sendFile(indexHtml);
+      } else {
+        res.status(404).send('Build output not found. Run npm run build.');
+      }
+    });
+  }
+
+  const server = app.listen(port, '0.0.0.0', () => {
+    console.log(`Velora Enterprise ERP (Bally Jute Company Limited) listening on http://0.0.0.0:${port}`);
+  });
+
+  const shutdown = () => {
+    server.close(() => process.exit(0));
+  };
+  process.on('SIGTERM', shutdown);
+  process.on('SIGINT', shutdown);
+}
+
+// Only bind port when run directly (not imported by automated tests)
+const isDirectRun = process.argv[1] && path.resolve(process.argv[1]).endsWith('server.ts');
+if (isDirectRun) {
+  startServer();
+}

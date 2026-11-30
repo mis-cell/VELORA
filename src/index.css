@@ -1,0 +1,98 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  :root {
+    --font-display: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+    --font-body: 'Public Sans', system-ui, -apple-system, sans-serif;
+    --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
+    /* Feather Studio Palette: Luminous Coral-Crimson & Cerulean-Aqua over Soft Peach-to-Sky Atmosphere */
+    --brand-coral: #e6324b;
+    --brand-coral-hover: #c81e45;
+    --brand-aqua: #189ab4;
+    --brand-aqua-hover: #0e7490;
+    --ink-primary: #1f1926;
+    --canvas-light: #fdf8f8;
+    --surface-light: #ffffff;
+    --border-light: #ebdce2;
+    --canvas-dark: #111018;
+    --surface-dark: #1a1824;
+    --border-dark: #2d293e;
+  }
+
+  html {
+    font-family: var(--font-body);
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .font-mono, code, pre {
+    font-family: var(--font-mono);
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* Soft Feather-Studio Atmospheric Workspace Canvas */
+.feather-canvas {
+  background:
+    radial-gradient(circle at 8% 0%, rgba(252, 212, 202, 0.45) 0%, rgba(252, 212, 202, 0) 42%),
+    radial-gradient(circle at 92% 100%, rgba(133, 203, 224, 0.36) 0%, rgba(133, 203, 224, 0) 46%),
+    linear-gradient(135deg, #fff6f4 0%, #fbf9fc 50%, #edf7fb 100%);
+}
+
+.dark .feather-canvas {
+  background:
+    radial-gradient(circle at 8% 0%, rgba(230, 50, 75, 0.14) 0%, rgba(230, 50, 75, 0) 38%),
+    radial-gradient(circle at 92% 100%, rgba(24, 154, 180, 0.15) 0%, rgba(24, 154, 180, 0) 44%),
+    linear-gradient(135deg, #13111b 0%, #111018 55%, #10161d 100%);
+}
+
+/* Feather-Studio Coral to Aqua Gradient Accent Bar */
+.feather-accent-bar {
+  background: linear-gradient(90deg, #e6324b 0%, #e13d73 48%, #189ab4 100%);
+}
+
+/* Custom sleek scrollbars */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(154, 134, 152, 0.32);
+  border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(230, 50, 75, 0.55);
+}
+
+/* Hide scrollbars on horizontal top nav bars cleanly */
+.nav-scroll-clean {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+.nav-scroll-clean::-webkit-scrollbar {
+  display: none;
+}
+
+@media print {
+  header, nav, .no-print {
+    display: none !important;
+  }
+  main {
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+}

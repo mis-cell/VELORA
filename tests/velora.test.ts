@@ -1,0 +1,343 @@
+/**
+ * Velora Automated Verification Suite — Bally Jute Company Limited (Single-Mill ERP)
+ * Covers: Formatters, zero-denominator N/A math, CSV formula neutralization,
+ * isolated single-mill DB schema & seed (Bally Jute Company Limited),
+ * Default Admin / Admin@1234 login, Godowns, Bale Management Register,
+ * Delivery Orders, Gate Passes, 2026 JUTE-SMART & PDLSC conditional dispatch blocking,
+ * 50 Percentage Analytics (zero profit margins), 50 MIS Reports,
+ * RBAC deny-by-default & overrides, and redacted DB inspection.
+ */
+
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import express from 'express';
+
+// Use isolated temporary SQLite DB before importing DB modules
+const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'velora-test-'));
+process.env.VELORA_SQLITE_PATH = path.join(tmpDir, 'velora_test.db');
+
+import { formatINR, formatPercentage, roundDecimal, safePercentage, sanitizeCsvCell } from '../src/shared/formatters.ts';
+import { getAllSchemaTables, getDb, redactRow } from '../src/server/db/connection.ts';
+import { initializeSchema } from '../src/server/db/schema.ts';
+import { seedEnterpriseDatabase } from '../src/server/db/seed.ts';
+import { compute50PercentageAnalytics, computeExecutiveDashboard, computeStatisticalForecasts } from '../src/server/services/analytics.ts';
+import { ALL_50_MIS_REPORTS, generateMisReport } from '../src/server/services/reports.ts';
+import { hashPassword, resolveUserPermissions, validatePasswordStrength, verifyPassword } from '../src/server/security/auth.ts';
+import { REQUIREMENTS_250 } from '../src/shared/traceability.ts';
+import { authRouter } from '../src/server/routes/auth.ts';
+import { erpRouter } from '../src/server/routes/erp.ts';
+import { adminRouter } from '../src/server/routes/admin.ts';
+
+let passed = 0;
+async function test(name: string, fn: () => void | Promise<void>) {
+  await fn();
+  passed++;
+  console.log(`  [PASS] ${name}`);
+}
+
+async function run() {
+  console.log('Running Velora Enterprise Verification Suite (Bally Jute Company Limited)...\n');
+
+  // 1. Unit Formatting & Math
+  await test('Decimal rounding avoids IEEE-754 drift', () => {
+    assert.equal(roundDecimal(1.005, 2), 1.01);
+    assert.equal(roundDecimal(12345.678, 2), 12345.68);
+  });
+
+  await test('Zero denominator returns null and formats as N/A', () => {
+    assert.equal(safePercentage(100, 0), null);
+    assert.equal(safePercentage(0, 0), null);
+    assert.equal(formatPercentage(null), 'N/A');
+    assert.equal(formatPercentage(safePercentage(45, 90)), '50.00%');
+  });
+
+  await test('Indian currency formatting supports standard and Lakh/Crore notation', () => {
+    assert.equal(formatINR(1234567.89, 'standard'), '₹12,34,567.89');
+    assert.equal(formatINR(15000000, 'indian_compact'), '₹1.50 Cr');
+    assert.equal(formatINR(450000, 'indian_compact'), '₹4.50 L');
+  });
+
+  await test('CSV export neutralizes spreadsheet formula injection prefixes', () => {
+    assert.equal(sanitizeCsvCell('=SUM(A1:A10)'), "'=SUM(A1:A10)");
+    assert.equal(sanitizeCsvCell('+cmd|calc'), "'+cmd|calc");
+    assert.equal(sanitizeCsvCell('@HYPERLINK'), "'@HYPERLINK");
+    assert.equal(sanitizeCsvCell('Normal Value'), 'Normal Value');
+  });
+
+  // 2. Password Policy & Scrypt Crypto
+  await test('Password strength rejects weak passwords and scrypt verifies securely', () => {
+    assert.ok(validatePasswordStrength('weak') !== null);
+    assert.equal(validatePasswordStrength('Admin@1234'), null);
+    const { hash, salt } = hashPassword('Admin@1234');
+    assert.equal(verifyPassword('Admin@1234', hash, salt), true);
+    assert.equal(verifyPassword('WrongPass@1', hash, salt), false);
+  });
+
+  // 3. Schema & Single-Mill Bally Jute Seed + Default Admin User
+  await test('Single-mill Bally Jute Company Limited schema & seed initialize with default Admin account', () => {
+    initializeSchema();
+    seedEnterpriseDatabase();
+    const db = getDb();
+    const tables = getAllSchemaTables();
+    assert.ok(tables.length >= 50, `Expected >=50 tables including bales/godowns/pdlsc, got ${tables.length}`);
+
+    const superAdmins = (db.prepare(`SELECT COUNT(*) AS cnt FROM users WHERE role_id = 'role-super-admin'`).get() as { cnt: number }).cnt;
+    assert.equal(superAdmins, 1, 'Default Admin account should be provisioned on init');
+
+    const companyCount = (db.prepare(`SELECT COUNT(*) AS cnt FROM companies`).get() as { cnt: number }).cnt;
+    const millCount = (db.prepare(`SELECT COUNT(*) AS cnt FROM mills`).get() as { cnt: number }).cnt;
+    const godownCount = (db.prepare(`SELECT COUNT(*) AS cnt FROM godowns`).get() as { cnt: number }).cnt;
+    const baleCount = (db.prepare(`SELECT COUNT(*) AS cnt FROM bales`).get() as { cnt: number }).cnt;
+    const doCount = (db.prepare(`SELECT COUNT(*) AS cnt FROM delivery_orders`).get() as { cnt: number }).cnt;
+    const gpCount = (db.prepare(`SELECT COUNT(*) AS cnt FROM gate_passes`).get() as { cnt: number }).cnt;
+    const pdlscCount = (db.prepare(`SELECT COUNT(*) AS cnt FROM pdlsc_certificates`).get() as { cnt: number }).cnt;
+
+    assert.equal(companyCount, 1);
+    assert.equal(millCount, 1);
+    assert.ok(godownCount >= 5);
+    assert.ok(baleCount >= 8);
+    assert.ok(doCount >= 3);
+    assert.ok(gpCount >= 3);
+    assert.ok(pdlscCount >= 3);
+
+    const brand = (db.prepare(`SELECT value FROM application_settings WHERE key = 'company_brand_name'`).get() as { value: string }).value;
+    const companyName = (db.prepare(`SELECT value FROM application_settings WHERE key = 'company_legal_name'`).get() as { value: string }).value;
+    assert.equal(brand, 'Velora');
+    assert.equal(companyName, 'Bally Jute Company Limited');
+  });
+
+  // 4. Executive Dashboard & Strict Zero Profit Margin Exclusion
+  await test('Executive Dashboard computes live SQL KPIs for Bally Jute with zero profit margin fields', () => {
+    const scope = { companyIds: ['comp-bjcl'], millIds: ['mill-bally'] };
+    const dash = computeExecutiveDashboard(scope);
+    assert.ok(dash.kpis.salesValueInr > 0);
+    assert.ok(dash.kpis.contractQtyMt > 0);
+    const serialized = JSON.stringify(dash).toLowerCase();
+    assert.equal(serialized.includes('gross_profit'), false);
+    assert.equal(serialized.includes('net_profit'), false);
+    assert.equal(serialized.includes('profitmargin'), false);
+  });
+
+  // 5. All 50 Percentage Analytics (#121–#170)
+  await test('All 50 Percentage Analytics compute cleanly with zero profit margin formulas', () => {
+    const scope = { companyIds: ['comp-bjcl'], millIds: ['mill-bally'] };
+    const res = compute50PercentageAnalytics(scope);
+    assert.equal(res.metrics.length, 50);
+    for (const m of res.metrics) {
+      assert.equal(m.name.toLowerCase().includes('profit margin'), false, `Unexpected profit margin metric: ${m.name}`);
+    }
+  });
+
+  // 6. All 50 MIS Reports (#171–#220)
+  await test('All 50 MIS Reports execute without SQL errors', () => {
+    assert.equal(ALL_50_MIS_REPORTS.length, 50);
+    const scope = { companyIds: ['comp-bjcl'], millIds: ['mill-bally'] };
+    for (const meta of ALL_50_MIS_REPORTS) {
+      const out = generateMisReport(meta.code, scope);
+      assert.equal(out.meta.code, meta.code);
+      assert.ok(Array.isArray(out.columns) && out.columns.length > 0, `Report ${meta.code} missing columns`);
+      assert.ok(Array.isArray(out.rows), `Report ${meta.code} missing rows array`);
+    }
+  });
+
+  // 7. Statistical Forecasting
+  await test('Statistical OLS Forecasting produces transparent projections and risk scores', () => {
+    const scope = { companyIds: ['comp-bjcl'], millIds: ['mill-bally'] };
+    const fc = computeStatisticalForecasts(scope);
+    assert.ok(fc.method.includes('Ordinary Least Squares'));
+    assert.ok(fc.contractRisks.length > 0);
+    assert.ok(fc.paymentRisks.length > 0);
+  });
+
+  // 8. Live Express API End-to-End: Default Admin Login, App Config, Bale Auto-Calc, & 2026 PDLSC Dispatch Gate
+  const app = express();
+  app.use(express.json());
+  app.use('/api/v1/auth', authRouter);
+  app.use('/api/v1/admin', adminRouter);
+  app.use('/api/v1', erpRouter);
+
+  const server = app.listen(0);
+  const port = (server.address() as { port: number }).port;
+  const baseUrl = `http://127.0.0.1:${port}/api/v1`;
+
+  try {
+    let token = '';
+
+    await test('Normal Login succeeds with default credentials Admin / Admin@1234', async () => {
+      const loginRes = await fetch(`${baseUrl}/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          identifier: 'Admin',
+          password: 'Admin@1234',
+          rememberMe: true,
+        }),
+      });
+      assert.equal(loginRes.status, 200);
+      const body = (await loginRes.json()) as { token: string; user: { role_code: string } };
+      assert.ok(body.token);
+      assert.equal(body.user.role_code, 'SUPER_ADMIN');
+      token = body.token;
+    });
+
+    await test('Protected Application Configuration GET/PUT updates Bally Jute profile cleanly', async () => {
+      const getRes = await fetch(`${baseUrl}/admin/app-config`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      assert.equal(getRes.status, 200);
+      const cfg = (await getRes.json()) as Record<string, string | number>;
+      assert.equal(cfg.company_name, 'Bally Jute Company Limited');
+
+      const putRes = await fetch(`${baseUrl}/admin/app-config`, {
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ...cfg, phone: '+91-33-2654-1299' }),
+      });
+      assert.equal(putRes.status, 200);
+    });
+
+    await test('Bale creation auto-computes net_weight_kg, avg_bag_weight_g, and barcode/QR payload', async () => {
+      const createRes = await fetch(`${baseUrl}/entities/bales`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          product_id: 'prod-bt580',
+          godown_id: 'gdn-fg01',
+          lot_number: 'LOT-TEST-99',
+          press_date: '2026-04-15',
+          bags_per_bale: 500,
+          gross_weight_kg: 294.5,
+          tare_weight_kg: 4.5,
+          stock_status: 'Available Stock',
+        }),
+      });
+      assert.equal(createRes.status, 201);
+      const created = (await createRes.json()) as { id: string; document_number: string };
+      assert.ok(created.document_number.startsWith('BL/26-27/'));
+
+      const db = getDb();
+      const row = db.prepare(`SELECT net_weight_kg, avg_bag_weight_g, barcode_qr FROM bales WHERE id = ?`).get(created.id) as {
+        net_weight_kg: number;
+        avg_bag_weight_g: number;
+        barcode_qr: string;
+      };
+      assert.equal(row.net_weight_kg, 290);
+      assert.equal(row.avg_bag_weight_g, 580);
+      assert.ok(row.barcode_qr.includes('BJL|'));
+    });
+
+    await test('2026 JUTE-SMART PDLSC blocks dispatch until PDLSC is Approved, then permits dispatch', async () => {
+      const blockedRes = await fetch(`${baseUrl}/entities/dispatches`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          dispatch_date: '2026-04-18',
+          government_order_id: 'gov-3',
+          customer_id: 'cust-fci',
+          product_id: 'prod-bt580',
+          vehicle_number: 'WB-11-G-4411',
+          lr_number: 'LR-TEST-991',
+          bales_loaded: 50,
+          planned_qty_mt: 14.5,
+          dispatched_qty_mt: 14.5,
+        }),
+      });
+      assert.equal(blockedRes.status, 400);
+      const blockedJson = (await blockedRes.json()) as { error: string };
+      assert.ok(blockedJson.error.toLowerCase().includes('pdlsc'));
+
+      const approveRes = await fetch(`${baseUrl}/entities/pdlsc_certificates`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          government_order_id: 'gov-3',
+          inspection_agency: 'SGS India / DQA Empanelled',
+          supervisor_name: 'A. K. Sen (DQA)',
+          icall_number: 'ICALL/26-27/0471',
+          inote_number: 'INOTE/26-27/0471',
+          accepted_lot_ref: 'LOT-BJL-11G',
+          supervised_bales: 50,
+          bags_per_bale: 500,
+          vehicle_number: 'WB-11-G-4411',
+          seal_numbers: 'SEAL-DQA-99101',
+          loading_date: '2026-04-18',
+          status: 'Approved',
+        }),
+      });
+      assert.equal(approveRes.status, 201);
+
+      const okRes = await fetch(`${baseUrl}/entities/dispatches`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          dispatch_date: '2026-04-18',
+          government_order_id: 'gov-3',
+          customer_id: 'cust-fci',
+          product_id: 'prod-bt580',
+          vehicle_number: 'WB-11-G-4411',
+          lr_number: 'LR-TEST-991',
+          bales_loaded: 50,
+          planned_qty_mt: 14.5,
+          dispatched_qty_mt: 14.5,
+        }),
+      });
+      assert.equal(okRes.status, 201);
+    });
+  } finally {
+    server.close();
+  }
+
+  // 9. Deny-by-Default RBAC + User Explicit Override
+  await test('RBAC enforces deny-by-default and honors explicit user allow/deny overrides', () => {
+    const db = getDb();
+    const { hash, salt } = hashPassword('TestUser@2026!');
+    db.prepare(
+      `INSERT INTO users (id, employee_code, full_name, username, email, default_company_id, role_id, password_hash, password_salt, status)
+       VALUES ('usr-test-1', 'EMP-T01', 'Test Executive', 'testexec', 'testexec@ballyjute.co.in', 'comp-bjcl', 'role-sales-exec', ?, ?, 'Active')`
+    ).run(hash, salt);
+
+    const basePerms = resolveUserPermissions('usr-test-1', 'role-sales-exec', 'SALES_EXECUTIVE');
+    assert.equal(basePerms.ADMIN_USERS?.view ?? false, false, 'Sales Exec must NOT access Admin Users');
+    assert.equal(basePerms.CONTRACTS_SALES?.view ?? false, true, 'Sales Exec should view Sales Contracts');
+
+    db.prepare(
+      `INSERT INTO user_permissions (id, user_id, module_code, action, effect, updated_by)
+       VALUES ('up-1', 'usr-test-1', 'CONTRACTS_SALES', 'view', 'deny', 'test')`
+    ).run();
+    const overridden = resolveUserPermissions('usr-test-1', 'role-sales-exec', 'SALES_EXECUTIVE');
+    assert.equal(overridden.CONTRACTS_SALES?.view ?? false, false, 'Explicit user deny must override role allow');
+  });
+
+  // 10. Redacted Database Preview Protection
+  await test('Database row redaction masks password hashes, salts, tokens and MFA secrets', () => {
+    const redacted = redactRow({
+      username: 'admin',
+      password_hash: 'secret_hash',
+      password_salt: 'secret_salt',
+      token_hash: 'secret_token',
+      mfa_secret: 'totp_secret',
+    });
+    assert.equal(redacted.username, 'admin');
+    assert.equal(redacted.password_hash, '[REDACTED]');
+    assert.equal(redacted.password_salt, '[REDACTED]');
+    assert.equal(redacted.token_hash, '[REDACTED]');
+    assert.equal(redacted.mfa_secret, '[REDACTED]');
+  });
+
+  // 11. 250-Requirement Traceability Matrix Completeness
+  await test('250-Requirement Traceability Matrix maps all 250 requirements sequentially', () => {
+    assert.equal(REQUIREMENTS_250.length, 250);
+    assert.equal(REQUIREMENTS_250[0].id, 1);
+    assert.equal(REQUIREMENTS_250[249].id, 250);
+  });
+
+  fs.rmSync(tmpDir, { recursive: true, force: true });
+  console.log(`\nALL ${passed} VELORA VERIFICATION TESTS PASSED.`);
+}
+
+run().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

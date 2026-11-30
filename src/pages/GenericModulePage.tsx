@@ -1,0 +1,290 @@
+import React, { useEffect, useMemo, useState } from 'react';
+import { ArrowRightLeft, Eye, GitBranch, Info, Pencil, Plus, Trash2 } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { apiDelete, apiGet, apiPost, apiPut } from '../lib/api';
+import { ENTITY_CONFIGS } from '../shared/entities';
+import { EnterpriseTable, type TableColumnDef } from '../components/EnterpriseTable';
+import { EntityDrawerForm } from '../components/EntityDrawerForm';
+import { DocumentFlowModal } from '../components/DocumentFlowModal';
+
+interface GenericModulePageProps {
+  entityKey: string;
+  onNavigate: (route: string) => void;
+}
+
+export function GenericModulePage({ entityKey, onNavigate }: GenericModulePageProps) {
+  const config = ENTITY_CONFIGS[entityKey];
+  const { lookups, can, notify, refreshLookups } = useAuth();
+
+  const [rows, setRows] = useState<Array<Record<string, unknown>>>([]);
+  const [loading, setLoading] = useState(true);
+  const [drawer, setDrawer] = useState<{ open: boolean; mode: 'create' | 'edit' | 'view'; record: Record<string, unknown> | null }>({
+    open: false,
+    mode: 'create',
+    record: null,
+  });
+  const [flowId, setFlowId] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<Record<string, unknown> | null>(null);
+
+  const load = async () => {
+    if (!config) return;
+    setLoading(true);
+    try {
+      const res = await apiGet<{ rows: Array<Record<string, unknown>> }>(`/entities/${config.key}`);
+      setRows(res.rows || []);
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : `Unable to load ${config.title}.`);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    void load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [entityKey]);
+
+  const lookupDisplay = useMemo(() => {
+    const maps: Record<string, Record<string, string>> = {};
+    for (const [k, list] of Object.entries(lookups)) {
+      const m: Record<string, string> = {};
+      for (const item of list || []) {
+        m[String(item.id)] = String(item.name || item.document_number || item.code || item.id);
+      }
+      maps[k] = m;
+    }
+    return maps;
+  }, [lookups]);
+
+  const columns: TableColumnDef[] = useMemo(() => {
+    if (!config) return [];
+    return config.fields
+      .filter((f) => !f.hideInTable && f.key !== 'company_id' && f.key !== 'mill_id')
+      .map((f): TableColumnDef => {
+        if (f.type === 'lookup' && f.lookupKey) {
+          const lk = f.lookupKey;
+          return {
+            key: f.key,
+            label: f.label,
+            type: 'text',
+            render: (row) => {
+              const id = row[f.key];
+              if (!id) return <span className="text-[#8E7E94]">—</span>;
+              return <span>{lookupDisplay[lk]?.[String(id)] || String(id)}</span>;
+            },
+            exportValue: (row) => {
+              const id = row[f.key];
+              return id ? lookupDisplay[lk]?.[String(id)] || String(id) : '';
+            },
+          };
+        }
+        return {
+          key: f.key,
+          label: f.label,
+          type: f.key === 'status' ? 'status' : f.type === 'select' || f.type === 'textarea' || f.type === 'lookup' ? 'text' : f.type,
+          summable: f.summable,
+        };
+      });
+  }, [config, lookupDisplay]);
+
+  if (!config) {
+    return <div className="p-6 text-sm text-red-600">Module configuration not found for {entityKey}.</div>;
+  }
+
+  const statusField = config.fields.find((f) => f.key === 'status');
+  const canAdd = can(config.moduleCode, 'add');
+  const canEdit = can(config.moduleCode, 'edit');
+  const canDelete = can(config.moduleCode, 'delete');
+
+  const handleSave = async (payload: Record<string, unknown>) => {
+    if (drawer.mode === 'create') {
+      await apiPost(`/entities/${config.key}`, payload);
+      notify('success', `${config.singular} created successfully.`);
+    } else if (drawer.mode === 'edit' && drawer.record?.id) {
+      await apiPut(`/entities/${config.key}/${String(drawer.record.id)}`, payload);
+      notify('success', `${config.singular} updated successfully.`);
+    }
+    await load();
+    await refreshLookups();
+  };
+
+  const handleDelete = async () => {
+    if (!confirmDelete?.id) return;
+    try {
+      await apiDelete(`/entities/${config.key}/${String(confirmDelete.id)}`);
+      notify('success', `${config.singular} deleted.`);
+      setConfirmDelete(null);
+      await load();
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Unable to delete record.');
+    }
+  };
+
+  const handleConvertQuotation = async (row: Record<string, unknown>) => {
+    try {
+      const res = await apiPost<{ document_number: string }>(`/quotations/${String(row.id)}/convert`);
+      notify('success', `Converted quotation to Sales Contract ${res.document_number} (Submitted for Approval).`);
+      await load();
+      await refreshLookups();
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Unable to convert quotation.');
+    }
+  };
+
+  return (
+    <div className="space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h1 className="text-xl font-bold text-[#1F1926] dark:text-white tracking-tight">{config.title}</h1>
+          <p className="text-xs text-[#6E5F73] dark:text-[#8E7E94] mt-0.5">
+            {rows.length} record(s) · Bally Jute Company Limited
+          </p>
+        </div>
+
+        {canAdd && (
+          <button
+            type="button"
+            onClick={() => setDrawer({ open: true, mode: 'create', record: null })}
+            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#E6324B] hover:bg-[#C81E45] text-white text-xs font-semibold whitespace-nowrap shrink-0"
+          >
+            <Plus className="w-4 h-4" />
+            <span>New {config.singular}</span>
+          </button>
+        )}
+      </div>
+
+      {/* Honest GST E-Invoice / E-Way Bill Notice on Invoices page */}
+      {config.key === 'sales_invoices' && (
+        <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 flex items-start gap-2.5 text-xs text-amber-950 dark:text-amber-200">
+          <Info className="w-4 h-4 mt-0.5 shrink-0 text-[#189AB4]" />
+          <div>
+            <span className="font-semibold">GST Statutory Controls:</span> CGST/SGST (intra-state West Bengal) and IGST (inter-state) are automatically computed from customer state &amp; HSN master. Posted invoices are financially immutable. Live IRP E-Invoice IRN and NIC E-Way Bill generation show <strong>Configuration Required</strong> until authorised GSP API credentials are configured in server environment variables.
+          </div>
+        </div>
+      )}
+
+      {/* Honest Cost Sheet non-profit notice */}
+      {config.key === 'contract_cost_sheets' && (
+        <div className="p-3.5 rounded-xl bg-[#FAF0F3] dark:bg-[#1C211E] border border-[#EBDCE2] dark:border-[#352F47] flex items-start gap-2.5 text-xs text-[#3B3042] dark:text-[#C5B9CE]">
+          <Info className="w-4 h-4 mt-0.5 shrink-0 text-[#E6324B] dark:text-[#38BDF8]" />
+          <div>
+            Contract Cost Sheets track operational expenditure breakdown (raw jute, spinning/weaving conversion, packing, freight, and brokerage) for Bally Jute mill cost control. Profit margin calculations are excluded by corporate policy.
+          </div>
+        </div>
+      )}
+
+      <EnterpriseTable
+        title={config.title}
+        moduleCode={config.moduleCode}
+        columns={columns}
+        rows={rows}
+        loading={loading}
+        statusFilterOptions={statusField?.options}
+        onRowClick={(r) => setDrawer({ open: true, mode: 'view', record: r })}
+        rowActions={(row) => (
+          <div className="inline-flex items-center gap-1.5">
+            {config.hasDocumentFlow && (
+              <button
+                type="button"
+                onClick={() => setFlowId(String(row.id))}
+                className="p-1.5 rounded text-[#189AB4] dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40"
+                title="View Order-to-Cash Document Flow"
+              >
+                <GitBranch className="w-3.5 h-3.5" />
+              </button>
+            )}
+            {config.key === 'quotations' && row.status !== 'Converted' && can('CONTRACTS_SALES', 'add') && (
+              <button
+                type="button"
+                onClick={() => void handleConvertQuotation(row)}
+                className="inline-flex items-center gap-1 px-2 py-1 rounded bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-[#38BDF8] hover:bg-emerald-100 text-[11px] font-semibold"
+                title="Convert Quotation to Sales Contract"
+              >
+                <ArrowRightLeft className="w-3 h-3" />
+                <span>Convert</span>
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => setDrawer({ open: true, mode: 'view', record: row })}
+              className="p-1.5 rounded text-[#6E5F73] hover:bg-[#FAF0F3] dark:hover:bg-[#252134]"
+              title="View Details"
+            >
+              <Eye className="w-3.5 h-3.5" />
+            </button>
+            {canEdit && (
+              <button
+                type="button"
+                onClick={() => setDrawer({ open: true, mode: 'edit', record: row })}
+                className="p-1.5 rounded text-[#E6324B] dark:text-[#38BDF8] hover:bg-emerald-50 dark:hover:bg-emerald-950/40"
+                title="Edit"
+              >
+                <Pencil className="w-3.5 h-3.5" />
+              </button>
+            )}
+            {canDelete && (
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(row)}
+                className="p-1.5 rounded text-red-700 hover:bg-red-50 dark:hover:bg-red-950/40"
+                title="Delete"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+              </button>
+            )}
+          </div>
+        )}
+      />
+
+      {drawer.open && (
+        <EntityDrawerForm
+          config={config}
+          mode={drawer.mode}
+          initialData={drawer.record}
+          onClose={() => setDrawer({ open: false, mode: 'create', record: null })}
+          onSubmit={handleSave}
+        />
+      )}
+
+      {flowId && (
+        <DocumentFlowModal
+          entityType={config.key}
+          recordId={flowId}
+          onClose={() => setFlowId(null)}
+          onNavigate={onNavigate}
+        />
+      )}
+
+      {confirmDelete && (
+        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#352F47] rounded-xl p-5 shadow-xl">
+            <h3 className="text-sm font-bold text-[#1F1926] dark:text-white">Confirm Delete {config.singular}</h3>
+            <p className="mt-1.5 text-xs text-[#6E5F73]">
+              Are you sure you want to permanently remove{' '}
+              <span className="font-mono font-semibold text-[#3B3042] dark:text-[#E7D7DF]">
+                {String(confirmDelete.document_number || confirmDelete.name || confirmDelete.code || confirmDelete.id)}
+              </span>
+              ? This action is recorded in the audit trail.
+            </p>
+            <div className="mt-4 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(null)}
+                className="px-3 py-1.5 rounded-lg border border-[#E5D5DC] dark:border-stone-700 text-xs font-medium"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleDelete()}
+                className="px-3.5 py-1.5 rounded-lg bg-[#B91C1C] hover:bg-red-800 text-white text-xs font-semibold"
+              >
+                Delete Record
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

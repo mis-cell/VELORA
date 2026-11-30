@@ -1,0 +1,6 @@
+{
+  "name": "VELORA",
+  "description": "Enterprise Sales & Distribution Management ERP for Jute Manufacturing Mills, Trading and Export Companies. Enterprise Intelligence. Complete Control.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
