@@ -9,13 +9,15 @@ Group=velora
 WorkingDirectory=/opt/velora
 Environment=NODE_ENV=production
 Environment=PORT=3011
+Environment=TMPDIR=/tmp
 EnvironmentFile=-/opt/velora/.env
 ExecStart=__NODE_BIN__ /opt/velora/node_modules/tsx/dist/cli.mjs /opt/velora/server.ts
 Restart=always
 RestartSec=5
 NoNewPrivileges=true
+PrivateTmp=true
 ProtectSystem=strict
-ReadWritePaths=/opt/velora/data /var/backups/velora
+ReadWritePaths=/opt/velora/data /var/backups/velora /tmp
 
 [Install]
 WantedBy=multi-user.target

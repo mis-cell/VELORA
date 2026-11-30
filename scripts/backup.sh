@@ -20,8 +20,8 @@ mkdir -p "$BACKUP_DIR"
 STAMP="$(date +%Y%m%d_%H%M%S)"
 OUT_FILE="$BACKUP_DIR/velora_sale_${STAMP}.dump"
 
-echo "[Velora] Dumping schema velora from isolated database sale -> $OUT_FILE"
-pg_dump -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -n velora -Fc -f "$OUT_FILE"
+echo "[Velora] Dumping schema public from isolated database sale -> $OUT_FILE"
+pg_dump -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -n public -Fc -f "$OUT_FILE"
 sha256sum "$OUT_FILE" > "${OUT_FILE}.sha256"
 
 find "$BACKUP_DIR" -name "velora_sale_*.dump*" -mtime +"$RETENTION_DAYS" -delete

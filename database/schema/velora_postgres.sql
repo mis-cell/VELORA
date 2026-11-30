@@ -3,7 +3,7 @@
 -- Exclusive Installation: Bally Jute Company Limited
 -- PostgreSQL Server: BJCL (Ubuntu 24.04 Local Server 192.168.1.6)
 -- Target Database: sale (STRICTLY ENFORCED — NEVER touches SQC, bjcl_db, production)
--- Target Schema:   velora
+-- Target Schema:   public
 -- Total Tables:    87 complete Velora ERP tables & fields
 -- =============================================================================
 
@@ -14,11 +14,10 @@ BEGIN
   END IF;
 END $$;
 
-CREATE SCHEMA IF NOT EXISTS velora;
-SET search_path TO velora, public;
+SET search_path TO public;
 
--- Table: velora.application_settings (6 columns)
-CREATE TABLE IF NOT EXISTS velora."application_settings" (
+-- Table: public.application_settings (6 columns)
+CREATE TABLE IF NOT EXISTS public."application_settings" (
   "key" TEXT PRIMARY KEY,
   "value" TEXT,
   "category" TEXT,
@@ -27,8 +26,8 @@ CREATE TABLE IF NOT EXISTS velora."application_settings" (
   "updated_at" TEXT
 );
 
--- Table: velora.approval_requests (21 columns)
-CREATE TABLE IF NOT EXISTS velora."approval_requests" (
+-- Table: public.approval_requests (21 columns)
+CREATE TABLE IF NOT EXISTS public."approval_requests" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "mill_id" TEXT,
@@ -52,8 +51,8 @@ CREATE TABLE IF NOT EXISTS velora."approval_requests" (
   "created_at" TEXT
 );
 
--- Table: velora.audit_logs (16 columns)
-CREATE TABLE IF NOT EXISTS velora."audit_logs" (
+-- Table: public.audit_logs (16 columns)
+CREATE TABLE IF NOT EXISTS public."audit_logs" (
   "id" TEXT PRIMARY KEY,
   "user_id" TEXT,
   "username" TEXT,
@@ -72,8 +71,8 @@ CREATE TABLE IF NOT EXISTS velora."audit_logs" (
   "created_at" TEXT
 );
 
--- Table: velora.backup_history (9 columns)
-CREATE TABLE IF NOT EXISTS velora."backup_history" (
+-- Table: public.backup_history (9 columns)
+CREATE TABLE IF NOT EXISTS public."backup_history" (
   "id" TEXT PRIMARY KEY,
   "file_name" TEXT,
   "target_database" TEXT,
@@ -85,8 +84,8 @@ CREATE TABLE IF NOT EXISTS velora."backup_history" (
   "created_at" TEXT
 );
 
--- Table: velora.bales (27 columns)
-CREATE TABLE IF NOT EXISTS velora."bales" (
+-- Table: public.bales (27 columns)
+CREATE TABLE IF NOT EXISTS public."bales" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "mill_id" TEXT,
@@ -116,8 +115,8 @@ CREATE TABLE IF NOT EXISTS velora."bales" (
   "created_at" TEXT
 );
 
--- Table: velora.broker_commission_accruals (18 columns)
-CREATE TABLE IF NOT EXISTS velora."broker_commission_accruals" (
+-- Table: public.broker_commission_accruals (18 columns)
+CREATE TABLE IF NOT EXISTS public."broker_commission_accruals" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "document_number" TEXT,
@@ -138,8 +137,8 @@ CREATE TABLE IF NOT EXISTS velora."broker_commission_accruals" (
   "created_at" TEXT
 );
 
--- Table: velora.brokerage_rules (12 columns)
-CREATE TABLE IF NOT EXISTS velora."brokerage_rules" (
+-- Table: public.brokerage_rules (12 columns)
+CREATE TABLE IF NOT EXISTS public."brokerage_rules" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "code" TEXT,
@@ -154,8 +153,8 @@ CREATE TABLE IF NOT EXISTS velora."brokerage_rules" (
   "created_at" TEXT
 );
 
--- Table: velora.brokers (15 columns)
-CREATE TABLE IF NOT EXISTS velora."brokers" (
+-- Table: public.brokers (15 columns)
+CREATE TABLE IF NOT EXISTS public."brokers" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "code" TEXT,
@@ -173,8 +172,8 @@ CREATE TABLE IF NOT EXISTS velora."brokers" (
   "created_at" TEXT
 );
 
--- Table: velora.commercial_terms (8 columns)
-CREATE TABLE IF NOT EXISTS velora."commercial_terms" (
+-- Table: public.commercial_terms (8 columns)
+CREATE TABLE IF NOT EXISTS public."commercial_terms" (
   "id" TEXT PRIMARY KEY,
   "code" TEXT,
   "name" TEXT,
@@ -185,8 +184,8 @@ CREATE TABLE IF NOT EXISTS velora."commercial_terms" (
   "status" TEXT
 );
 
--- Table: velora.companies (16 columns)
-CREATE TABLE IF NOT EXISTS velora."companies" (
+-- Table: public.companies (16 columns)
+CREATE TABLE IF NOT EXISTS public."companies" (
   "id" TEXT PRIMARY KEY,
   "code" TEXT,
   "name" TEXT,
@@ -205,8 +204,8 @@ CREATE TABLE IF NOT EXISTS velora."companies" (
   "updated_at" TEXT
 );
 
--- Table: velora.contract_amendments (17 columns)
-CREATE TABLE IF NOT EXISTS velora."contract_amendments" (
+-- Table: public.contract_amendments (17 columns)
+CREATE TABLE IF NOT EXISTS public."contract_amendments" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "document_number" TEXT,
@@ -226,8 +225,8 @@ CREATE TABLE IF NOT EXISTS velora."contract_amendments" (
   "created_at" TEXT
 );
 
--- Table: velora.contract_cost_sheets (18 columns)
-CREATE TABLE IF NOT EXISTS velora."contract_cost_sheets" (
+-- Table: public.contract_cost_sheets (18 columns)
+CREATE TABLE IF NOT EXISTS public."contract_cost_sheets" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "mill_id" TEXT,
@@ -248,8 +247,8 @@ CREATE TABLE IF NOT EXISTS velora."contract_cost_sheets" (
   "created_at" TEXT
 );
 
--- Table: velora.contract_mill_allocations (10 columns)
-CREATE TABLE IF NOT EXISTS velora."contract_mill_allocations" (
+-- Table: public.contract_mill_allocations (10 columns)
+CREATE TABLE IF NOT EXISTS public."contract_mill_allocations" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "contract_id" TEXT,
@@ -262,8 +261,8 @@ CREATE TABLE IF NOT EXISTS velora."contract_mill_allocations" (
   "created_at" TEXT
 );
 
--- Table: velora.contract_rate_adjustments (12 columns)
-CREATE TABLE IF NOT EXISTS velora."contract_rate_adjustments" (
+-- Table: public.contract_rate_adjustments (12 columns)
+CREATE TABLE IF NOT EXISTS public."contract_rate_adjustments" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "document_number" TEXT,
@@ -278,8 +277,8 @@ CREATE TABLE IF NOT EXISTS velora."contract_rate_adjustments" (
   "created_at" TEXT
 );
 
--- Table: velora.credit_debit_notes (15 columns)
-CREATE TABLE IF NOT EXISTS velora."credit_debit_notes" (
+-- Table: public.credit_debit_notes (15 columns)
+CREATE TABLE IF NOT EXISTS public."credit_debit_notes" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "mill_id" TEXT,
@@ -297,8 +296,8 @@ CREATE TABLE IF NOT EXISTS velora."credit_debit_notes" (
   "created_at" TEXT
 );
 
--- Table: velora.currencies (6 columns)
-CREATE TABLE IF NOT EXISTS velora."currencies" (
+-- Table: public.currencies (6 columns)
+CREATE TABLE IF NOT EXISTS public."currencies" (
   "code" TEXT PRIMARY KEY,
   "name" TEXT,
   "symbol" TEXT,
@@ -307,8 +306,8 @@ CREATE TABLE IF NOT EXISTS velora."currencies" (
   "status" TEXT
 );
 
--- Table: velora.customer_communications (11 columns)
-CREATE TABLE IF NOT EXISTS velora."customer_communications" (
+-- Table: public.customer_communications (11 columns)
+CREATE TABLE IF NOT EXISTS public."customer_communications" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "customer_id" TEXT,
@@ -322,8 +321,8 @@ CREATE TABLE IF NOT EXISTS velora."customer_communications" (
   "created_at" TEXT
 );
 
--- Table: velora.customer_complaints (14 columns)
-CREATE TABLE IF NOT EXISTS velora."customer_complaints" (
+-- Table: public.customer_complaints (14 columns)
+CREATE TABLE IF NOT EXISTS public."customer_complaints" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "mill_id" TEXT,
@@ -340,8 +339,8 @@ CREATE TABLE IF NOT EXISTS velora."customer_complaints" (
   "created_at" TEXT
 );
 
--- Table: velora.customer_receipts (19 columns)
-CREATE TABLE IF NOT EXISTS velora."customer_receipts" (
+-- Table: public.customer_receipts (19 columns)
+CREATE TABLE IF NOT EXISTS public."customer_receipts" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "mill_id" TEXT,
@@ -363,8 +362,8 @@ CREATE TABLE IF NOT EXISTS velora."customer_receipts" (
   "created_at" TEXT
 );
 
--- Table: velora.customers (24 columns)
-CREATE TABLE IF NOT EXISTS velora."customers" (
+-- Table: public.customers (24 columns)
+CREATE TABLE IF NOT EXISTS public."customers" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "code" TEXT,
@@ -391,8 +390,8 @@ CREATE TABLE IF NOT EXISTS velora."customers" (
   "updated_at" TEXT
 );
 
--- Table: velora.delivery_orders (22 columns)
-CREATE TABLE IF NOT EXISTS velora."delivery_orders" (
+-- Table: public.delivery_orders (22 columns)
+CREATE TABLE IF NOT EXISTS public."delivery_orders" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "mill_id" TEXT,
@@ -417,8 +416,8 @@ CREATE TABLE IF NOT EXISTS velora."delivery_orders" (
   "created_at" TEXT
 );
 
--- Table: velora.delivery_schedules (15 columns)
-CREATE TABLE IF NOT EXISTS velora."delivery_schedules" (
+-- Table: public.delivery_schedules (15 columns)
+CREATE TABLE IF NOT EXISTS public."delivery_schedules" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "mill_id" TEXT,
@@ -436,8 +435,8 @@ CREATE TABLE IF NOT EXISTS velora."delivery_schedules" (
   "created_at" TEXT
 );
 
--- Table: velora.departments (7 columns)
-CREATE TABLE IF NOT EXISTS velora."departments" (
+-- Table: public.departments (7 columns)
+CREATE TABLE IF NOT EXISTS public."departments" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "code" TEXT,
@@ -447,8 +446,8 @@ CREATE TABLE IF NOT EXISTS velora."departments" (
   "created_at" TEXT
 );
 
--- Table: velora.discount_rules (11 columns)
-CREATE TABLE IF NOT EXISTS velora."discount_rules" (
+-- Table: public.discount_rules (11 columns)
+CREATE TABLE IF NOT EXISTS public."discount_rules" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "code" TEXT,
@@ -462,8 +461,8 @@ CREATE TABLE IF NOT EXISTS velora."discount_rules" (
   "created_at" TEXT
 );
 
--- Table: velora.dispatches (34 columns)
-CREATE TABLE IF NOT EXISTS velora."dispatches" (
+-- Table: public.dispatches (34 columns)
+CREATE TABLE IF NOT EXISTS public."dispatches" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "mill_id" TEXT,
@@ -500,8 +499,8 @@ CREATE TABLE IF NOT EXISTS velora."dispatches" (
   "created_at" TEXT
 );
 
--- Table: velora.document_number_sequences (6 columns)
-CREATE TABLE IF NOT EXISTS velora."document_number_sequences" (
+-- Table: public.document_number_sequences (6 columns)
+CREATE TABLE IF NOT EXISTS public."document_number_sequences" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "doc_type" TEXT,
@@ -510,8 +509,8 @@ CREATE TABLE IF NOT EXISTS velora."document_number_sequences" (
   "last_number" BIGINT
 );
 
--- Table: velora.documents (14 columns)
-CREATE TABLE IF NOT EXISTS velora."documents" (
+-- Table: public.documents (14 columns)
+CREATE TABLE IF NOT EXISTS public."documents" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "document_number" TEXT,
@@ -528,8 +527,8 @@ CREATE TABLE IF NOT EXISTS velora."documents" (
   "created_at" TEXT
 );
 
--- Table: velora.enquiries (15 columns)
-CREATE TABLE IF NOT EXISTS velora."enquiries" (
+-- Table: public.enquiries (15 columns)
+CREATE TABLE IF NOT EXISTS public."enquiries" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "mill_id" TEXT,
@@ -547,8 +546,8 @@ CREATE TABLE IF NOT EXISTS velora."enquiries" (
   "created_at" TEXT
 );
 
--- Table: velora.export_orders (27 columns)
-CREATE TABLE IF NOT EXISTS velora."export_orders" (
+-- Table: public.export_orders (27 columns)
+CREATE TABLE IF NOT EXISTS public."export_orders" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "mill_id" TEXT,
@@ -578,8 +577,8 @@ CREATE TABLE IF NOT EXISTS velora."export_orders" (
   "created_at" TEXT
 );
 
--- Table: velora.financial_years (9 columns)
-CREATE TABLE IF NOT EXISTS velora."financial_years" (
+-- Table: public.financial_years (9 columns)
+CREATE TABLE IF NOT EXISTS public."financial_years" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "code" TEXT,
@@ -591,8 +590,8 @@ CREATE TABLE IF NOT EXISTS velora."financial_years" (
   "created_at" TEXT
 );
 
--- Table: velora.gate_passes (25 columns)
-CREATE TABLE IF NOT EXISTS velora."gate_passes" (
+-- Table: public.gate_passes (25 columns)
+CREATE TABLE IF NOT EXISTS public."gate_passes" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "mill_id" TEXT,
@@ -620,8 +619,8 @@ CREATE TABLE IF NOT EXISTS velora."gate_passes" (
   "created_at" TEXT
 );
 
--- Table: velora.godowns (12 columns)
-CREATE TABLE IF NOT EXISTS velora."godowns" (
+-- Table: public.godowns (12 columns)
+CREATE TABLE IF NOT EXISTS public."godowns" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "mill_id" TEXT,
@@ -636,8 +635,8 @@ CREATE TABLE IF NOT EXISTS velora."godowns" (
   "created_at" TEXT
 );
 
--- Table: velora.government_orders (32 columns)
-CREATE TABLE IF NOT EXISTS velora."government_orders" (
+-- Table: public.government_orders (32 columns)
+CREATE TABLE IF NOT EXISTS public."government_orders" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "mill_id" TEXT,
@@ -672,8 +671,8 @@ CREATE TABLE IF NOT EXISTS velora."government_orders" (
   "created_at" TEXT
 );
 
--- Table: velora.intercompany_transactions (12 columns)
-CREATE TABLE IF NOT EXISTS velora."intercompany_transactions" (
+-- Table: public.intercompany_transactions (12 columns)
+CREATE TABLE IF NOT EXISTS public."intercompany_transactions" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "document_number" TEXT,
@@ -688,8 +687,8 @@ CREATE TABLE IF NOT EXISTS velora."intercompany_transactions" (
   "created_at" TEXT
 );
 
--- Table: velora.inventory_batches (19 columns)
-CREATE TABLE IF NOT EXISTS velora."inventory_batches" (
+-- Table: public.inventory_batches (19 columns)
+CREATE TABLE IF NOT EXISTS public."inventory_batches" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "mill_id" TEXT,
@@ -711,8 +710,8 @@ CREATE TABLE IF NOT EXISTS velora."inventory_batches" (
   "created_at" TEXT
 );
 
--- Table: velora.laboratory_tests (18 columns)
-CREATE TABLE IF NOT EXISTS velora."laboratory_tests" (
+-- Table: public.laboratory_tests (18 columns)
+CREATE TABLE IF NOT EXISTS public."laboratory_tests" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "mill_id" TEXT,
@@ -733,8 +732,8 @@ CREATE TABLE IF NOT EXISTS velora."laboratory_tests" (
   "created_at" TEXT
 );
 
--- Table: velora.leads (15 columns)
-CREATE TABLE IF NOT EXISTS velora."leads" (
+-- Table: public.leads (15 columns)
+CREATE TABLE IF NOT EXISTS public."leads" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "document_number" TEXT,
@@ -752,8 +751,8 @@ CREATE TABLE IF NOT EXISTS velora."leads" (
   "created_at" TEXT
 );
 
--- Table: velora.login_attempts (7 columns)
-CREATE TABLE IF NOT EXISTS velora."login_attempts" (
+-- Table: public.login_attempts (7 columns)
+CREATE TABLE IF NOT EXISTS public."login_attempts" (
   "id" TEXT PRIMARY KEY,
   "username_or_email" TEXT,
   "user_id" TEXT,
@@ -763,8 +762,8 @@ CREATE TABLE IF NOT EXISTS velora."login_attempts" (
   "created_at" TEXT
 );
 
--- Table: velora.market_intelligence (12 columns)
-CREATE TABLE IF NOT EXISTS velora."market_intelligence" (
+-- Table: public.market_intelligence (12 columns)
+CREATE TABLE IF NOT EXISTS public."market_intelligence" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "record_date" TEXT,
@@ -779,8 +778,8 @@ CREATE TABLE IF NOT EXISTS velora."market_intelligence" (
   "created_at" TEXT
 );
 
--- Table: velora.market_rates (11 columns)
-CREATE TABLE IF NOT EXISTS velora."market_rates" (
+-- Table: public.market_rates (11 columns)
+CREATE TABLE IF NOT EXISTS public."market_rates" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "rate_date" TEXT,
@@ -794,8 +793,8 @@ CREATE TABLE IF NOT EXISTS velora."market_rates" (
   "created_at" TEXT
 );
 
--- Table: velora.material_requirements (15 columns)
-CREATE TABLE IF NOT EXISTS velora."material_requirements" (
+-- Table: public.material_requirements (15 columns)
+CREATE TABLE IF NOT EXISTS public."material_requirements" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "mill_id" TEXT,
@@ -813,8 +812,8 @@ CREATE TABLE IF NOT EXISTS velora."material_requirements" (
   "created_at" TEXT
 );
 
--- Table: velora.mills (13 columns)
-CREATE TABLE IF NOT EXISTS velora."mills" (
+-- Table: public.mills (13 columns)
+CREATE TABLE IF NOT EXISTS public."mills" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "code" TEXT,
@@ -830,8 +829,8 @@ CREATE TABLE IF NOT EXISTS velora."mills" (
   "updated_at" TEXT
 );
 
--- Table: velora.modules (7 columns)
-CREATE TABLE IF NOT EXISTS velora."modules" (
+-- Table: public.modules (7 columns)
+CREATE TABLE IF NOT EXISTS public."modules" (
   "code" TEXT PRIMARY KEY,
   "parent_code" TEXT,
   "name" TEXT,
@@ -841,8 +840,8 @@ CREATE TABLE IF NOT EXISTS velora."modules" (
   "sort_order" BIGINT
 );
 
--- Table: velora.notifications (10 columns)
-CREATE TABLE IF NOT EXISTS velora."notifications" (
+-- Table: public.notifications (10 columns)
+CREATE TABLE IF NOT EXISTS public."notifications" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "user_id" TEXT,
@@ -855,8 +854,8 @@ CREATE TABLE IF NOT EXISTS velora."notifications" (
   "created_at" TEXT
 );
 
--- Table: velora.opportunities (15 columns)
-CREATE TABLE IF NOT EXISTS velora."opportunities" (
+-- Table: public.opportunities (15 columns)
+CREATE TABLE IF NOT EXISTS public."opportunities" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "document_number" TEXT,
@@ -874,8 +873,8 @@ CREATE TABLE IF NOT EXISTS velora."opportunities" (
   "created_at" TEXT
 );
 
--- Table: velora.packaging_types (8 columns)
-CREATE TABLE IF NOT EXISTS velora."packaging_types" (
+-- Table: public.packaging_types (8 columns)
+CREATE TABLE IF NOT EXISTS public."packaging_types" (
   "id" TEXT PRIMARY KEY,
   "code" TEXT,
   "name" TEXT,
@@ -886,8 +885,8 @@ CREATE TABLE IF NOT EXISTS velora."packaging_types" (
   "status" TEXT
 );
 
--- Table: velora.password_reset_tokens (6 columns)
-CREATE TABLE IF NOT EXISTS velora."password_reset_tokens" (
+-- Table: public.password_reset_tokens (6 columns)
+CREATE TABLE IF NOT EXISTS public."password_reset_tokens" (
   "id" TEXT PRIMARY KEY,
   "user_id" TEXT,
   "reset_token_hash" TEXT,
@@ -896,8 +895,8 @@ CREATE TABLE IF NOT EXISTS velora."password_reset_tokens" (
   "created_at" TEXT
 );
 
--- Table: velora.payment_terms (8 columns)
-CREATE TABLE IF NOT EXISTS velora."payment_terms" (
+-- Table: public.payment_terms (8 columns)
+CREATE TABLE IF NOT EXISTS public."payment_terms" (
   "id" TEXT PRIMARY KEY,
   "code" TEXT,
   "name" TEXT,
@@ -908,8 +907,8 @@ CREATE TABLE IF NOT EXISTS velora."payment_terms" (
   "status" TEXT
 );
 
--- Table: velora.pdlsc_certificates (21 columns)
-CREATE TABLE IF NOT EXISTS velora."pdlsc_certificates" (
+-- Table: public.pdlsc_certificates (21 columns)
+CREATE TABLE IF NOT EXISTS public."pdlsc_certificates" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "mill_id" TEXT,
@@ -933,8 +932,8 @@ CREATE TABLE IF NOT EXISTS velora."pdlsc_certificates" (
   "created_at" TEXT
 );
 
--- Table: velora.permission_change_logs (7 columns)
-CREATE TABLE IF NOT EXISTS velora."permission_change_logs" (
+-- Table: public.permission_change_logs (7 columns)
+CREATE TABLE IF NOT EXISTS public."permission_change_logs" (
   "id" TEXT PRIMARY KEY,
   "target_type" TEXT,
   "target_id" TEXT,
@@ -944,8 +943,8 @@ CREATE TABLE IF NOT EXISTS velora."permission_change_logs" (
   "created_at" TEXT
 );
 
--- Table: velora.price_conditions (7 columns)
-CREATE TABLE IF NOT EXISTS velora."price_conditions" (
+-- Table: public.price_conditions (7 columns)
+CREATE TABLE IF NOT EXISTS public."price_conditions" (
   "id" TEXT PRIMARY KEY,
   "code" TEXT,
   "name" TEXT,
@@ -955,8 +954,8 @@ CREATE TABLE IF NOT EXISTS velora."price_conditions" (
   "status" TEXT
 );
 
--- Table: velora.price_negotiations (13 columns)
-CREATE TABLE IF NOT EXISTS velora."price_negotiations" (
+-- Table: public.price_negotiations (13 columns)
+CREATE TABLE IF NOT EXISTS public."price_negotiations" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "quotation_id" TEXT,
@@ -972,8 +971,8 @@ CREATE TABLE IF NOT EXISTS velora."price_negotiations" (
   "created_at" TEXT
 );
 
--- Table: velora.product_grades (8 columns)
-CREATE TABLE IF NOT EXISTS velora."product_grades" (
+-- Table: public.product_grades (8 columns)
+CREATE TABLE IF NOT EXISTS public."product_grades" (
   "id" TEXT PRIMARY KEY,
   "code" TEXT,
   "name" TEXT,
@@ -984,8 +983,8 @@ CREATE TABLE IF NOT EXISTS velora."product_grades" (
   "status" TEXT
 );
 
--- Table: velora.product_samples (13 columns)
-CREATE TABLE IF NOT EXISTS velora."product_samples" (
+-- Table: public.product_samples (13 columns)
+CREATE TABLE IF NOT EXISTS public."product_samples" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "mill_id" TEXT,
@@ -1001,8 +1000,8 @@ CREATE TABLE IF NOT EXISTS velora."product_samples" (
   "created_at" TEXT
 );
 
--- Table: velora.product_specifications (13 columns)
-CREATE TABLE IF NOT EXISTS velora."product_specifications" (
+-- Table: public.product_specifications (13 columns)
+CREATE TABLE IF NOT EXISTS public."product_specifications" (
   "id" TEXT PRIMARY KEY,
   "code" TEXT,
   "name" TEXT,
@@ -1018,8 +1017,8 @@ CREATE TABLE IF NOT EXISTS velora."product_specifications" (
   "status" TEXT
 );
 
--- Table: velora.production_capacity (11 columns)
-CREATE TABLE IF NOT EXISTS velora."production_capacity" (
+-- Table: public.production_capacity (11 columns)
+CREATE TABLE IF NOT EXISTS public."production_capacity" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "mill_id" TEXT,
@@ -1033,8 +1032,8 @@ CREATE TABLE IF NOT EXISTS velora."production_capacity" (
   "created_at" TEXT
 );
 
--- Table: velora.production_plans (16 columns)
-CREATE TABLE IF NOT EXISTS velora."production_plans" (
+-- Table: public.production_plans (16 columns)
+CREATE TABLE IF NOT EXISTS public."production_plans" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "mill_id" TEXT,
@@ -1053,8 +1052,8 @@ CREATE TABLE IF NOT EXISTS velora."production_plans" (
   "created_at" TEXT
 );
 
--- Table: velora.products (15 columns)
-CREATE TABLE IF NOT EXISTS velora."products" (
+-- Table: public.products (15 columns)
+CREATE TABLE IF NOT EXISTS public."products" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "code" TEXT,
@@ -1072,8 +1071,8 @@ CREATE TABLE IF NOT EXISTS velora."products" (
   "created_at" TEXT
 );
 
--- Table: velora.quality_claims (16 columns)
-CREATE TABLE IF NOT EXISTS velora."quality_claims" (
+-- Table: public.quality_claims (16 columns)
+CREATE TABLE IF NOT EXISTS public."quality_claims" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "mill_id" TEXT,
@@ -1092,8 +1091,8 @@ CREATE TABLE IF NOT EXISTS velora."quality_claims" (
   "created_at" TEXT
 );
 
--- Table: velora.quality_inspections (19 columns)
-CREATE TABLE IF NOT EXISTS velora."quality_inspections" (
+-- Table: public.quality_inspections (19 columns)
+CREATE TABLE IF NOT EXISTS public."quality_inspections" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "mill_id" TEXT,
@@ -1115,8 +1114,8 @@ CREATE TABLE IF NOT EXISTS velora."quality_inspections" (
   "created_at" TEXT
 );
 
--- Table: velora.quotations (21 columns)
-CREATE TABLE IF NOT EXISTS velora."quotations" (
+-- Table: public.quotations (21 columns)
+CREATE TABLE IF NOT EXISTS public."quotations" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "mill_id" TEXT,
@@ -1140,8 +1139,8 @@ CREATE TABLE IF NOT EXISTS velora."quotations" (
   "created_at" TEXT
 );
 
--- Table: velora.rfqs (12 columns)
-CREATE TABLE IF NOT EXISTS velora."rfqs" (
+-- Table: public.rfqs (12 columns)
+CREATE TABLE IF NOT EXISTS public."rfqs" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "document_number" TEXT,
@@ -1156,8 +1155,8 @@ CREATE TABLE IF NOT EXISTS velora."rfqs" (
   "created_at" TEXT
 );
 
--- Table: velora.role_permissions (6 columns)
-CREATE TABLE IF NOT EXISTS velora."role_permissions" (
+-- Table: public.role_permissions (6 columns)
+CREATE TABLE IF NOT EXISTS public."role_permissions" (
   "id" TEXT PRIMARY KEY,
   "role_id" TEXT,
   "module_code" TEXT,
@@ -1166,8 +1165,8 @@ CREATE TABLE IF NOT EXISTS velora."role_permissions" (
   "updated_at" TEXT
 );
 
--- Table: velora.roles (9 columns)
-CREATE TABLE IF NOT EXISTS velora."roles" (
+-- Table: public.roles (9 columns)
+CREATE TABLE IF NOT EXISTS public."roles" (
   "id" TEXT PRIMARY KEY,
   "code" TEXT,
   "name" TEXT,
@@ -1179,8 +1178,8 @@ CREATE TABLE IF NOT EXISTS velora."roles" (
   "updated_at" TEXT
 );
 
--- Table: velora.sales_budgets (13 columns)
-CREATE TABLE IF NOT EXISTS velora."sales_budgets" (
+-- Table: public.sales_budgets (13 columns)
+CREATE TABLE IF NOT EXISTS public."sales_budgets" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "mill_id" TEXT,
@@ -1196,8 +1195,8 @@ CREATE TABLE IF NOT EXISTS velora."sales_budgets" (
   "created_at" TEXT
 );
 
--- Table: velora.sales_contracts (45 columns)
-CREATE TABLE IF NOT EXISTS velora."sales_contracts" (
+-- Table: public.sales_contracts (45 columns)
+CREATE TABLE IF NOT EXISTS public."sales_contracts" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "mill_id" TEXT,
@@ -1245,8 +1244,8 @@ CREATE TABLE IF NOT EXISTS velora."sales_contracts" (
   "updated_at" TEXT
 );
 
--- Table: velora.sales_invoices (36 columns)
-CREATE TABLE IF NOT EXISTS velora."sales_invoices" (
+-- Table: public.sales_invoices (36 columns)
+CREATE TABLE IF NOT EXISTS public."sales_invoices" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "mill_id" TEXT,
@@ -1285,8 +1284,8 @@ CREATE TABLE IF NOT EXISTS velora."sales_invoices" (
   "created_at" TEXT
 );
 
--- Table: velora.sales_orders (29 columns)
-CREATE TABLE IF NOT EXISTS velora."sales_orders" (
+-- Table: public.sales_orders (29 columns)
+CREATE TABLE IF NOT EXISTS public."sales_orders" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "mill_id" TEXT,
@@ -1318,8 +1317,8 @@ CREATE TABLE IF NOT EXISTS velora."sales_orders" (
   "updated_at" TEXT
 );
 
--- Table: velora.sales_returns (17 columns)
-CREATE TABLE IF NOT EXISTS velora."sales_returns" (
+-- Table: public.sales_returns (17 columns)
+CREATE TABLE IF NOT EXISTS public."sales_returns" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "mill_id" TEXT,
@@ -1339,8 +1338,8 @@ CREATE TABLE IF NOT EXISTS velora."sales_returns" (
   "created_at" TEXT
 );
 
--- Table: velora.sales_targets (14 columns)
-CREATE TABLE IF NOT EXISTS velora."sales_targets" (
+-- Table: public.sales_targets (14 columns)
+CREATE TABLE IF NOT EXISTS public."sales_targets" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "mill_id" TEXT,
@@ -1357,8 +1356,8 @@ CREATE TABLE IF NOT EXISTS velora."sales_targets" (
   "created_at" TEXT
 );
 
--- Table: velora.saved_reports (9 columns)
-CREATE TABLE IF NOT EXISTS velora."saved_reports" (
+-- Table: public.saved_reports (9 columns)
+CREATE TABLE IF NOT EXISTS public."saved_reports" (
   "id" TEXT PRIMARY KEY,
   "user_id" TEXT,
   "report_code" TEXT,
@@ -1370,8 +1369,8 @@ CREATE TABLE IF NOT EXISTS velora."saved_reports" (
   "created_at" TEXT
 );
 
--- Table: velora.stock_reservations (14 columns)
-CREATE TABLE IF NOT EXISTS velora."stock_reservations" (
+-- Table: public.stock_reservations (14 columns)
+CREATE TABLE IF NOT EXISTS public."stock_reservations" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "mill_id" TEXT,
@@ -1388,8 +1387,8 @@ CREATE TABLE IF NOT EXISTS velora."stock_reservations" (
   "created_at" TEXT
 );
 
--- Table: velora.stock_transfers (14 columns)
-CREATE TABLE IF NOT EXISTS velora."stock_transfers" (
+-- Table: public.stock_transfers (14 columns)
+CREATE TABLE IF NOT EXISTS public."stock_transfers" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "document_number" TEXT,
@@ -1406,8 +1405,8 @@ CREATE TABLE IF NOT EXISTS velora."stock_transfers" (
   "created_at" TEXT
 );
 
--- Table: velora.tenders (14 columns)
-CREATE TABLE IF NOT EXISTS velora."tenders" (
+-- Table: public.tenders (14 columns)
+CREATE TABLE IF NOT EXISTS public."tenders" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "document_number" TEXT,
@@ -1424,8 +1423,8 @@ CREATE TABLE IF NOT EXISTS velora."tenders" (
   "created_at" TEXT
 );
 
--- Table: velora.territories (10 columns)
-CREATE TABLE IF NOT EXISTS velora."territories" (
+-- Table: public.territories (10 columns)
+CREATE TABLE IF NOT EXISTS public."territories" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "code" TEXT,
@@ -1438,8 +1437,8 @@ CREATE TABLE IF NOT EXISTS velora."territories" (
   "created_at" TEXT
 );
 
--- Table: velora.transporters (12 columns)
-CREATE TABLE IF NOT EXISTS velora."transporters" (
+-- Table: public.transporters (12 columns)
+CREATE TABLE IF NOT EXISTS public."transporters" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "code" TEXT,
@@ -1454,8 +1453,8 @@ CREATE TABLE IF NOT EXISTS velora."transporters" (
   "created_at" TEXT
 );
 
--- Table: velora.units_of_measure (7 columns)
-CREATE TABLE IF NOT EXISTS velora."units_of_measure" (
+-- Table: public.units_of_measure (7 columns)
+CREATE TABLE IF NOT EXISTS public."units_of_measure" (
   "id" TEXT PRIMARY KEY,
   "code" TEXT,
   "name" TEXT,
@@ -1465,15 +1464,15 @@ CREATE TABLE IF NOT EXISTS velora."units_of_measure" (
   "status" TEXT
 );
 
--- Table: velora.user_company_access (2 columns)
-CREATE TABLE IF NOT EXISTS velora."user_company_access" (
+-- Table: public.user_company_access (2 columns)
+CREATE TABLE IF NOT EXISTS public."user_company_access" (
   "user_id" TEXT,
   "company_id" TEXT,
   PRIMARY KEY ("user_id", "company_id")
 );
 
--- Table: velora.user_data_scopes (5 columns)
-CREATE TABLE IF NOT EXISTS velora."user_data_scopes" (
+-- Table: public.user_data_scopes (5 columns)
+CREATE TABLE IF NOT EXISTS public."user_data_scopes" (
   "id" TEXT PRIMARY KEY,
   "user_id" TEXT,
   "scope_type" TEXT,
@@ -1481,15 +1480,15 @@ CREATE TABLE IF NOT EXISTS velora."user_data_scopes" (
   "created_at" TEXT
 );
 
--- Table: velora.user_mill_access (2 columns)
-CREATE TABLE IF NOT EXISTS velora."user_mill_access" (
+-- Table: public.user_mill_access (2 columns)
+CREATE TABLE IF NOT EXISTS public."user_mill_access" (
   "user_id" TEXT,
   "mill_id" TEXT,
   PRIMARY KEY ("user_id", "mill_id")
 );
 
--- Table: velora.user_permissions (7 columns)
-CREATE TABLE IF NOT EXISTS velora."user_permissions" (
+-- Table: public.user_permissions (7 columns)
+CREATE TABLE IF NOT EXISTS public."user_permissions" (
   "id" TEXT PRIMARY KEY,
   "user_id" TEXT,
   "module_code" TEXT,
@@ -1499,8 +1498,8 @@ CREATE TABLE IF NOT EXISTS velora."user_permissions" (
   "updated_at" TEXT
 );
 
--- Table: velora.user_preferences (6 columns)
-CREATE TABLE IF NOT EXISTS velora."user_preferences" (
+-- Table: public.user_preferences (6 columns)
+CREATE TABLE IF NOT EXISTS public."user_preferences" (
   "user_id" TEXT PRIMARY KEY,
   "theme" TEXT,
   "number_format" TEXT,
@@ -1509,8 +1508,8 @@ CREATE TABLE IF NOT EXISTS velora."user_preferences" (
   "updated_at" TEXT
 );
 
--- Table: velora.user_sessions (10 columns)
-CREATE TABLE IF NOT EXISTS velora."user_sessions" (
+-- Table: public.user_sessions (10 columns)
+CREATE TABLE IF NOT EXISTS public."user_sessions" (
   "id" TEXT PRIMARY KEY,
   "user_id" TEXT,
   "token_hash" TEXT,
@@ -1523,8 +1522,8 @@ CREATE TABLE IF NOT EXISTS velora."user_sessions" (
   "last_seen_at" TEXT
 );
 
--- Table: velora.users (23 columns)
-CREATE TABLE IF NOT EXISTS velora."users" (
+-- Table: public.users (23 columns)
+CREATE TABLE IF NOT EXISTS public."users" (
   "id" TEXT PRIMARY KEY,
   "employee_code" TEXT,
   "full_name" TEXT,
@@ -1550,8 +1549,8 @@ CREATE TABLE IF NOT EXISTS velora."users" (
   "updated_at" TEXT
 );
 
--- Table: velora.vehicles (11 columns)
-CREATE TABLE IF NOT EXISTS velora."vehicles" (
+-- Table: public.vehicles (11 columns)
+CREATE TABLE IF NOT EXISTS public."vehicles" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "transporter_id" TEXT,
@@ -1565,8 +1564,8 @@ CREATE TABLE IF NOT EXISTS velora."vehicles" (
   "created_at" TEXT
 );
 
--- Table: velora.warehouses (7 columns)
-CREATE TABLE IF NOT EXISTS velora."warehouses" (
+-- Table: public.warehouses (7 columns)
+CREATE TABLE IF NOT EXISTS public."warehouses" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "mill_id" TEXT,
@@ -1576,8 +1575,8 @@ CREATE TABLE IF NOT EXISTS velora."warehouses" (
   "status" TEXT
 );
 
--- Table: velora.weighbridge_records (20 columns)
-CREATE TABLE IF NOT EXISTS velora."weighbridge_records" (
+-- Table: public.weighbridge_records (20 columns)
+CREATE TABLE IF NOT EXISTS public."weighbridge_records" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
   "mill_id" TEXT,

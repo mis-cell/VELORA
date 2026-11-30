@@ -42,7 +42,10 @@ export interface PostgresBridgeStatus {
 }
 
 const TARGET_DATABASE = 'sale';
-const TARGET_SCHEMA = (process.env.DATABASE_SCHEMA || 'velora').replace(/[^a-zA-Z0-9_]/g, '') || 'velora';
+
+function getTargetSchema(): string {
+  return (process.env.DATABASE_SCHEMA || 'public').replace(/[^a-zA-Z0-9_]/g, '') || 'public';
+}
 
 let pool: pg.Pool | null = null;
 let bridgeConnected = false;
@@ -105,12 +108,12 @@ function buildCreateTableSql(tableName: string, cols: TableColumnMeta[]): string
   if (pkCols.length > 1) {
     colDefs.push(`  PRIMARY KEY (${pkCols.map((c) => quoteIdent(c.name)).join(', ')})`);
   }
-  return `CREATE TABLE IF NOT EXISTS ${quoteIdent(TARGET_SCHEMA)}.${quoteIdent(tableName)} (\n${colDefs.join(',\n')}\n);`;
+  return `CREATE TABLE IF NOT EXISTS ${quoteIdent(getTargetSchema())}.${quoteIdent(tableName)} (\n${colDefs.join(',\n')}\n);`;
 }
 
 async function ensureAllTablesInPostgres(client: pg.PoolClient, tables: string[]): Promise<void> {
-  await client.query(`CREATE SCHEMA IF NOT EXISTS ${quoteIdent(TARGET_SCHEMA)};`);
-  await client.query(`SET search_path TO ${quoteIdent(TARGET_SCHEMA)}, public;`);
+  await client.query(`CREATE SCHEMA IF NOT EXISTS ${quoteIdent(getTargetSchema())};`);
+  await client.query(`SET search_path TO ${quoteIdent(getTargetSchema())}, public;`);
 
   for (const tableName of tables) {
     const cols = getTableColumns(tableName);
@@ -120,13 +123,13 @@ async function ensureAllTablesInPostgres(client: pg.PoolClient, tables: string[]
     // Add any new columns that might not yet exist on an existing PostgreSQL table
     const existingColsRes = await client.query<{ column_name: string }>(
       `SELECT column_name FROM information_schema.columns WHERE table_schema = $1 AND table_name = $2`,
-      [TARGET_SCHEMA, tableName]
+      [getTargetSchema(), tableName]
     );
     const existingColSet = new Set(existingColsRes.rows.map((r) => r.column_name));
     for (const c of cols) {
       if (!existingColSet.has(c.name)) {
         await client.query(
-          `ALTER TABLE ${quoteIdent(TARGET_SCHEMA)}.${quoteIdent(tableName)} ADD COLUMN ${quoteIdent(c.name)} ${mapSqliteTypeToPg(c.type)};`
+          `ALTER TABLE ${quoteIdent(getTargetSchema())}.${quoteIdent(tableName)} ADD COLUMN ${quoteIdent(c.name)} ${mapSqliteTypeToPg(c.type)};`
         );
       }
     }
@@ -137,7 +140,7 @@ async function pushTableToPostgres(client: pg.PoolClient, tableName: string, row
   const cols = getTableColumns(tableName);
   if (cols.length === 0) return;
   const colNames = cols.map((c) => c.name);
-  const quotedTable = `${quoteIdent(TARGET_SCHEMA)}.${quoteIdent(tableName)}`;
+  const quotedTable = `${quoteIdent(getTargetSchema())}.${quoteIdent(tableName)}`;
   const quotedCols = colNames.map(quoteIdent).join(', ');
 
   await client.query(`DELETE FROM ${quotedTable};`);
@@ -180,7 +183,7 @@ async function hydrateSqliteFromPostgres(client: pg.PoolClient, tables: string[]
       const cols = getTableColumns(tableName);
       if (cols.length === 0) continue;
       const colNames = cols.map((c) => c.name);
-      const quotedPgTable = `${quoteIdent(TARGET_SCHEMA)}.${quoteIdent(tableName)}`;
+      const quotedPgTable = `${quoteIdent(getTargetSchema())}.${quoteIdent(tableName)}`;
       const res = await client.query(`SELECT ${colNames.map(quoteIdent).join(', ')} FROM ${quotedPgTable};`);
 
       db.prepare(`DELETE FROM ${quoteIdent(tableName)}`).run();
@@ -263,14 +266,14 @@ export async function initializePostgresBridge(): Promise<PostgresBridgeStatus> 
 
     // Check whether PostgreSQL `sale` already contains persisted Velora data
     const userCountRes = await client.query<{ cnt: string }>(
-      `SELECT COUNT(*)::text AS cnt FROM ${quoteIdent(TARGET_SCHEMA)}."users"`
+      `SELECT COUNT(*)::text AS cnt FROM ${quoteIdent(getTargetSchema())}."users"`
     );
     const existingUsers = Number(userCountRes.rows[0]?.cnt || 0);
 
     if (existingUsers > 0) {
       await hydrateSqliteFromPostgres(client, tables);
       console.log(
-        `[Velora PostgreSQL] Hydrated ${tables.length} tables from isolated database "sale" (schema "${TARGET_SCHEMA}").`
+        `[Velora PostgreSQL] Hydrated ${tables.length} tables from isolated database "sale" (schema "${getTargetSchema()}").`
       );
     } else {
       await client.query('BEGIN');
@@ -281,7 +284,7 @@ export async function initializePostgresBridge(): Promise<PostgresBridgeStatus> 
         }
         await client.query('COMMIT');
         console.log(
-          `[Velora PostgreSQL] Seeded ${tables.length} tables into isolated database "sale" (schema "${TARGET_SCHEMA}").`
+          `[Velora PostgreSQL] Seeded ${tables.length} tables into isolated database "sale" (schema "${getTargetSchema()}").`
         );
       } catch (seedErr) {
         await client.query('ROLLBACK');
@@ -365,7 +368,7 @@ export function getPostgresStatus(): PostgresBridgeStatus {
     host: process.env.DATABASE_HOST || '127.0.0.1',
     port: Number(process.env.DATABASE_PORT || 5432),
     database: process.env.DATABASE_NAME || TARGET_DATABASE,
-    schema: TARGET_SCHEMA,
+    schema: getTargetSchema(),
     tableCount: syncedTableCount,
     lastSyncedAt,
     lastError,
