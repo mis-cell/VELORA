@@ -1844,6 +1844,8 @@ export function initializeSchema(): void {
   ensureColumn('sales_invoices', 'sgst_pct', `REAL NOT NULL DEFAULT 0`);
   ensureColumn('sales_invoices', 'igst_pct', `REAL NOT NULL DEFAULT 0`);
   ensureColumn('sales_invoices', 'tcs_amount', `REAL NOT NULL DEFAULT 0`);
+  ensureColumn('proforma_invoices', 'details', `TEXT NOT NULL DEFAULT '{}'`);
+  ensureColumn('credit_debit_notes', 'irn_no', `TEXT`);
   ensureColumn('sales_invoices', 'waybill_no', `TEXT`);
   ensureColumn('sales_invoices', 'irn_no', `TEXT`);
   ensureColumn('sales_invoices', 'irn_status', `TEXT DEFAULT 'Pending'`);

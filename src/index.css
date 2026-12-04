@@ -96,3 +96,64 @@
     overflow: visible !important;
   }
 }
+
+/* Keep feather colours on the canvas and accents, with solid form surfaces. */
+@media screen {
+  .feather-canvas {
+    background: linear-gradient(130deg, #ffd0c0, #f7d5df 49%, #a3deec);
+    --control-border: #78667a;
+    --control-ink: #181422;
+    --control-surface: #fff;
+    --control-placeholder: #5e5064;
+    --focus-colour: #00647c;
+  }
+
+  .dark .feather-canvas {
+    background: linear-gradient(130deg, #281621, #171627 52%, #102b36);
+    --control-border: #a096b2;
+    --control-ink: #fff5fc;
+    --control-surface: #1e1a2b;
+    --control-placeholder: #d4c8dd;
+    --focus-colour: #72d8f1;
+  }
+
+  .feather-canvas :where(input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"]), select, textarea) {
+    border-color: var(--control-border);
+    color: var(--control-ink);
+    background-color: var(--control-surface);
+    font-size: max(0.875rem, 1em);
+    font-weight: 550;
+  }
+
+  .feather-canvas :where(input, textarea)::placeholder {
+    color: var(--control-placeholder);
+    opacity: 1;
+  }
+
+  .dark .feather-canvas :where(input, select, textarea) {
+    color-scheme: dark;
+  }
+
+  .feather-canvas :where(button, a, input, select, textarea):focus-visible {
+    outline: 2px solid var(--focus-colour);
+    outline-offset: 2px;
+  }
+
+  .feather-accent-bar {
+    background: linear-gradient(90deg, #fa3954, #dc2770 48%, #00a8cd);
+    box-shadow: 0 0 12px #e6324b66, 0 0 7px #189ab480;
+  }
+}
+
+.proforma-section {
+  border: 1px solid var(--control-border, #78667a);
+  border-inline-start: 4px solid var(--focus-colour, #00647c);
+  border-radius: 0.65rem;
+  padding: 1rem;
+}
+
+.proforma-section h2 {
+  margin-bottom: 0.75rem;
+  font-size: 1rem;
+  font-weight: 750;
+}

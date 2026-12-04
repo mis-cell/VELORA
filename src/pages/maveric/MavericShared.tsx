@@ -299,7 +299,7 @@ export function FieldRow({
 }) {
   return (
     <div className={`flex flex-col gap-1 ${className}`}>
-      <label className="text-[11px] font-semibold text-[#4B3F52] dark:text-[#C5B9CE] tracking-tight">
+      <label className="text-sm font-semibold text-[#2d2035] dark:text-[#f2e8fa]">
         {label}
         {required && <span className="text-[#E6324B] ml-0.5">*</span>}
       </label>

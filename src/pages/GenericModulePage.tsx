@@ -158,7 +158,7 @@ export function GenericModulePage({ entityKey, onNavigate }: GenericModulePagePr
         <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 flex items-start gap-2.5 text-xs text-amber-950 dark:text-amber-200">
           <Info className="w-4 h-4 mt-0.5 shrink-0 text-[#189AB4]" />
           <div>
-            <span className="font-semibold">GST Statutory Controls:</span> CGST/SGST (intra-state West Bengal) and IGST (inter-state) are automatically computed from customer state &amp; HSN master. Posted invoices are financially immutable. Live IRP E-Invoice IRN and NIC E-Way Bill generation show <strong>Configuration Required</strong> until authorised GSP API credentials are configured in server environment variables.
+            <span className="font-semibold">GST Statutory Controls:</span> CGST/SGST (intra-state West Bengal) and IGST (inter-state) are automatically computed from customer state &amp; HSN master. Posted invoices are financially immutable. Use the Sales Transactions IRN and e-Way Bill registers to record references issued by the GST portals.
           </div>
         </div>
       )}

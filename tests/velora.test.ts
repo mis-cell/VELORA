@@ -19,7 +19,7 @@ const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'velora-test-'));
 process.env.VELORA_SQLITE_PATH = path.join(tmpDir, 'velora_test.db');
 
 import { formatINR, formatPercentage, roundDecimal, safePercentage, sanitizeCsvCell } from '../src/shared/formatters.ts';
-import { getAllSchemaTables, getDb, redactRow } from '../src/server/db/connection.ts';
+import { closeDb, getAllSchemaTables, getDb, redactRow } from '../src/server/db/connection.ts';
 import { initializeSchema } from '../src/server/db/schema.ts';
 import { seedEnterpriseDatabase } from '../src/server/db/seed.ts';
 import { compute50PercentageAnalytics, computeExecutiveDashboard, computeStatisticalForecasts } from '../src/server/services/analytics.ts';
@@ -28,6 +28,7 @@ import { hashPassword, resolveUserPermissions, validatePasswordStrength, verifyP
 import { REQUIREMENTS_250 } from '../src/shared/traceability.ts';
 import { authRouter } from '../src/server/routes/auth.ts';
 import { erpRouter } from '../src/server/routes/erp.ts';
+import { mavericRouter } from '../src/server/routes/maveric.ts';
 import { adminRouter } from '../src/server/routes/admin.ts';
 
 let passed = 0;
@@ -156,6 +157,7 @@ async function run() {
   app.use(express.json());
   app.use('/api/v1/auth', authRouter);
   app.use('/api/v1/admin', adminRouter);
+  app.use('/api/v1/maveric', mavericRouter);
   app.use('/api/v1', erpRouter);
 
   const server = app.listen(0);
@@ -180,6 +182,47 @@ async function run() {
       assert.ok(body.token);
       assert.equal(body.user.role_code, 'SUPER_ADMIN');
       token = body.token;
+    });
+
+    const mavericRequest = (route: string, method = 'GET', payload?: unknown) =>
+      fetch(`${baseUrl}/maveric${route}`, {
+        method,
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: payload ? JSON.stringify(payload) : undefined,
+      });
+
+    await test('Proforma goods and transport fields round-trip across create and update', async () => {
+      const details = { hsn_code: '63051040', transport_mode: 'Rail', shipping_state_code: '09', handling_amount: '7660.80' };
+      const payload = { party_name: 'Test buyer', gst_percent: 0, details };
+      const create = await mavericRequest('/proformas', 'POST', payload);
+      assert.equal(create.status, 201);
+      const record = await create.json() as { id: string; details: string; gst_percent: number };
+      assert.deepEqual(JSON.parse(record.details), details);
+      assert.equal(record.gst_percent, 0);
+
+      const update = await mavericRequest(`/proformas/${record.id}`, 'PUT', {
+        ...payload, details: { ...details, transport_mode: 'Container' },
+      });
+      assert.equal(update.status, 200);
+      const list = await (await mavericRequest('/proformas')).json() as { rows: typeof record[] };
+      assert.equal(JSON.parse(list.rows.find(({ id }) => id === record.id)!.details).transport_mode, 'Container');
+    });
+
+    await test('GST registers require portal-issued reference formats and store them on tax invoices', async () => {
+      const list = await (await mavericRequest('/irn')).json() as { rows: Array<{ id: string; invoice_no: string }> };
+      const invoice = list.rows[0];
+      assert.ok(invoice);
+      const invalidIrn = await mavericRequest('/irn/process', 'POST', { mode: 'invoice', ids: [invoice.id] });
+      assert.equal(invalidIrn.status, 400);
+      const irn = 'a'.repeat(64);
+      const validIrn = await mavericRequest('/irn/process', 'POST', { mode: 'invoice', id: invoice.id, irn_no: irn });
+      assert.equal(validIrn.status, 200);
+      const invalidBill = await mavericRequest('/waybills', 'POST', { taxinvoice_no: invoice.invoice_no, waybill_no: '123' });
+      assert.equal(invalidBill.status, 400);
+      const validBill = await mavericRequest('/waybills', 'POST', { taxinvoice_no: invoice.invoice_no, waybill_no: '123456789012' });
+      assert.equal(validBill.status, 200);
+      const stored = getDb().prepare('SELECT irn_no, irn_status, waybill_no, eway_bill_status FROM sales_invoices WHERE id = ?').get(invoice.id);
+      assert.deepEqual({ ...stored }, { irn_no: irn, irn_status: 'Recorded', waybill_no: '123456789012', eway_bill_status: 'Recorded' });
     });
 
     await test('Protected Application Configuration GET/PUT updates Bally Jute profile cleanly', async () => {
@@ -333,6 +376,7 @@ async function run() {
     assert.equal(REQUIREMENTS_250[249].id, 250);
   });
 
+  closeDb();
   fs.rmSync(tmpDir, { recursive: true, force: true });
   console.log(`\nALL ${passed} VELORA VERIFICATION TESTS PASSED.`);
 }
