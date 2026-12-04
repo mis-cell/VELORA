@@ -1,9 +1,28 @@
 import { proformaGoodsFields, invoiceDispatchFields, readProformaDetails, readInvoiceDispatchDetails, type InvoiceDispatchDetails, type ProformaDetails, type ProformaDetailField } from '../../shared/proformaDetails';
-import React, { useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, Plus, Save, Trash2, XCircle } from 'lucide-react';
+import React, { useEffect, useMemo, useState } from 'react';
+import {
+  ChevronLeft,
+  ChevronRight,
+  Edit,
+  Eye,
+  FileSpreadsheet,
+  Filter,
+  Layers,
+  Pencil,
+  Plus,
+  RotateCcw,
+  Save,
+  Trash2,
+  TrendingUp,
+  XCircle,
+} from 'lucide-react';
 import { apiDelete, apiGet, apiPost, apiPut } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
-import { formatINR, roundDecimal } from '../../shared/formatters';
+import { formatINR, formatQuantity, roundDecimal } from '../../shared/formatters';
+import { DashboardHeader } from '../../components/DashboardHeader';
+import { DashboardKpis } from '../../components/DashboardKpis';
+import { EnterpriseTable, type TableColumnDef } from '../../components/EnterpriseTable';
+import { IntegratedEntryModal } from '../../components/IntegratedEntryModal';
 import {
   F11LookupModal,
   F11TriggerInput,
@@ -30,12 +49,16 @@ type LookupSpec = {
 // 1. SALES ALLOCATION ENTRY (G/26-27/XXXXX)
 // ============================================================================
 export function SalesAllocationPage({ onNavigate }: MavericPageProps) {
-  const { notify } = useAuth();
+  const { notify, can } = useAuth();
   const { lookups, reload: reloadLookups } = useMavericLookups();
   const [rows, setRows] = useState<Array<Record<string, unknown>>>([]);
   const [nextNo, setNextNo] = useState('G/26-27/00293');
   const [idx, setIdx] = useState<number>(-1);
   const [busy, setBusy] = useState(false);
+  const [formMode, setFormMode] = useState<'create' | 'edit' | 'view' | null>(null);
+  const [isDirty, setIsDirty] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState<Record<string, unknown> | null>(null);
+  const [deleteReason, setDeleteReason] = useState('');
   const [lookupModal, setLookupModal] = useState<LookupSpec>(null);
 
   const blankForm = (allocNo: string) => ({
@@ -124,6 +147,7 @@ export function SalesAllocationPage({ onNavigate }: MavericPageProps) {
       delete_reason: String(r.delete_reason || ''),
       authorised_by_ho: Boolean(r.authorised_by_ho),
     });
+    setIsDirty(false);
   };
 
   const recalcIfAuto = (next: typeof form) => {
@@ -144,8 +168,7 @@ export function SalesAllocationPage({ onNavigate }: MavericPageProps) {
     };
   };
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSaveAction = async (submitMode: 'save' | 'save_new' | 'save_close' | 'draft' = 'save') => {
     if (!form.buyer_name.trim() || !form.buyer_quality.trim()) {
       notify('error', 'Buyer/Party Name and Buyer Quality are required.');
       return;
@@ -159,8 +182,15 @@ export function SalesAllocationPage({ onNavigate }: MavericPageProps) {
         const created = await apiPost<Record<string, unknown>>('/maveric/allocations', form);
         notify('success', `Allocation ${String(created.allocation_no)} saved.`);
       }
+      setIsDirty(false);
       await loadData();
       await reloadLookups();
+      if (submitMode === 'save_new') {
+        setForm(blankForm(nextNo));
+        setIdx(-1);
+      } else {
+        setFormMode(null);
+      }
     } catch (err) {
       notify('error', err instanceof Error ? err.message : 'Unable to save allocation.');
     } finally {
@@ -168,20 +198,14 @@ export function SalesAllocationPage({ onNavigate }: MavericPageProps) {
     }
   };
 
-  const handleDelete = async () => {
-    if (!form.id) {
-      notify('error', 'Select an existing Allocation record before deleting.');
-      return;
-    }
-    if (!form.delete_reason.trim()) {
-      notify('error', 'Enter a Delete Reason before deleting.');
-      return;
-    }
+  const handleExecuteDelete = async () => {
+    if (!confirmDelete?.id) return;
     setBusy(true);
     try {
-      await apiDelete(`/maveric/allocations/${form.id}`);
-      notify('success', `Allocation ${form.allocation_no} deleted.`);
-      setIdx(-1);
+      await apiDelete(`/maveric/allocations/${confirmDelete.id}`);
+      notify('success', `Allocation ${String(confirmDelete.allocation_no)} deleted.`);
+      setConfirmDelete(null);
+      setDeleteReason('');
       await loadData();
     } catch (err) {
       notify('error', err instanceof Error ? err.message : 'Unable to delete allocation.');
@@ -190,32 +214,174 @@ export function SalesAllocationPage({ onNavigate }: MavericPageProps) {
     }
   };
 
+  const kpis = useMemo(() => {
+    let totalWt = 0;
+    let localCnt = 0;
+    let govtCnt = 0;
+    let expCnt = 0;
+    let authCnt = 0;
+    for (const r of rows) {
+      totalWt += Number(r.weight_mt || 0);
+      const st = String(r.sale_type || '').toLowerCase();
+      if (st.includes('local')) localCnt++;
+      else if (st.includes('govt') || st.includes('government')) govtCnt++;
+      else if (st.includes('export')) expCnt++;
+      if (r.authorised_by_ho) authCnt++;
+    }
+    return {
+      totalWt: roundDecimal(totalWt, 3),
+      localCnt,
+      govtCnt,
+      expCnt,
+      authCnt,
+    };
+  }, [rows]);
+
+  const allocationColumns: TableColumnDef[] = useMemo(() => [
+    { key: 'allocation_no', label: 'Allocation No.' },
+    { key: 'allocation_date', label: 'Date', type: 'date' },
+    { key: 'sale_type', label: 'Sale Type', type: 'status' },
+    { key: 'buyer_name', label: 'Buyer / Party' },
+    { key: 'broker_name', label: 'Broker' },
+    { key: 'buyer_quality', label: "Buyer's Quality" },
+    {
+      key: 'quantity',
+      label: 'Quantity',
+      type: 'number',
+      summable: true,
+      render: (r) => (
+        <span className="font-mono tabular-nums">
+          {Number(r.quantity || 0)} {String(r.quantity_uom || '')}
+        </span>
+      ),
+    },
+    { key: 'weight_mt', label: 'Weight (MT)', type: 'number', summable: true },
+    { key: 'rate_per_mt', label: 'Rate/MT', type: 'currency' },
+    {
+      key: 'authorised_by_ho',
+      label: 'HO Auth',
+      render: (r) => (
+        <span className={`px-2 py-0.5 rounded text-[11px] font-semibold ${r.authorised_by_ho ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-stone-100 text-stone-600 dark:bg-stone-800 dark:text-stone-300'}`}>
+          {r.authorised_by_ho ? 'Yes' : 'No'}
+        </span>
+      ),
+    },
+  ], []);
+
+  const canAdd = can('MAVERIC_ALLOCATION', 'add');
+  const canEdit = can('MAVERIC_ALLOCATION', 'edit');
+  const canDelete = can('MAVERIC_ALLOCATION', 'delete');
+
   return (
     <div className="space-y-4">
-      <MavericShellCard
+      <DashboardHeader
+        title="Sales Allocation Management"
+        subtitle="Manage and allocate finished goods sales orders, buyer qualities, and HO authorizations"
+        recordCount={rows.length}
+        onNewEntry={() => {
+          setIdx(-1);
+          setForm(blankForm(nextNo));
+          setIsDirty(false);
+          setFormMode('create');
+        }}
+        newEntryLabel="+ New Sales Allocation"
+        onRefresh={loadData}
+        isRefreshing={busy}
+      />
+
+      <DashboardKpis
+        items={[
+          {
+            label: 'Total Allocations',
+            value: rows.length,
+            subtext: `${kpis.authCnt} HO Authorised`,
+            tone: 'brand',
+            icon: <FileSpreadsheet className="w-4 h-4 text-[#E6324B]" />,
+          },
+          {
+            label: 'Total Weight',
+            value: `${kpis.totalWt.toLocaleString('en-IN', { minimumFractionDigits: 3 })} MT`,
+            subtext: 'Allocated volume',
+            tone: 'info',
+            icon: <Layers className="w-4 h-4 text-sky-600" />,
+          },
+          {
+            label: 'Local Sales',
+            value: kpis.localCnt,
+            subtext: 'Domestic buyer allocations',
+            tone: 'success',
+            icon: <TrendingUp className="w-4 h-4 text-emerald-600" />,
+          },
+          {
+            label: 'Export & Govt',
+            value: kpis.expCnt + kpis.govtCnt,
+            subtext: `${kpis.expCnt} Export / ${kpis.govtCnt} Govt`,
+            tone: 'warning',
+            icon: <Filter className="w-4 h-4 text-amber-600" />,
+          },
+        ]}
+      />
+
+      <EnterpriseTable
+        data={rows}
+        columns={allocationColumns}
+        searchable={true}
+        exportable={true}
+        exportFilename="Sales_Allocations"
+        rowActions={[
+          {
+            label: 'View',
+            icon: <Eye className="w-3.5 h-3.5" />,
+            onClick: (r) => {
+              populateRecord(r, rows.findIndex((x) => x.id === r.id));
+              setFormMode('view');
+            },
+          },
+          {
+            label: 'Edit',
+            icon: <Edit className="w-3.5 h-3.5" />,
+            onClick: (r) => {
+              populateRecord(r, rows.findIndex((x) => x.id === r.id));
+              setFormMode('edit');
+            },
+            disabled: !canEdit,
+          },
+          {
+            label: 'Delete',
+            icon: <Trash2 className="w-3.5 h-3.5" />,
+            onClick: (r) => setConfirmDelete(r),
+            danger: true,
+            disabled: !canDelete,
+          },
+        ]}
+      />
+
+      <IntegratedEntryModal
+        open={formMode !== null}
         title="Sales Allocation Entry"
-        subtitle="Exact field sequence for Bally Jute Sales Allocation (G/26-27/...) with F11 Broker, Buyer, Quality & Packing lookups."
-        rightSlot={
-          <button
-            type="button"
-            onClick={() => {
-              setIdx(-1);
-              setForm(blankForm(nextNo));
-            }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#189AB4] hover:bg-[#0E7490] text-white text-xs font-semibold"
-          >
-            <Plus className="w-3.5 h-3.5" /> New Entry
-          </button>
-        }
+        subtitle="Exact field sequence for Bally Jute Sales Allocation (G/26-27/...) with F11 lookups."
+        mode={formMode || 'create'}
+        isDirty={isDirty}
+        onClose={() => setFormMode(null)}
+        onSave={() => handleSaveAction('save')}
+        onSaveAndNew={() => handleSaveAction('save_new')}
+        onReset={() => {
+          setForm(blankForm(nextNo));
+          setIsDirty(false);
+        }}
+        busy={busy}
+        disabled={formMode === 'view'}
       >
-        <form onSubmit={handleSave} className="space-y-3">
-          {/* Row 1: Allocation No., Date, Sale Type */}
+        <fieldset disabled={formMode === 'view'} className="space-y-3">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
             <FieldRow label="Allocation No." className="md:col-span-4">
               <input
                 className={monoInputCls}
                 value={form.allocation_no}
-                onChange={(e) => setForm({ ...form, allocation_no: e.target.value })}
+                onChange={(e) => {
+                  setIsDirty(true);
+                  setForm({ ...form, allocation_no: e.target.value });
+                }}
               />
             </FieldRow>
             <FieldRow label="Date" className="md:col-span-4">
@@ -583,80 +749,38 @@ export function SalesAllocationPage({ onNavigate }: MavericPageProps) {
               >
                 Next <ChevronRight className="w-3.5 h-3.5" />
               </button>
+            </div>
+          </div>
+        </fieldset>
+      </IntegratedEntryModal>
+
+      {confirmDelete && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-[#1E1B2E] border border-stone-200 dark:border-stone-800 rounded-xl p-6 max-w-md w-full shadow-2xl">
+            <h3 className="text-base font-bold text-stone-900 dark:text-white mb-2">Confirm Delete</h3>
+            <p className="text-xs text-stone-600 dark:text-stone-400 mb-4">
+              Are you sure you want to delete allocation record <span className="font-semibold text-rose-600">{String(confirmDelete.allocation_no || confirmDelete.id)}</span>? This action cannot be undone.
+            </p>
+            <div className="flex items-center justify-end gap-2">
               <button
                 type="button"
-                onClick={() => onNavigate('/executive/dashboard')}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[#DFCED6] dark:border-[#352F47] text-xs font-semibold hover:bg-[#FAF4F6] dark:hover:bg-[#252134]"
+                onClick={() => setConfirmDelete(null)}
+                className="px-3 py-1.5 rounded-lg border border-stone-300 dark:border-stone-700 text-xs font-semibold text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800"
               >
-                <XCircle className="w-3.5 h-3.5" /> Close
+                Cancel
               </button>
               <button
-                type="submit"
+                type="button"
+                onClick={handleExecuteDelete}
                 disabled={busy}
-                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#E6324B] hover:bg-[#C81E45] text-white text-xs font-semibold disabled:opacity-50"
+                className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold disabled:opacity-50"
               >
-                <Save className="w-3.5 h-3.5" /> Save
-              </button>
-              <button
-                type="button"
-                disabled={busy || !form.id}
-                onClick={() => void handleDelete()}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-semibold hover:bg-rose-50 dark:hover:bg-rose-950/40 disabled:opacity-40"
-              >
-                <Trash2 className="w-3.5 h-3.5" /> Delete
+                {busy ? 'Deleting...' : 'Delete Record'}
               </button>
             </div>
           </div>
-        </form>
-      </MavericShellCard>
-
-      {/* Saved Allocations Quick Strip */}
-      <div className="bg-white/95 dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] rounded-xl overflow-hidden">
-        <div className="px-4 py-2.5 border-b border-[#EBDCE2] dark:border-[#2D293E] text-xs font-bold text-[#1F1926] dark:text-white flex items-center justify-between">
-          <span>Sales Allocation Register ({rows.length})</span>
-          <span className="text-[11px] font-normal text-[#6E5F73]">Click any row to load into form</span>
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-xs text-left">
-            <thead className="bg-[#FAF4F6] dark:bg-[#232032] text-[#5A4C60] dark:text-[#C5B9CE]">
-              <tr>
-                <th className="px-3 py-2">Allocation No.</th>
-                <th className="px-3 py-2">Date</th>
-                <th className="px-3 py-2">Sale Type</th>
-                <th className="px-3 py-2">Buyer / Party</th>
-                <th className="px-3 py-2">Buyer&apos;s Quality</th>
-                <th className="px-3 py-2 text-right">Qty</th>
-                <th className="px-3 py-2 text-right">Weight (MT)</th>
-                <th className="px-3 py-2 text-right">Rate/MT</th>
-                <th className="px-3 py-2">HO Auth</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#F3E7EC] dark:divide-[#252134]">
-              {rows.map((r, i) => (
-                <tr
-                  key={String(r.id)}
-                  onClick={() => populateRecord(r, i)}
-                  className={`cursor-pointer hover:bg-[#FFF0F3] dark:hover:bg-[#261E2E] ${
-                    form.id === r.id ? 'bg-[#FFF0F3]/80 dark:bg-[#2A1C28]' : ''
-                  }`}
-                >
-                  <td className="px-3 py-2 font-mono font-semibold text-[#E6324B]">{String(r.allocation_no)}</td>
-                  <td className="px-3 py-2 font-mono">{String(r.allocation_date)}</td>
-                  <td className="px-3 py-2">{String(r.sale_type)}</td>
-                  <td className="px-3 py-2 font-medium">{String(r.buyer_name)}</td>
-                  <td className="px-3 py-2 truncate max-w-[220px]">{String(r.buyer_quality)}</td>
-                  <td className="px-3 py-2 text-right tabular-nums">
-                    {Number(r.quantity || 0)} {String(r.quantity_uom || '')}
-                  </td>
-                  <td className="px-3 py-2 text-right tabular-nums font-mono">{Number(r.weight_mt || 0).toFixed(3)}</td>
-                  <td className="px-3 py-2 text-right tabular-nums font-mono">{formatINR(Number(r.rate_per_mt || 0))}</td>
-                  <td className="px-3 py-2">{r.authorised_by_ho ? 'Yes' : 'No'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      )}
 
       <F11LookupModal
         open={Boolean(lookupModal)}
@@ -674,12 +798,15 @@ export function SalesAllocationPage({ onNavigate }: MavericPageProps) {
 // 2. SALES CONTRACT ENTRY (C/26-27/XXXXX)
 // ============================================================================
 export function SalesContractPage({ onNavigate }: MavericPageProps) {
-  const { notify } = useAuth();
+  const { notify, can } = useAuth();
   const { lookups, reload: reloadLookups } = useMavericLookups();
   const [rows, setRows] = useState<Array<Record<string, unknown>>>([]);
   const [nextNo, setNextNo] = useState('C/26-27/00295');
   const [idx, setIdx] = useState<number>(-1);
   const [busy, setBusy] = useState(false);
+  const [formMode, setFormMode] = useState<'create' | 'edit' | 'view' | null>(null);
+  const [isDirty, setIsDirty] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState<Record<string, unknown> | null>(null);
   const [lookupModal, setLookupModal] = useState<LookupSpec>(null);
 
   const blankForm = (docNo: string) => ({
@@ -761,10 +888,14 @@ export function SalesContractPage({ onNavigate }: MavericPageProps) {
       delete_reason: String(r.delete_reason || ''),
       authorised_by_ho: Boolean(r.authorised_by_ho),
     });
+    setIsDirty(false);
   };
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSaveAction = async (submitMode: 'save' | 'save_new' | 'save_close' | 'draft' = 'save') => {
+    if (!form.party_name.trim() || !form.buyer_quality.trim()) {
+      notify('error', 'Party Name and Buyer Quality are required.');
+      return;
+    }
     setBusy(true);
     try {
       if (form.id) {
@@ -774,8 +905,15 @@ export function SalesContractPage({ onNavigate }: MavericPageProps) {
         const created = await apiPost<Record<string, unknown>>('/maveric/contracts', form);
         notify('success', `Sales Contract ${String(created.document_number)} saved.`);
       }
+      setIsDirty(false);
       await loadData();
       await reloadLookups();
+      if (submitMode === 'save_new') {
+        setForm(blankForm(nextNo));
+        setIdx(-1);
+      } else {
+        setFormMode(null);
+      }
     } catch (err) {
       notify('error', err instanceof Error ? err.message : 'Unable to save contract.');
     } finally {
@@ -783,16 +921,18 @@ export function SalesContractPage({ onNavigate }: MavericPageProps) {
     }
   };
 
-  const handleDelete = async () => {
-    if (!form.id || !form.delete_reason.trim()) {
-      notify('error', 'Select a contract and enter Delete Reason.');
-      return;
-    }
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await handleSaveAction('save');
+  };
+
+  const handleExecuteDelete = async () => {
+    if (!confirmDelete?.id) return;
     setBusy(true);
     try {
-      await apiDelete(`/maveric/contracts/${form.id}`);
-      notify('success', `Contract ${form.document_number} deleted.`);
-      setIdx(-1);
+      await apiDelete(`/maveric/contracts/${confirmDelete.id}`);
+      notify('success', `Sales Contract ${String(confirmDelete.document_number)} deleted.`);
+      setConfirmDelete(null);
       await loadData();
     } catch (err) {
       notify('error', err instanceof Error ? err.message : 'Unable to delete contract.');
@@ -801,25 +941,152 @@ export function SalesContractPage({ onNavigate }: MavericPageProps) {
     }
   };
 
+  const kpis = useMemo(() => {
+    let totalWt = 0;
+    let localCnt = 0;
+    let exportCnt = 0;
+    let authCnt = 0;
+    for (const r of rows) {
+      totalWt += Number(r.net_contract_qty_mt || 0);
+      const ct = String(r.contract_type || '').toLowerCase();
+      if (ct.includes('export')) exportCnt++;
+      else localCnt++;
+      if (r.authorised_by_ho) authCnt++;
+    }
+    return {
+      totalWt: roundDecimal(totalWt, 2),
+      localCnt,
+      exportCnt,
+      authCnt,
+    };
+  }, [rows]);
+
+  const contractColumns: TableColumnDef[] = useMemo(() => [
+    { key: 'document_number', label: 'Our Contract No.' },
+    { key: 'contract_date', label: 'Date', type: 'date' },
+    { key: 'contract_type', label: 'Type', type: 'status' },
+    { key: 'allocation_no', label: 'Allocation No.' },
+    { key: 'party_name', label: 'Party Name' },
+    { key: 'broker_name', label: 'Broker' },
+    { key: 'buyer_quality', label: 'Quality' },
+    { key: 'net_contract_qty_mt', label: 'Weight (MT)', type: 'number', summable: true },
+    { key: 'rate_per_mt', label: 'Rate/MT', type: 'currency' },
+    {
+      key: 'authorised_by_ho',
+      label: 'HO Auth',
+      render: (r) => (
+        <span className={`px-2 py-0.5 rounded text-[11px] font-semibold ${r.authorised_by_ho ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-stone-100 text-stone-600 dark:bg-stone-800 dark:text-stone-300'}`}>
+          {r.authorised_by_ho ? 'Yes' : 'No'}
+        </span>
+      ),
+    },
+  ], []);
+
+  const canAdd = can('MAVERIC_CONTRACT', 'add');
+  const canEdit = can('MAVERIC_CONTRACT', 'edit');
+  const canDelete = can('MAVERIC_CONTRACT', 'delete');
+
   return (
     <div className="space-y-4">
-      <MavericShellCard
+      <DashboardHeader
+        title="Sales Contract Management"
+        subtitle="Finalize buyer agreements, price structures, payment terms, and HO authorization"
+        recordCount={rows.length}
+        onNewEntry={() => {
+          setIdx(-1);
+          setForm(blankForm(nextNo));
+          setIsDirty(false);
+          setFormMode('create');
+        }}
+        newEntryLabel="+ New Sales Contract"
+        onRefresh={loadData}
+        isRefreshing={busy}
+      />
+
+      <DashboardKpis
+        items={[
+          {
+            label: 'Total Contracts',
+            value: rows.length,
+            subtext: `${kpis.authCnt} HO Authorised`,
+            tone: 'brand',
+            icon: <FileSpreadsheet className="w-4 h-4 text-[#E6324B]" />,
+          },
+          {
+            label: 'Contracted Weight',
+            value: `${kpis.totalWt.toLocaleString('en-IN', { minimumFractionDigits: 2 })} MT`,
+            subtext: 'Committed volume',
+            tone: 'info',
+            icon: <Layers className="w-4 h-4 text-sky-600" />,
+          },
+          {
+            label: 'Local Contracts',
+            value: kpis.localCnt,
+            subtext: 'Domestic buyer sales',
+            tone: 'success',
+            icon: <TrendingUp className="w-4 h-4 text-emerald-600" />,
+          },
+          {
+            label: 'Export Contracts',
+            value: kpis.exportCnt,
+            subtext: 'Overseas shipments',
+            tone: 'warning',
+            icon: <Filter className="w-4 h-4 text-amber-600" />,
+          },
+        ]}
+      />
+
+      <EnterpriseTable
+        data={rows}
+        columns={contractColumns}
+        searchable={true}
+        exportable={true}
+        exportFilename="Sales_Contracts"
+        rowActions={[
+          {
+            label: 'View',
+            icon: <Eye className="w-3.5 h-3.5" />,
+            onClick: (r) => {
+              populateRecord(r, rows.findIndex((x) => x.id === r.id));
+              setFormMode('view');
+            },
+          },
+          {
+            label: 'Edit',
+            icon: <Edit className="w-3.5 h-3.5" />,
+            onClick: (r) => {
+              populateRecord(r, rows.findIndex((x) => x.id === r.id));
+              setFormMode('edit');
+            },
+            disabled: !canEdit,
+          },
+          {
+            label: 'Delete',
+            icon: <Trash2 className="w-3.5 h-3.5" />,
+            onClick: (r) => setConfirmDelete(r),
+            danger: true,
+            disabled: !canDelete,
+          },
+        ]}
+      />
+
+      <IntegratedEntryModal
+        open={formMode !== null}
         title="Sales Contract Entry"
         subtitle="Exact field sequence for Bally Jute Sales Contract (C/26-27/...) with F11 Allocation, Party, Broker & Packing lookups."
-        rightSlot={
-          <button
-            type="button"
-            onClick={() => {
-              setIdx(-1);
-              setForm(blankForm(nextNo));
-            }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#189AB4] hover:bg-[#0E7490] text-white text-xs font-semibold"
-          >
-            <Plus className="w-3.5 h-3.5" /> New Entry
-          </button>
-        }
+        mode={formMode || 'create'}
+        isDirty={isDirty}
+        onClose={() => setFormMode(null)}
+        onSave={() => handleSaveAction('save')}
+        onSaveAndNew={() => handleSaveAction('save_new')}
+        onReset={() => {
+          setForm(blankForm(nextNo));
+          setIsDirty(false);
+        }}
+        busy={busy}
+        disabled={formMode === 'view'}
       >
-        <form onSubmit={handleSave} className="space-y-3">
+        <fieldset disabled={formMode === 'view'} className="space-y-3">
           {/* Top Pair: Our Contract No. / Date & Party Contract No. / Date */}
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
             <FieldRow label="Our Contract No." className="md:col-span-6">
@@ -1142,71 +1409,38 @@ export function SalesContractPage({ onNavigate }: MavericPageProps) {
               >
                 Next <ChevronRight className="w-3.5 h-3.5" />
               </button>
+            </div>
+          </div>
+        </fieldset>
+      </IntegratedEntryModal>
+
+      {confirmDelete && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-[#1E1B2E] border border-stone-200 dark:border-stone-800 rounded-xl p-6 max-w-md w-full shadow-2xl">
+            <h3 className="text-base font-bold text-stone-900 dark:text-white mb-2">Confirm Delete</h3>
+            <p className="text-xs text-stone-600 dark:text-stone-400 mb-4">
+              Are you sure you want to delete sales contract <span className="font-semibold text-rose-600">{String(confirmDelete.document_number || confirmDelete.id)}</span>? This action cannot be undone.
+            </p>
+            <div className="flex items-center justify-end gap-2">
               <button
                 type="button"
-                onClick={() => onNavigate('/executive/dashboard')}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[#DFCED6] dark:border-[#352F47] text-xs font-semibold"
+                onClick={() => setConfirmDelete(null)}
+                className="px-3 py-1.5 rounded-lg border border-stone-300 dark:border-stone-700 text-xs font-semibold text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800"
               >
-                <XCircle className="w-3.5 h-3.5" /> Close
+                Cancel
               </button>
               <button
-                type="submit"
+                type="button"
+                onClick={handleExecuteDelete}
                 disabled={busy}
-                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#E6324B] hover:bg-[#C81E45] text-white text-xs font-semibold disabled:opacity-50"
+                className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold disabled:opacity-50"
               >
-                <Save className="w-3.5 h-3.5" /> Save
-              </button>
-              <button
-                type="button"
-                disabled={busy || !form.id}
-                onClick={() => void handleDelete()}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-semibold disabled:opacity-40"
-              >
-                <Trash2 className="w-3.5 h-3.5" /> Delete
+                {busy ? 'Deleting...' : 'Delete Contract'}
               </button>
             </div>
           </div>
-        </form>
-      </MavericShellCard>
-
-      <div className="bg-white/95 dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] rounded-xl overflow-hidden">
-        <div className="px-4 py-2.5 border-b border-[#EBDCE2] dark:border-[#2D293E] text-xs font-bold flex justify-between">
-          <span>Sales Contract Register ({rows.length})</span>
-          <span className="text-[11px] font-normal text-[#6E5F73]">Click any contract to edit</span>
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-xs text-left">
-            <thead className="bg-[#FAF4F6] dark:bg-[#232032] text-[#5A4C60] dark:text-[#C5B9CE]">
-              <tr>
-                <th className="px-3 py-2">Our Contract No.</th>
-                <th className="px-3 py-2">Date</th>
-                <th className="px-3 py-2">Allocation No.</th>
-                <th className="px-3 py-2">Party Name</th>
-                <th className="px-3 py-2">Quality</th>
-                <th className="px-3 py-2 text-right">Weight (MT)</th>
-                <th className="px-3 py-2 text-right">Rate/MT</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#F3E7EC] dark:divide-[#252134]">
-              {rows.map((r, i) => (
-                <tr
-                  key={String(r.id)}
-                  onClick={() => populateRecord(r, i)}
-                  className={`cursor-pointer hover:bg-[#FFF0F3] dark:hover:bg-[#261E2E] ${form.id === r.id ? 'bg-[#FFF0F3]/80 dark:bg-[#2A1C28]' : ''}`}
-                >
-                  <td className="px-3 py-2 font-mono font-semibold text-[#E6324B]">{String(r.document_number)}</td>
-                  <td className="px-3 py-2 font-mono">{String(r.contract_date)}</td>
-                  <td className="px-3 py-2 font-mono">{String(r.allocation_no || '—')}</td>
-                  <td className="px-3 py-2 font-medium">{String(r.party_name || '')}</td>
-                  <td className="px-3 py-2 truncate max-w-[240px]">{String(r.buyer_quality || r.product_name || '')}</td>
-                  <td className="px-3 py-2 text-right font-mono tabular-nums">{Number(r.net_contract_qty_mt || 0).toFixed(2)}</td>
-                  <td className="px-3 py-2 text-right font-mono tabular-nums">{formatINR(Number(r.rate_per_mt || 0))}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      )}
 
       <F11LookupModal
         open={Boolean(lookupModal)}
@@ -1224,12 +1458,15 @@ export function SalesContractPage({ onNavigate }: MavericPageProps) {
 // 3. PROFORMA INVOICE CUM DELIVERY INSTRUCTION (LORRY PASS) (H/26-27/XXXXX)
 // ============================================================================
 export function ProformaInvoicePage({ onNavigate }: MavericPageProps) {
-  const { notify } = useAuth();
+  const { notify, can } = useAuth();
   const { lookups, reload: reloadLookups } = useMavericLookups();
   const [rows, setRows] = useState<Array<Record<string, unknown>>>([]);
   const [nextNo, setNextNo] = useState('H/26-27/00311');
   const [idx, setIdx] = useState<number>(-1);
   const [busy, setBusy] = useState(false);
+  const [formMode, setFormMode] = useState<'create' | 'edit' | 'view' | null>(null);
+  const [isDirty, setIsDirty] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState<Record<string, unknown> | null>(null);
   const [lookupModal, setLookupModal] = useState<LookupSpec>(null);
 
   const blankForm = (pNo: string) => ({
@@ -1431,10 +1668,10 @@ export function ProformaInvoicePage({ onNavigate }: MavericPageProps) {
     });
   };
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!form.party_name.trim()) {
-      notify('error', 'Party Name is required.');
+
+  const handleSaveAction = async (submitMode: 'save' | 'save_new' | 'save_close' | 'draft' = 'save') => {
+    if (!form.party_name.trim() || !form.quality_name.trim()) {
+      notify('error', 'Party Name and Quality Name are required.');
       return;
     }
     setBusy(true);
@@ -1446,8 +1683,15 @@ export function ProformaInvoicePage({ onNavigate }: MavericPageProps) {
         const created = await apiPost<Record<string, unknown>>('/maveric/proformas', form);
         notify('success', `Proforma Invoice ${String(created.prof_inv_no)} saved.`);
       }
+      setIsDirty(false);
       await loadData();
       await reloadLookups();
+      if (submitMode === 'save_new') {
+        setForm(blankForm(nextNo));
+        setIdx(-1);
+      } else {
+        setFormMode(null);
+      }
     } catch (err) {
       notify('error', err instanceof Error ? err.message : 'Unable to save proforma.');
     } finally {
@@ -1455,16 +1699,18 @@ export function ProformaInvoicePage({ onNavigate }: MavericPageProps) {
     }
   };
 
-  const handleDelete = async () => {
-    if (!form.id || !form.delete_reason.trim()) {
-      notify('error', 'Select a Proforma record and enter Delete Reason.');
-      return;
-    }
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await handleSaveAction('save');
+  };
+
+  const handleExecuteDelete = async () => {
+    if (!confirmDelete?.id) return;
     setBusy(true);
     try {
-      await apiDelete(`/maveric/proformas/${form.id}`);
-      notify('success', `Proforma ${form.prof_inv_no} deleted.`);
-      setIdx(-1);
+      await apiDelete(`/maveric/proformas/${confirmDelete.id}`);
+      notify('success', `Proforma ${String(confirmDelete.prof_inv_no)} deleted.`);
+      setConfirmDelete(null);
       await loadData();
     } catch (err) {
       notify('error', err instanceof Error ? err.message : 'Unable to delete proforma.');
@@ -1473,25 +1719,152 @@ export function ProformaInvoicePage({ onNavigate }: MavericPageProps) {
     }
   };
 
+  const kpis = useMemo(() => {
+    let totalWt = 0;
+    let totalNetAmt = 0;
+    let localCnt = 0;
+    let exportCnt = 0;
+    for (const r of rows) {
+      totalWt += Number(r.net_weight_mt || 0);
+      totalNetAmt += Number(r.net_amount || 0);
+      const st = String(r.sale_type || '').toLowerCase();
+      if (st.includes('export')) exportCnt++;
+      else localCnt++;
+    }
+    return {
+      totalWt: roundDecimal(totalWt, 3),
+      totalNetAmt: roundDecimal(totalNetAmt, 2),
+      localCnt,
+      exportCnt,
+    };
+  }, [rows]);
+
+  const proformaColumns: TableColumnDef[] = useMemo(() => [
+    { key: 'prof_inv_no', label: 'Prof. Inv. No.' },
+    { key: 'prof_inv_date', label: 'Date', type: 'date' },
+    { key: 'sale_type', label: 'Sale Type', type: 'status' },
+    { key: 'party_name', label: 'Party Name' },
+    { key: 'broker_name', label: 'Broker' },
+    { key: 'quality_name', label: 'Quality' },
+    { key: 'net_weight_mt', label: 'Net Wt (MT)', type: 'number', summable: true },
+    { key: 'total_material_value', label: 'Material Val (₹)', type: 'currency', summable: true },
+    { key: 'net_amount', label: 'Net Amount (₹)', type: 'currency', summable: true },
+    {
+      key: 'authorised_by_ho',
+      label: 'HO Auth',
+      render: (r) => (
+        <span className={`px-2 py-0.5 rounded text-[11px] font-semibold ${r.authorised_by_ho ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300' : 'bg-stone-100 text-stone-600 dark:bg-stone-800 dark:text-stone-300'}`}>
+          {r.authorised_by_ho ? 'Yes' : 'No'}
+        </span>
+      ),
+    },
+  ], []);
+
+  const canAdd = can('MAVERIC_PROFORMA', 'add');
+  const canEdit = can('MAVERIC_PROFORMA', 'edit');
+  const canDelete = can('MAVERIC_PROFORMA', 'delete');
+
   return (
     <div className="space-y-4">
-      <MavericShellCard
+      <DashboardHeader
+        title="Proforma Invoice (Lorry Pass) Management"
+        subtitle="Delivery instruction, proforma billing, packaging details, and tax calculations"
+        recordCount={rows.length}
+        onNewEntry={() => {
+          setIdx(-1);
+          setForm(blankForm(nextNo));
+          setIsDirty(false);
+          setFormMode('create');
+        }}
+        newEntryLabel="+ New Proforma Invoice"
+        onRefresh={loadData}
+        isRefreshing={busy}
+      />
+
+      <DashboardKpis
+        items={[
+          {
+            label: 'Total Proformas',
+            value: rows.length,
+            subtext: `${kpis.localCnt} Local / ${kpis.exportCnt} Export`,
+            tone: 'brand',
+            icon: <FileSpreadsheet className="w-4 h-4 text-[#E6324B]" />,
+          },
+          {
+            label: 'Total Weight',
+            value: `${kpis.totalWt.toLocaleString('en-IN', { minimumFractionDigits: 3 })} MT`,
+            subtext: 'Net dispatch volume',
+            tone: 'info',
+            icon: <Layers className="w-4 h-4 text-sky-600" />,
+          },
+          {
+            label: 'Total Net Value',
+            value: formatINR(kpis.totalNetAmt),
+            subtext: 'Inclusive of taxes & cess',
+            tone: 'success',
+            icon: <TrendingUp className="w-4 h-4 text-emerald-600" />,
+          },
+          {
+            label: 'Active Dispatches',
+            value: rows.filter((r) => !r.authorised_by_ho).length,
+            subtext: 'Pending HO auth / lorry pass',
+            tone: 'warning',
+            icon: <Filter className="w-4 h-4 text-amber-600" />,
+          },
+        ]}
+      />
+
+      <EnterpriseTable
+        data={rows}
+        columns={proformaColumns}
+        searchable={true}
+        exportable={true}
+        exportFilename="Proforma_Invoices"
+        rowActions={[
+          {
+            label: 'View',
+            icon: <Eye className="w-3.5 h-3.5" />,
+            onClick: (r) => {
+              populateRecord(r, rows.findIndex((x) => x.id === r.id));
+              setFormMode('view');
+            },
+          },
+          {
+            label: 'Edit',
+            icon: <Edit className="w-3.5 h-3.5" />,
+            onClick: (r) => {
+              populateRecord(r, rows.findIndex((x) => x.id === r.id));
+              setFormMode('edit');
+            },
+            disabled: !canEdit,
+          },
+          {
+            label: 'Delete',
+            icon: <Trash2 className="w-3.5 h-3.5" />,
+            onClick: (r) => setConfirmDelete(r),
+            danger: true,
+            disabled: !canDelete,
+          },
+        ]}
+      />
+
+      <IntegratedEntryModal
+        open={formMode !== null}
         title="Proforma Invoice Cum Delivery Instruction (Lorry Pass)"
         subtitle="Record the buyer, goods and charges for the lorry pass."
-        rightSlot={
-          <button
-            type="button"
-            onClick={() => {
-              setIdx(-1);
-              setForm(blankForm(nextNo));
-            }}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#189AB4] hover:bg-[#0E7490] text-white text-xs font-semibold"
-          >
-            <Plus className="w-3.5 h-3.5" /> New Entry
-          </button>
-        }
+        mode={formMode || 'create'}
+        isDirty={isDirty}
+        onClose={() => setFormMode(null)}
+        onSave={() => handleSaveAction('save')}
+        onSaveAndNew={() => handleSaveAction('save_new')}
+        onReset={() => {
+          setForm(blankForm(nextNo));
+          setIsDirty(false);
+        }}
+        busy={busy}
+        disabled={formMode === 'view'}
       >
-        <form onSubmit={handleSave} className="space-y-3">
+        <fieldset disabled={formMode === 'view'} className="space-y-3">
           {/* Header Block */}
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
             <FieldRow label="Prof. Inv. No." className="md:col-span-4">
@@ -1872,71 +2245,38 @@ export function ProformaInvoicePage({ onNavigate }: MavericPageProps) {
               >
                 Next <ChevronRight className="w-3.5 h-3.5" />
               </button>
+            </div>
+          </div>
+        </fieldset>
+      </IntegratedEntryModal>
+
+      {confirmDelete && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-[#1E1B2E] border border-stone-200 dark:border-stone-800 rounded-xl p-6 max-w-md w-full shadow-2xl">
+            <h3 className="text-base font-bold text-stone-900 dark:text-white mb-2">Confirm Delete</h3>
+            <p className="text-xs text-stone-600 dark:text-stone-400 mb-4">
+              Are you sure you want to delete proforma invoice <span className="font-semibold text-rose-600">{String(confirmDelete.prof_inv_no || confirmDelete.id)}</span>? This action cannot be undone.
+            </p>
+            <div className="flex items-center justify-end gap-2">
               <button
                 type="button"
-                onClick={() => onNavigate('/executive/dashboard')}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[#DFCED6] dark:border-[#352F47] text-xs font-semibold"
+                onClick={() => setConfirmDelete(null)}
+                className="px-3 py-1.5 rounded-lg border border-stone-300 dark:border-stone-700 text-xs font-semibold text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800"
               >
-                <XCircle className="w-3.5 h-3.5" /> Close
+                Cancel
               </button>
               <button
-                type="submit"
+                type="button"
+                onClick={handleExecuteDelete}
                 disabled={busy}
-                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#E6324B] hover:bg-[#C81E45] text-white text-xs font-semibold disabled:opacity-50"
+                className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold disabled:opacity-50"
               >
-                <Save className="w-3.5 h-3.5" /> Save
-              </button>
-              <button
-                type="button"
-                disabled={busy || !form.id}
-                onClick={() => void handleDelete()}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-semibold disabled:opacity-40"
-              >
-                <Trash2 className="w-3.5 h-3.5" /> Delete
+                {busy ? 'Deleting...' : 'Delete Proforma'}
               </button>
             </div>
           </div>
-        </form>
-      </MavericShellCard>
-
-      <div className="bg-white/95 dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] rounded-xl overflow-hidden">
-        <div className="px-4 py-2.5 border-b border-[#EBDCE2] dark:border-[#2D293E] text-xs font-bold flex justify-between">
-          <span>Proforma Invoice Register ({rows.length})</span>
-          <span className="text-[11px] font-normal text-[#6E5F73]">Click any row to edit</span>
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-xs text-left">
-            <thead className="bg-[#FAF4F6] dark:bg-[#232032] text-[#5A4C60] dark:text-[#C5B9CE]">
-              <tr>
-                <th className="px-3 py-2">Prof. Inv. No.</th>
-                <th className="px-3 py-2">Date</th>
-                <th className="px-3 py-2">Sale Type</th>
-                <th className="px-3 py-2">Party Name</th>
-                <th className="px-3 py-2">Quality</th>
-                <th className="px-3 py-2 text-right">Net Wt (MT)</th>
-                <th className="px-3 py-2 text-right">Net Amount</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#F3E7EC] dark:divide-[#252134]">
-              {rows.map((r, i) => (
-                <tr
-                  key={String(r.id)}
-                  onClick={() => populateRecord(r, i)}
-                  className={`cursor-pointer hover:bg-[#FFF0F3] dark:hover:bg-[#261E2E] ${form.id === r.id ? 'bg-[#FFF0F3]/80 dark:bg-[#2A1C28]' : ''}`}
-                >
-                  <td className="px-3 py-2 font-mono font-semibold text-[#E6324B]">{String(r.prof_inv_no)}</td>
-                  <td className="px-3 py-2 font-mono">{String(r.prof_inv_date)}</td>
-                  <td className="px-3 py-2">{String(r.sale_type)}</td>
-                  <td className="px-3 py-2 font-medium">{String(r.party_name)}</td>
-                  <td className="px-3 py-2 truncate max-w-[220px]">{String(r.quality_name)}</td>
-                  <td className="px-3 py-2 text-right font-mono tabular-nums">{Number(r.net_weight_mt || 0).toFixed(3)}</td>
-                  <td className="px-3 py-2 text-right font-mono tabular-nums">{formatINR(Number(r.net_amount || 0))}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      )}
 
       <F11LookupModal
         open={Boolean(lookupModal)}
@@ -1954,7 +2294,7 @@ export function ProformaInvoicePage({ onNavigate }: MavericPageProps) {
 // 4. TAX INVOICE ENTRY (GH/26-27/XXXX & EXP/26-27/XXXX)
 // ============================================================================
 export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
-  const { notify } = useAuth();
+  const { notify, can } = useAuth();
   const { lookups, reload: reloadLookups } = useMavericLookups();
   const [rows, setRows] = useState<Array<Record<string, unknown>>>([]);
   const [nextLocalNo, setNextLocalNo] = useState('GH/26-27/0430');
@@ -1962,6 +2302,9 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
   const [idx, setIdx] = useState<number>(-1);
   const [busy, setBusy] = useState(false);
   const [above50L, setAbove50L] = useState(false);
+  const [formMode, setFormMode] = useState<'create' | 'edit' | 'view' | null>(null);
+  const [isDirty, setIsDirty] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState<Record<string, unknown> | null>(null);
   const [lookupModal, setLookupModal] = useState<LookupSpec>(null);
 
   const blankForm = (docNo: string, channel = 'Local') => ({
@@ -2171,8 +2514,11 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
     });
   };
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSaveAction = async (submitMode: 'save' | 'save_new' | 'save_close' | 'draft' = 'save') => {
+    if (!form.party_name.trim() || !form.quality_name.trim()) {
+      notify('error', 'Party Name and Quality Name are required.');
+      return;
+    }
     setBusy(true);
     try {
       if (form.id) {
@@ -2182,8 +2528,17 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
         const created = await apiPost<Record<string, unknown>>('/maveric/tax-invoices', form);
         notify('success', `Tax Invoice ${String(created.document_number)} posted.`);
       }
+      setIsDirty(false);
       await loadData();
       await reloadLookups();
+      if (submitMode === 'save_new') {
+        const ch = form.sale_channel;
+        const nextDoc = ch === 'Export' ? nextExportNo : nextLocalNo;
+        setForm(blankForm(nextDoc, ch));
+        setIdx(-1);
+      } else {
+        setFormMode(null);
+      }
     } catch (err) {
       notify('error', err instanceof Error ? err.message : 'Unable to save Tax Invoice.');
     } finally {
@@ -2191,33 +2546,168 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
     }
   };
 
+  const handleSave = async (e: React.FormEvent) => {
+    e.preventDefault();
+    await handleSaveAction('save');
+  };
+
+  const handleExecuteDelete = async () => {
+    if (!confirmDelete?.id) return;
+    setBusy(true);
+    try {
+      await apiDelete(`/maveric/tax-invoices/${confirmDelete.id}`);
+      notify('success', `Tax Invoice ${String(confirmDelete.document_number)} deleted.`);
+      setConfirmDelete(null);
+      await loadData();
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Unable to delete Tax Invoice.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const kpis = useMemo(() => {
+    let totalWt = 0;
+    let totalTaxable = 0;
+    let totalInv = 0;
+    let localCnt = 0;
+    let exportCnt = 0;
+    for (const r of rows) {
+      totalWt += Number(r.net_weight_mt || r.billed_qty_mt || 0);
+      totalTaxable += Number(r.taxable_value_inr || 0);
+      totalInv += Number(r.total_invoice_inr || 0);
+      const ch = String(r.sale_channel || '').toLowerCase();
+      if (ch.includes('export')) exportCnt++;
+      else localCnt++;
+    }
+    return {
+      totalWt: roundDecimal(totalWt, 3),
+      totalTaxable: roundDecimal(totalTaxable, 2),
+      totalInv: roundDecimal(totalInv, 2),
+      localCnt,
+      exportCnt,
+    };
+  }, [rows]);
+
+  const taxInvoiceColumns: TableColumnDef[] = useMemo(() => [
+    { key: 'document_number', label: 'Tax Inv No.' },
+    { key: 'invoice_date', label: 'Date', type: 'date' },
+    { key: 'sale_channel', label: 'Channel', type: 'status' },
+    { key: 'party_name', label: 'Party Name' },
+    { key: 'quality_name', label: 'Quality' },
+    { key: 'net_weight_mt', label: 'Net Wt (MT)', type: 'number', summable: true },
+    { key: 'taxable_value_inr', label: 'Taxable (₹)', type: 'currency', summable: true },
+    { key: 'total_invoice_inr', label: 'Total Invoice (₹)', type: 'currency', summable: true },
+    ...invoiceDispatchFields.map((field) => ({ key: field.key, label: field.label })),
+    { key: 'remarks', label: 'Remarks' },
+  ], []);
+
+  const canAdd = can('MAVERIC_TAX_INVOICE', 'add');
+  const canEdit = can('MAVERIC_TAX_INVOICE', 'edit');
+  const canDelete = can('MAVERIC_TAX_INVOICE', 'delete');
+
   return (
     <div className="space-y-4">
-      <MavericShellCard
+      <DashboardHeader
+        title="Tax Invoice Management"
+        subtitle="Manage statutory GST Tax Invoices, export billing, transport dispatch details, and register"
+        recordCount={rows.length}
+        onNewEntry={() => {
+          setIdx(-1);
+          setAbove50L(false);
+          setForm(blankForm(nextLocalNo, 'Local'));
+          setIsDirty(false);
+          setFormMode('create');
+        }}
+        newEntryLabel="+ New Tax Invoice"
+        onRefresh={loadData}
+        isRefreshing={busy}
+      />
+
+      <DashboardKpis
+        items={[
+          {
+            label: 'Total Invoices',
+            value: rows.length,
+            subtext: `${kpis.localCnt} Local / ${kpis.exportCnt} Export`,
+            tone: 'brand',
+            icon: <FileSpreadsheet className="w-4 h-4 text-[#E6324B]" />,
+          },
+          {
+            label: 'Total Billed Weight',
+            value: `${kpis.totalWt.toLocaleString('en-IN', { minimumFractionDigits: 3 })} MT`,
+            subtext: 'Dispatched finished goods',
+            tone: 'info',
+            icon: <Layers className="w-4 h-4 text-sky-600" />,
+          },
+          {
+            label: 'Taxable Turnover',
+            value: formatINR(kpis.totalTaxable),
+            subtext: 'Excluding taxes & cess',
+            tone: 'success',
+            icon: <TrendingUp className="w-4 h-4 text-emerald-600" />,
+          },
+          {
+            label: 'Gross Invoice Value',
+            value: formatINR(kpis.totalInv),
+            subtext: 'Total GST invoiced amount',
+            tone: 'warning',
+            icon: <Filter className="w-4 h-4 text-amber-600" />,
+          },
+        ]}
+      />
+
+      <EnterpriseTable
+        data={rows}
+        columns={taxInvoiceColumns}
+        searchable={true}
+        exportable={true}
+        exportFilename="Tax_Invoices"
+        rowActions={[
+          {
+            label: 'View',
+            icon: <Eye className="w-3.5 h-3.5" />,
+            onClick: (r) => {
+              populateRecord(r, rows.findIndex((x) => x.id === r.id));
+              setFormMode('view');
+            },
+          },
+          {
+            label: 'Edit',
+            icon: <Edit className="w-3.5 h-3.5" />,
+            onClick: (r) => {
+              populateRecord(r, rows.findIndex((x) => x.id === r.id));
+              setFormMode('edit');
+            },
+            disabled: !canEdit,
+          },
+          {
+            label: 'Delete',
+            icon: <Trash2 className="w-3.5 h-3.5" />,
+            onClick: (r) => setConfirmDelete(r),
+            danger: true,
+            disabled: !canDelete,
+          },
+        ]}
+      />
+
+      <IntegratedEntryModal
+        open={formMode !== null}
         title="Tax Invoice Entry"
         subtitle="Exact MAVERIC Tax Invoice Entry sequence for Local, Government & Export invoices with F11 lookups and GST."
-        rightSlot={
-          <div className="flex items-center gap-2">
-            {above50L && (
-              <span className="px-2 py-1 rounded-md bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-[11px] font-bold">
-                Above 50L Buyer
-              </span>
-            )}
-            <button
-              type="button"
-              onClick={() => {
-                setIdx(-1);
-                setAbove50L(false);
-                setForm(blankForm(nextLocalNo, 'Local'));
-              }}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#189AB4] hover:bg-[#0E7490] text-white text-xs font-semibold"
-            >
-              <Plus className="w-3.5 h-3.5" /> New Invoice
-            </button>
-          </div>
-        }
+        mode={formMode || 'create'}
+        isDirty={isDirty}
+        onClose={() => setFormMode(null)}
+        onSave={() => handleSaveAction('save')}
+        onSaveAndNew={() => handleSaveAction('save_new')}
+        onReset={() => {
+          setForm(blankForm(nextLocalNo, 'Local'));
+          setIsDirty(false);
+        }}
+        busy={busy}
+        disabled={formMode === 'view'}
       >
-        <form onSubmit={handleSave} className="space-y-3">
+        <fieldset disabled={formMode === 'view'} className="space-y-3">
           {/* Top Document & Reference Rows */}
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
             <FieldRow label="Sale Type" className="md:col-span-3">
@@ -2777,67 +3267,38 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
               >
                 <Trash2 className="w-3.5 h-3.5" /> Delete Screen
               </button>
+            </div>
+          </div>
+        </fieldset>
+      </IntegratedEntryModal>
+
+      {confirmDelete && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-[#1E1B2E] border border-stone-200 dark:border-stone-800 rounded-xl p-6 max-w-md w-full shadow-2xl">
+            <h3 className="text-base font-bold text-stone-900 dark:text-white mb-2">Confirm Delete</h3>
+            <p className="text-xs text-stone-600 dark:text-stone-400 mb-4">
+              Are you sure you want to delete Tax Invoice <span className="font-semibold text-rose-600">{String(confirmDelete.document_number || confirmDelete.id)}</span>? This action cannot be undone.
+            </p>
+            <div className="flex items-center justify-end gap-2">
               <button
                 type="button"
-                onClick={() => onNavigate('/executive/dashboard')}
-                className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-[#DFCED6] dark:border-[#352F47] text-xs font-semibold"
+                onClick={() => setConfirmDelete(null)}
+                className="px-3 py-1.5 rounded-lg border border-stone-300 dark:border-stone-700 text-xs font-semibold text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800"
               >
-                <XCircle className="w-3.5 h-3.5" /> Close
+                Cancel
               </button>
               <button
-                type="submit"
+                type="button"
+                onClick={handleExecuteDelete}
                 disabled={busy}
-                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#E6324B] hover:bg-[#C81E45] text-white text-xs font-semibold disabled:opacity-50"
+                className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold disabled:opacity-50"
               >
-                <Save className="w-3.5 h-3.5" /> Save
+                {busy ? 'Deleting...' : 'Delete Tax Invoice'}
               </button>
             </div>
           </div>
-        </form>
-      </MavericShellCard>
-
-      <div className="bg-white/95 dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] rounded-xl overflow-hidden">
-        <div className="px-4 py-2.5 border-b border-[#EBDCE2] dark:border-[#2D293E] text-xs font-bold flex justify-between">
-          <span>Tax Invoice Register ({rows.length})</span>
-          <span className="text-[11px] font-normal text-[#6E5F73]">Click any invoice to load into entry form</span>
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-xs text-left">
-            <thead className="bg-[#FAF4F6] dark:bg-[#232032] text-[#5A4C60] dark:text-[#C5B9CE]">
-              <tr>
-                <th className="px-3 py-2">Tax Inv No.</th>
-                <th className="px-3 py-2">Date</th>
-                <th className="px-3 py-2">Channel</th>
-                <th className="px-3 py-2">Party Name</th>
-                <th className="px-3 py-2 text-right">Net Wt (MT)</th>
-                <th className="px-3 py-2 text-right">Taxable</th>
-                <th className="px-3 py-2 text-right">Total Invoice</th>
-                {invoiceDispatchFields.map((field) => <th key={field.key} className="whitespace-nowrap px-3 py-2">{field.label}</th>)}
-                <th className="px-3 py-2">Remarks</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#F3E7EC] dark:divide-[#252134]">
-              {rows.map((r, i) => (
-                <tr
-                  key={String(r.id)}
-                  onClick={() => populateRecord(r, i)}
-                  className={`cursor-pointer hover:bg-[#FFF0F3] dark:hover:bg-[#261E2E] ${form.id === r.id ? 'bg-[#FFF0F3]/80 dark:bg-[#2A1C28]' : ''}`}
-                >
-                  <td className="px-3 py-2 font-mono font-semibold text-[#E6324B]">{String(r.document_number)}</td>
-                  <td className="px-3 py-2 font-mono">{String(r.invoice_date)}</td>
-                  <td className="px-3 py-2">{String(r.sale_channel)}</td>
-                  <td className="px-3 py-2 font-medium">{String(r.party_name || '')}</td>
-                  <td className="px-3 py-2 text-right font-mono tabular-nums">{Number(r.net_weight_mt || r.billed_qty_mt || 0).toFixed(3)}</td>
-                  <td className="px-3 py-2 text-right font-mono tabular-nums">{formatINR(Number(r.taxable_value_inr || 0))}</td>
-                  <td className="px-3 py-2 text-right font-mono tabular-nums font-semibold">{formatINR(Number(r.total_invoice_inr || 0))}</td>
-                  {invoiceDispatchFields.map(({ key }) => <td key={key} className="whitespace-nowrap px-3 py-2">{String(r[key] ?? '')}</td>)}
-                  <td className="min-w-48 whitespace-pre-line px-3 py-2">{String(r.remarks ?? '')}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      )}
 
       <F11LookupModal
         open={Boolean(lookupModal)}

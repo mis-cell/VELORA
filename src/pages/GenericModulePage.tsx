@@ -6,6 +6,9 @@ import { ENTITY_CONFIGS } from '../shared/entities';
 import { EnterpriseTable, type TableColumnDef } from '../components/EnterpriseTable';
 import { EntityDrawerForm } from '../components/EntityDrawerForm';
 import { DocumentFlowModal } from '../components/DocumentFlowModal';
+import { DashboardHeader } from '../components/DashboardHeader';
+import { DashboardKpis } from '../components/DashboardKpis';
+import { roundDecimal } from '../shared/formatters';
 
 interface GenericModulePageProps {
   entityKey: string;
@@ -55,6 +58,50 @@ export function GenericModulePage({ entityKey, onNavigate }: GenericModulePagePr
     }
     return maps;
   }, [lookups]);
+
+  const kpiStats = useMemo(() => {
+    if (!config) return { active: 0, pending: 0 };
+    let totalQty = 0;
+    let hasQty = false;
+    let totalVal = 0;
+    let hasVal = false;
+    let active = 0;
+    let pending = 0;
+
+    for (const f of config.fields) {
+      if (f.summable) {
+        if (f.type === 'currency' || f.key.includes('value') || f.key.includes('amount') || f.key.includes('price')) {
+          hasVal = true;
+          for (const r of rows) {
+            const v = Number(r[f.key]);
+            if (Number.isFinite(v)) totalVal += v;
+          }
+        } else if (f.type === 'number' || f.key.includes('qty') || f.key.includes('weight') || f.key.includes('bales')) {
+          hasQty = true;
+          for (const r of rows) {
+            const v = Number(r[f.key]);
+            if (Number.isFinite(v)) totalQty += v;
+          }
+        }
+      }
+    }
+
+    for (const r of rows) {
+      const s = String(r.status || '').toLowerCase();
+      if (['active', 'approved', 'posted', 'cleared', 'verified', 'completed'].some((k) => s.includes(k))) {
+        active++;
+      } else if (['draft', 'pending', 'open', 'submitted'].some((k) => s.includes(k))) {
+        pending++;
+      }
+    }
+
+    return {
+      totalQty: hasQty ? roundDecimal(totalQty, 3) : undefined,
+      totalVal: hasVal ? roundDecimal(totalVal, 2) : undefined,
+      active,
+      pending,
+    };
+  }, [config, rows]);
 
   const columns: TableColumnDef[] = useMemo(() => {
     if (!config) return [];
@@ -132,26 +179,23 @@ export function GenericModulePage({ entityKey, onNavigate }: GenericModulePagePr
   };
 
   return (
-    <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-[#1F1926] dark:text-white tracking-tight">{config.title}</h1>
-          <p className="text-xs text-[#6E5F73] dark:text-[#8E7E94] mt-0.5">
-            {rows.length} record(s) · Bally Jute Company Limited
-          </p>
-        </div>
+    <div className="space-y-4">
+      <DashboardHeader
+        title={config.title}
+        count={rows.length}
+        newButtonLabel={`+ New ${config.singular}`}
+        onNewClick={() => setDrawer({ open: true, mode: 'create', record: null })}
+        canCreate={canAdd}
+        onRefresh={() => void load()}
+      />
 
-        {canAdd && (
-          <button
-            type="button"
-            onClick={() => setDrawer({ open: true, mode: 'create', record: null })}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#E6324B] hover:bg-[#C81E45] text-white text-xs font-semibold whitespace-nowrap shrink-0"
-          >
-            <Plus className="w-4 h-4" />
-            <span>New {config.singular}</span>
-          </button>
-        )}
-      </div>
+      <DashboardKpis
+        totalRecords={rows.length}
+        totalQuantityMt={kpiStats.totalQty}
+        totalValueInr={kpiStats.totalVal}
+        activeCount={kpiStats.active}
+        pendingCount={kpiStats.pending}
+      />
 
       {/* Honest GST E-Invoice / E-Way Bill Notice on Invoices page */}
       {config.key === 'sales_invoices' && (

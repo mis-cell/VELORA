@@ -24,16 +24,28 @@ export interface TableColumnDef {
   exportValue?: (row: Record<string, unknown>) => unknown;
 }
 
-interface EnterpriseTableProps {
-  title: string;
+export interface EnterpriseTableActionItem<T = any> {
+  label: string;
+  icon?: React.ReactNode;
+  onClick: (row: T) => void;
+  danger?: boolean;
+  disabled?: boolean;
+}
+
+export interface EnterpriseTableProps {
+  title?: string;
   subtitle?: string;
-  moduleCode: string;
+  moduleCode?: string;
   columns: TableColumnDef[];
-  rows: Array<Record<string, unknown>>;
+  rows?: Array<Record<string, unknown>>;
+  data?: Array<Record<string, unknown>>;
   loading?: boolean;
+  searchable?: boolean;
+  exportable?: boolean;
+  exportFilename?: string;
   statusFilterOptions?: string[];
   onRowClick?: (row: Record<string, unknown>) => void;
-  rowActions?: (row: Record<string, unknown>) => React.ReactNode;
+  rowActions?: ((row: Record<string, unknown>) => React.ReactNode) | Array<EnterpriseTableActionItem<any>>;
   headerActions?: React.ReactNode;
   emptyMessage?: string;
   pageSizeDefault?: number;
@@ -56,10 +68,14 @@ export function statusColorClass(status: string): string {
 export function EnterpriseTable({
   title,
   subtitle,
-  moduleCode,
+  moduleCode = 'REPORT',
   columns,
   rows,
+  data,
   loading = false,
+  searchable = true,
+  exportable = true,
+  exportFilename,
   statusFilterOptions,
   onRowClick,
   rowActions,
@@ -67,6 +83,7 @@ export function EnterpriseTable({
   emptyMessage = 'No records match the selected filters.',
   pageSizeDefault = 25,
 }: EnterpriseTableProps) {
+  const actualRows = useMemo(() => data ?? rows ?? [], [data, rows]);
   const { can, numberMode, user } = useAuth();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState('ALL');
@@ -91,7 +108,7 @@ export function EnterpriseTable({
 
   const filteredRows = useMemo(() => {
     const q = search.trim().toLowerCase();
-    return rows.filter((r) => {
+    return actualRows.filter((r) => {
       if (statusFilter !== 'ALL' && String(r.status ?? '') !== statusFilter) return false;
       if (!q) return true;
       return effectiveColumns.some((c) => {
@@ -99,7 +116,7 @@ export function EnterpriseTable({
         return String(raw ?? '').toLowerCase().includes(q);
       });
     });
-  }, [rows, search, statusFilter, effectiveColumns]);
+  }, [actualRows, search, statusFilter, effectiveColumns]);
 
   const sortedRows = useMemo(() => {
     if (!sortKey) return filteredRows;
@@ -168,15 +185,46 @@ export function EnterpriseTable({
       }
       return obj;
     });
+    const tableTitle = title || exportFilename || 'Report';
     return {
-      title,
-      subtitle,
+      title: tableTitle,
+      subtitle: subtitle || '',
       generatedBy: user?.full_name,
-      fileName: `Velora_${title.replace(/[^a-zA-Z0-9]+/g, '_')}`,
+      fileName: exportFilename || `Velora_${tableTitle.replace(/[^a-zA-Z0-9]+/g, '_')}`,
       columns: expCols,
       rows: expRows,
       totals: grandTotals,
     };
+  };
+
+  const renderRowActionsCell = (row: Record<string, unknown>) => {
+    if (!rowActions) return null;
+    if (typeof rowActions === 'function') {
+      return rowActions(row);
+    }
+    if (Array.isArray(rowActions)) {
+      return (
+        <div className="flex items-center justify-end gap-1.5">
+          {rowActions.map((act, i) => (
+            <button
+              key={i}
+              type="button"
+              disabled={act.disabled}
+              onClick={() => act.onClick(row)}
+              className={`inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
+                act.danger
+                  ? 'text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40'
+                  : 'text-[#6E5F73] hover:text-[#1F1926] dark:hover:text-white hover:bg-[#FAF0F3] dark:hover:bg-[#252134]'
+              }`}
+            >
+              {act.icon}
+              <span>{act.label}</span>
+            </button>
+          ))}
+        </div>
+      );
+    }
+    return null;
   };
 
   const renderCell = (col: TableColumnDef, row: Record<string, unknown>) => {
@@ -412,7 +460,7 @@ export function EnterpriseTable({
                           className="px-3.5 py-2.5 text-right whitespace-nowrap no-print"
                           onClick={(e) => e.stopPropagation()}
                         >
-                          {rowActions(row)}
+                          {renderRowActionsCell(row)}
                         </td>
                       )}
                     </tr>
@@ -441,7 +489,7 @@ export function EnterpriseTable({
                       className="px-3.5 py-2.5 text-right whitespace-nowrap no-print"
                       onClick={(e) => e.stopPropagation()}
                     >
-                      {rowActions(row)}
+                      {renderRowActionsCell(row)}
                     </td>
                   )}
                 </tr>

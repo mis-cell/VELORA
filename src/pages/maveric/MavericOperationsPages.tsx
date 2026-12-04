@@ -1,8 +1,12 @@
-import React, { useEffect, useState } from 'react';
-import { Calculator, RefreshCw, Save, Search, Upload } from 'lucide-react';
-import { apiGet, apiPost, apiPut } from '../../lib/api';
+import React, { useEffect, useState, useMemo } from 'react';
+import { Calculator, RefreshCw, Save, Search, Upload, Plus, Edit, Eye, Trash2, FileSpreadsheet, Layers, TrendingUp, Filter } from 'lucide-react';
+import { apiGet, apiPost, apiPut, apiDelete } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { formatINR, roundDecimal } from '../../shared/formatters';
+import { DashboardHeader } from '../../components/DashboardHeader';
+import { DashboardKpis } from '../../components/DashboardKpis';
+import { EnterpriseTable, type TableColumnDef } from '../../components/EnterpriseTable';
+import { IntegratedEntryModal } from '../../components/IntegratedEntryModal';
 import {
   F11LookupModal,
   F11TriggerInput,
@@ -31,32 +35,38 @@ export function WayBillPage() {
   const [rows, setRows] = useState<Array<{ id: string; taxinvoice_no: string; taxinvoice_date: string; waybill_no: string | null }>>([]);
   const [taxInvNo, setTaxInvNo] = useState('');
   const [waybillNo, setWaybillNo] = useState('');
-  const [searchQ, setSearchQ] = useState('');
+  const [formMode, setFormMode] = useState<'create' | 'edit' | 'view' | null>(null);
+  const [isDirty, setIsDirty] = useState(false);
   const [busy, setBusy] = useState(false);
 
-  const load = async (q = searchQ) => {
+  const load = async () => {
     const res = await apiGet<{ rows: Array<{ id: string; taxinvoice_no: string; taxinvoice_date: string; waybill_no: string | null }> }>(
-      '/maveric/waybills',
-      q ? { q } : undefined
+      '/maveric/waybills'
     );
     setRows(res.rows || []);
   };
 
   useEffect(() => {
-    void load('');
+    void load();
   }, []);
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSaveAction = async (submitMode: 'save' | 'save_new' | 'save_close' | 'draft' = 'save') => {
     if (!taxInvNo.trim() || !waybillNo.trim()) {
-      notify('error', 'Both Tax Invoice No and WayBill NO are required.');
+      notify('error', 'Both Tax Invoice No and WayBill No are required.');
       return;
     }
     setBusy(true);
     try {
       await apiPost('/maveric/waybills', { taxinvoice_no: taxInvNo.trim(), waybill_no: waybillNo.trim() });
       notify('success', `WayBill ${waybillNo.trim()} saved for ${taxInvNo.trim()}.`);
+      setIsDirty(false);
       await load();
+      if (submitMode === 'save_new') {
+        setTaxInvNo('');
+        setWaybillNo('');
+      } else {
+        setFormMode(null);
+      }
     } catch (err) {
       notify('error', err instanceof Error ? err.message : 'Unable to save WayBill.');
     } finally {
@@ -64,107 +74,171 @@ export function WayBillPage() {
     }
   };
 
+  const kpis = useMemo(() => {
+    const withWb = rows.filter((r) => Boolean(r.waybill_no)).length;
+    const pendingWb = rows.length - withWb;
+    const rate = rows.length > 0 ? Math.round((withWb / rows.length) * 100) : 0;
+    return { withWb, pendingWb, rate };
+  }, [rows]);
+
+  const columns: TableColumnDef[] = useMemo(() => [
+    { key: 'taxinvoice_no', label: 'Tax Invoice No.' },
+    { key: 'taxinvoice_date', label: 'Invoice Date', type: 'date' },
+    { key: 'waybill_no', label: 'WayBill No.' },
+    {
+      key: 'status',
+      label: 'Status',
+      render: (r) =>
+        r.waybill_no ? (
+          <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+            Generated
+          </span>
+        ) : (
+          <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
+            Pending
+          </span>
+        ),
+    },
+  ], []);
+
   return (
-    <MavericShellCard
-      title="e-Way Bill Register"
-      rightSlot={<a className="rounded-lg border px-4 py-2 font-semibold" href="https://ewaybillgst.gov.in/" target="_blank" rel="noreferrer">Open GST e-Way Bill Portal</a>}
-      subtitle="Generate the e-Way Bill on the GST portal, then record its number against the matching tax invoice."
-    >
-      <form onSubmit={handleSave} className="space-y-4">
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-          <FieldRow label="Tax Invoice No" required className="md:col-span-5">
-            <input
-              className={monoInputCls}
-              value={taxInvNo}
-              onChange={(e) => setTaxInvNo(e.target.value)}
-              placeholder="e.g. EXP/26-27/0001 or INV/26-27/000001"
-            />
-          </FieldRow>
-          <FieldRow label="WayBill NO" required className="md:col-span-5">
-            <input
-              className={monoInputCls}
-              value={waybillNo}
-              aria-label="e-Way Bill number"
-              inputMode="numeric"
-              maxLength={12}
-              pattern="[0-9]{12}"
-              required
-              onChange={(e) => setWaybillNo(e.target.value)}
-              placeholder="Enter 12-digit E-Way Bill No."
-            />
-          </FieldRow>
-          <div className="md:col-span-2 flex gap-2">
-            <button
-              type="submit"
-              disabled={busy}
-              className="px-3.5 py-1.5 rounded-lg bg-[#E6324B] hover:bg-[#C81E45] text-white text-xs font-semibold"
-            >
-              Save
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setTaxInvNo('');
-                setWaybillNo('');
-              }}
-              className="px-3 py-1.5 rounded-lg border border-[#DFCED6] dark:border-[#352F47] text-xs font-semibold"
-            >
-              Clear
-            </button>
-          </div>
-        </div>
+    <div className="space-y-4">
+      <DashboardHeader
+        title="e-Way Bill Management"
+        subtitle="Manage statutory GST e-Way Bills linked with Bally Jute Tax Invoices"
+        recordCount={rows.length}
+        onNewEntry={() => {
+          setTaxInvNo('');
+          setWaybillNo('');
+          setIsDirty(false);
+          setFormMode('create');
+        }}
+        newEntryLabel="+ New e-Way Bill Entry"
+        onRefresh={load}
+        isRefreshing={busy}
+        rightSlot={
+          <a
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 text-xs font-semibold text-stone-700 dark:text-stone-300 transition-colors"
+            href="https://ewaybillgst.gov.in/"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Open GST Portal
+          </a>
+        }
+      />
 
-        <div className="pt-2 border-t border-[#EBDCE2] dark:border-[#2D293E] flex flex-wrap items-center justify-between gap-3">
-          <div className="text-xs font-bold text-[#1F1926] dark:text-white">
-            WayBill Details &nbsp; <span className="font-mono text-[#189AB4]">2026-2027</span>
-          </div>
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-semibold text-[#5A4C60] dark:text-[#C5B9CE]">Tax Invoice No Search</span>
-            <input
-              className={`${monoInputCls} w-56`}
-              value={searchQ}
-              onChange={(e) => {
-                setSearchQ(e.target.value);
-                void load(e.target.value);
-              }}
-              placeholder="Search invoice or waybill..."
-            />
-          </div>
-        </div>
+      <DashboardKpis
+        items={[
+          {
+            label: 'Total Invoices',
+            value: rows.length,
+            subtext: 'Billed dispatches',
+            tone: 'brand',
+            icon: <FileSpreadsheet className="w-4 h-4 text-[#E6324B]" />,
+          },
+          {
+            label: 'WayBills Generated',
+            value: kpis.withWb,
+            subtext: 'Compliant shipments',
+            tone: 'success',
+            icon: <TrendingUp className="w-4 h-4 text-emerald-600" />,
+          },
+          {
+            label: 'Pending Generation',
+            value: kpis.pendingWb,
+            subtext: 'Action required',
+            tone: 'warning',
+            icon: <Filter className="w-4 h-4 text-amber-600" />,
+          },
+          {
+            label: 'Compliance Rate',
+            value: `${kpis.rate}%`,
+            subtext: 'Portal sync status',
+            tone: 'info',
+            icon: <Layers className="w-4 h-4 text-sky-600" />,
+          },
+        ]}
+      />
 
-        <div className="border border-[#EBDCE2] dark:border-[#2D293E] rounded-lg overflow-hidden">
-          <table className="w-full text-xs text-left">
-            <thead className="bg-[#FAF4F6] dark:bg-[#232032] text-[#5A4C60] dark:text-[#C5B9CE]">
-              <tr>
-                <th className="px-3 py-2 w-16">SLNO#</th>
-                <th className="px-3 py-2">TAXINVOICE NO</th>
-                <th className="px-3 py-2">TAXINVOICE DATE</th>
-                <th className="px-3 py-2">WAYBILL NO</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#F3E7EC] dark:divide-[#252134]">
-              {rows.map((r, i) => (
-                <tr
-                  key={r.id}
-                  onClick={() => {
-                    setTaxInvNo(r.taxinvoice_no);
-                    setWaybillNo(r.waybill_no || '');
-                  }}
-                  className={`cursor-pointer hover:bg-[#FFF0F3] dark:hover:bg-[#261E2E] ${
-                    taxInvNo === r.taxinvoice_no ? 'bg-[#FFF0F3]/80 dark:bg-[#2A1C28]' : ''
-                  }`}
-                >
-                  <td className="px-3 py-2 font-mono">{i + 1}</td>
-                  <td className="px-3 py-2 font-mono font-semibold text-[#189AB4] underline">{r.taxinvoice_no}</td>
-                  <td className="px-3 py-2 font-mono">{toDisplayDate(r.taxinvoice_date)}</td>
-                  <td className="px-3 py-2 font-mono font-semibold">{r.waybill_no || '—'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </form>
-    </MavericShellCard>
+      <EnterpriseTable
+        data={rows}
+        columns={columns}
+        searchable={true}
+        exportable={true}
+        exportFilename="eWay_Bills"
+        rowActions={[
+          {
+            label: 'View',
+            icon: <Eye className="w-3.5 h-3.5" />,
+            onClick: (r) => {
+              setTaxInvNo(String(r.taxinvoice_no));
+              setWaybillNo(String(r.waybill_no || ''));
+              setFormMode('view');
+            },
+          },
+          {
+            label: 'Edit',
+            icon: <Edit className="w-3.5 h-3.5" />,
+            onClick: (r) => {
+              setTaxInvNo(String(r.taxinvoice_no));
+              setWaybillNo(String(r.waybill_no || ''));
+              setFormMode('edit');
+            },
+          },
+        ]}
+      />
+
+      <IntegratedEntryModal
+        open={formMode !== null}
+        title="e-Way Bill Entry"
+        subtitle="Record the 12-digit e-Way Bill number issued on the GST portal against matching invoice."
+        mode={formMode || 'create'}
+        isDirty={isDirty}
+        onClose={() => setFormMode(null)}
+        onSave={() => handleSaveAction('save')}
+        onSaveAndNew={() => handleSaveAction('save_new')}
+        onReset={() => {
+          setTaxInvNo('');
+          setWaybillNo('');
+          setIsDirty(false);
+        }}
+        busy={busy}
+        disabled={formMode === 'view'}
+      >
+        <fieldset disabled={formMode === 'view'} className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+            <FieldRow label="Tax Invoice No" required className="md:col-span-6">
+              <input
+                className={monoInputCls}
+                value={taxInvNo}
+                onChange={(e) => {
+                  setIsDirty(true);
+                  setTaxInvNo(e.target.value);
+                }}
+                placeholder="e.g. EXP/26-27/0001 or GH/26-27/0430"
+              />
+            </FieldRow>
+            <FieldRow label="WayBill No (12 Digits)" required className="md:col-span-6">
+              <input
+                className={monoInputCls}
+                value={waybillNo}
+                aria-label="e-Way Bill number"
+                inputMode="numeric"
+                maxLength={12}
+                pattern="[0-9]{12}"
+                required
+                onChange={(e) => {
+                  setIsDirty(true);
+                  setWaybillNo(e.target.value);
+                }}
+                placeholder="Enter 12-digit E-Way Bill No."
+              />
+            </FieldRow>
+          </div>
+        </fieldset>
+      </IntegratedEntryModal>
+    </div>
   );
 }
 
@@ -304,6 +378,9 @@ export function PcsoOrderEntryPage() {
   const { lookups } = useMavericLookups();
   const [rows, setRows] = useState<Array<Record<string, unknown>>>([]);
   const [busy, setBusy] = useState(false);
+  const [formMode, setFormMode] = useState<'create' | 'edit' | 'view' | null>(null);
+  const [isDirty, setIsDirty] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState<Record<string, unknown> | null>(null);
   const [lookupModal, setLookupModal] = useState<LookupSpec>(null);
 
   const blank = () => ({
@@ -335,8 +412,7 @@ export function PcsoOrderEntryPage() {
     void load();
   }, []);
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSaveAction = async (submitMode: 'save' | 'save_new' | 'save_close' | 'draft' = 'save') => {
     if (!form.jco_indent_number.trim()) {
       notify('error', 'PCSO No is required.');
       return;
@@ -350,8 +426,13 @@ export function PcsoOrderEntryPage() {
         await apiPost('/maveric/pcso-orders', form);
         notify('success', `PCSO ${form.jco_indent_number} saved.`);
       }
-      setForm(blank());
+      setIsDirty(false);
       await load();
+      if (submitMode === 'save_new') {
+        setForm(blank());
+      } else {
+        setFormMode(null);
+      }
     } catch (err) {
       notify('error', err instanceof Error ? err.message : 'Unable to save PCSO.');
     } finally {
@@ -359,29 +440,213 @@ export function PcsoOrderEntryPage() {
     }
   };
 
+  const handleExecuteDelete = async () => {
+    if (!confirmDelete?.id) return;
+    setBusy(true);
+    try {
+      await apiDelete(`/maveric/pcso-orders/${confirmDelete.id}`);
+      notify('success', `PCSO Order ${String(confirmDelete.jco_indent_number)} deleted.`);
+      setConfirmDelete(null);
+      await load();
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Unable to delete PCSO.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const kpis = useMemo(() => {
+    let totalBales = 0;
+    let roadCnt = 0;
+    let railCnt = 0;
+    for (const r of rows) {
+      totalBales += Number(r.allocated_bales || 0);
+      const dm = String(r.delivery_mode || '').toLowerCase();
+      if (dm.includes('rail')) railCnt++;
+      else roadCnt++;
+    }
+    return {
+      totalBales,
+      roadCnt,
+      railCnt,
+    };
+  }, [rows]);
+
+  const columns: TableColumnDef[] = useMemo(() => [
+    { key: 'jco_indent_number', label: 'PCSO No' },
+    { key: 'order_date', label: 'Order Date', type: 'date' },
+    { key: 'quality_type', label: 'Type' },
+    { key: 'quality_name', label: 'Quality' },
+    { key: 'indentor', label: 'Indentor' },
+    { key: 'agency_name', label: 'Agency' },
+    { key: 'delivery_mode', label: 'Delivery' },
+    { key: 'allocated_bales', label: 'Bales', type: 'number', summable: true },
+    { key: 'rate_per_mt_inr', label: 'Rate/MT', type: 'currency' },
+    { key: 'delivery_deadline', label: 'Deadline', type: 'date' },
+  ], []);
+
+  const populateForm = (r: Record<string, unknown>) => {
+    setForm({
+      id: String(r.id),
+      jco_indent_number: String(r.jco_indent_number || ''),
+      order_date: String(r.order_date || ''),
+      allocated_bales: Number(r.allocated_bales || 0),
+      product_id: String(r.product_id || ''),
+      quality_name: String(r.quality_name || ''),
+      quality_type: String(r.quality_type || 'B'),
+      indentor: String(r.indentor || ''),
+      jute_linkage: String(r.jute_linkage || ''),
+      agency_name: String(r.agency_name || ''),
+      delivery_mode: String(r.delivery_mode || 'Road'),
+      rate_per_mt_inr: Number(r.rate_per_mt_inr || 0),
+      delivery_deadline: String(r.delivery_deadline || ''),
+      extension_date: String(r.extension_date || ''),
+      mill_name: String(r.mill_name || 'BALLY JUTE COMPANY LTD.'),
+      colour_code: String(r.colour_code || ''),
+    });
+    setIsDirty(false);
+  };
+
   return (
     <div className="space-y-4">
-      <MavericShellCard
+      <DashboardHeader
+        title="PCSO Order Management"
+        subtitle="Manage Jute Commissioner PCSO allocations, B-Twill quotas, Indentors, and Marka requirements"
+        recordCount={rows.length}
+        onNewEntry={() => {
+          setForm(blank());
+          setIsDirty(false);
+          setFormMode('create');
+        }}
+        newEntryLabel="+ New PCSO Order"
+        onRefresh={load}
+        isRefreshing={busy}
+      />
+
+      <DashboardKpis
+        items={[
+          {
+            label: 'Total Orders',
+            value: rows.length,
+            subtext: 'Government indents',
+            tone: 'brand',
+            icon: <FileSpreadsheet className="w-4 h-4 text-[#E6324B]" />,
+          },
+          {
+            label: 'Allocated Volume',
+            value: `${kpis.totalBales.toLocaleString('en-IN')} Bales`,
+            subtext: 'B-Twill quota',
+            tone: 'info',
+            icon: <Layers className="w-4 h-4 text-sky-600" />,
+          },
+          {
+            label: 'Road Dispatches',
+            value: kpis.roadCnt,
+            subtext: 'Direct road freight',
+            tone: 'success',
+            icon: <TrendingUp className="w-4 h-4 text-emerald-600" />,
+          },
+          {
+            label: 'Rail Dispatches',
+            value: kpis.railCnt,
+            subtext: 'Rake allocations',
+            tone: 'warning',
+            icon: <Filter className="w-4 h-4 text-amber-600" />,
+          },
+        ]}
+      />
+
+      <EnterpriseTable
+        data={rows}
+        columns={columns}
+        searchable={true}
+        exportable={true}
+        exportFilename="PCSO_Orders"
+        rowActions={[
+          {
+            label: 'View',
+            icon: <Eye className="w-3.5 h-3.5" />,
+            onClick: (r) => {
+              populateForm(r);
+              setFormMode('view');
+            },
+          },
+          {
+            label: 'Edit',
+            icon: <Edit className="w-3.5 h-3.5" />,
+            onClick: (r) => {
+              populateForm(r);
+              setFormMode('edit');
+            },
+          },
+          {
+            label: 'Delete',
+            icon: <Trash2 className="w-3.5 h-3.5" />,
+            onClick: (r) => setConfirmDelete(r),
+            danger: true,
+          },
+        ]}
+      />
+
+      <IntegratedEntryModal
+        open={formMode !== null}
         title="PCSO Order Entry"
         subtitle="Exact MAVERIC PCSO Order Entry fields for Government B-Twill allocations, Indentor, Jute Linkage & Marka."
+        mode={formMode || 'create'}
+        isDirty={isDirty}
+        onClose={() => setFormMode(null)}
+        onSave={() => handleSaveAction('save')}
+        onSaveAndNew={() => handleSaveAction('save_new')}
+        onReset={() => {
+          setForm(blank());
+          setIsDirty(false);
+        }}
+        busy={busy}
+        disabled={formMode === 'view'}
       >
-        <form onSubmit={handleSave} className="space-y-3">
+        <fieldset disabled={formMode === 'view'} className="space-y-3">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
             <FieldRow label="PCSO No" required className="md:col-span-4">
-              <input className={monoInputCls} value={form.jco_indent_number} onChange={(e) => setForm({ ...form, jco_indent_number: e.target.value })} />
+              <input
+                className={monoInputCls}
+                value={form.jco_indent_number}
+                onChange={(e) => {
+                  setIsDirty(true);
+                  setForm({ ...form, jco_indent_number: e.target.value });
+                }}
+              />
             </FieldRow>
             <FieldRow label="PCSO Date" className="md:col-span-4">
-              <input type="date" className={monoInputCls} value={form.order_date} onChange={(e) => setForm({ ...form, order_date: e.target.value })} />
+              <input
+                type="date"
+                className={monoInputCls}
+                value={form.order_date}
+                onChange={(e) => {
+                  setIsDirty(true);
+                  setForm({ ...form, order_date: e.target.value });
+                }}
+              />
             </FieldRow>
             <FieldRow label="Quantity" className="md:col-span-4">
-              <input type="number" className={monoInputCls} value={form.allocated_bales} onChange={(e) => setForm({ ...form, allocated_bales: Number(e.target.value) || 0 })} />
+              <input
+                type="number"
+                className={monoInputCls}
+                value={form.allocated_bales}
+                onChange={(e) => {
+                  setIsDirty(true);
+                  setForm({ ...form, allocated_bales: Number(e.target.value) || 0 });
+                }}
+              />
             </FieldRow>
 
             <FieldRow label="Quality" className="md:col-span-8">
               <F11TriggerInput
                 compactTag
                 value={form.quality_name}
-                onChange={(v) => setForm({ ...form, quality_name: v })}
+                onChange={(v) => {
+                  setIsDirty(true);
+                  setForm({ ...form, quality_name: v });
+                }}
                 onOpenLookup={() =>
                   setLookupModal({
                     title: 'Jute Quality / Product Master',
@@ -391,13 +656,28 @@ export function PcsoOrderEntryPage() {
                       { key: 'name', label: 'Quality Name' },
                       { key: 'standard_rate_inr', label: 'Std Rate' },
                     ],
-                    onSelect: (r) => setForm({ ...form, product_id: String(r.id), quality_name: String(r.name), rate_per_mt_inr: Number(r.standard_rate_inr || 0) }),
+                    onSelect: (r) => {
+                      setIsDirty(true);
+                      setForm({
+                        ...form,
+                        product_id: String(r.id),
+                        quality_name: String(r.name),
+                        rate_per_mt_inr: Number(r.standard_rate_inr || 0),
+                      });
+                    },
                   })
                 }
               />
             </FieldRow>
             <FieldRow label="Quality Type" className="md:col-span-4">
-              <select className={inputCls} value={form.quality_type} onChange={(e) => setForm({ ...form, quality_type: e.target.value })}>
+              <select
+                className={inputCls}
+                value={form.quality_type}
+                onChange={(e) => {
+                  setIsDirty(true);
+                  setForm({ ...form, quality_type: e.target.value });
+                }}
+              >
                 <option value="">--Select--</option>
                 <option value="A">TYPE &apos;A&apos;</option>
                 <option value="B">TYPE &apos;B&apos;</option>
@@ -405,17 +685,45 @@ export function PcsoOrderEntryPage() {
             </FieldRow>
 
             <FieldRow label="Indentor" className="md:col-span-8">
-              <input className={inputCls} value={form.indentor} onChange={(e) => setForm({ ...form, indentor: e.target.value })} />
+              <input
+                className={inputCls}
+                value={form.indentor}
+                onChange={(e) => {
+                  setIsDirty(true);
+                  setForm({ ...form, indentor: e.target.value });
+                }}
+              />
             </FieldRow>
             <FieldRow label="Jute Linkage" className="md:col-span-4">
-              <input className={inputCls} value={form.jute_linkage} onChange={(e) => setForm({ ...form, jute_linkage: e.target.value })} />
+              <input
+                className={inputCls}
+                value={form.jute_linkage}
+                onChange={(e) => {
+                  setIsDirty(true);
+                  setForm({ ...form, jute_linkage: e.target.value });
+                }}
+              />
             </FieldRow>
 
             <FieldRow label="Agency" className="md:col-span-8">
-              <input className={inputCls} value={form.agency_name} onChange={(e) => setForm({ ...form, agency_name: e.target.value })} />
+              <input
+                className={inputCls}
+                value={form.agency_name}
+                onChange={(e) => {
+                  setIsDirty(true);
+                  setForm({ ...form, agency_name: e.target.value });
+                }}
+              />
             </FieldRow>
             <FieldRow label="Delivery Mode" className="md:col-span-4">
-              <select className={inputCls} value={form.delivery_mode} onChange={(e) => setForm({ ...form, delivery_mode: e.target.value })}>
+              <select
+                className={inputCls}
+                value={form.delivery_mode}
+                onChange={(e) => {
+                  setIsDirty(true);
+                  setForm({ ...form, delivery_mode: e.target.value });
+                }}
+              >
                 <option value="">--Select--</option>
                 <option value="Road">Road</option>
                 <option value="Rail">Rail</option>
@@ -423,93 +731,92 @@ export function PcsoOrderEntryPage() {
               </select>
             </FieldRow>
 
-            <FieldRow label="Price" className="md:col-span-3">
-              <input type="number" step="0.01" className={monoInputCls} value={form.rate_per_mt_inr} onChange={(e) => setForm({ ...form, rate_per_mt_inr: Number(e.target.value) || 0 })} />
+            <FieldRow label="Price (₹/MT)" className="md:col-span-3">
+              <input
+                type="number"
+                step="0.01"
+                className={monoInputCls}
+                value={form.rate_per_mt_inr}
+                onChange={(e) => {
+                  setIsDirty(true);
+                  setForm({ ...form, rate_per_mt_inr: Number(e.target.value) || 0 });
+                }}
+              />
             </FieldRow>
             <FieldRow label="Last Date of Despatch" className="md:col-span-4">
-              <input type="date" className={monoInputCls} value={form.delivery_deadline} onChange={(e) => setForm({ ...form, delivery_deadline: e.target.value })} />
+              <input
+                type="date"
+                className={monoInputCls}
+                value={form.delivery_deadline}
+                onChange={(e) => {
+                  setIsDirty(true);
+                  setForm({ ...form, delivery_deadline: e.target.value });
+                }}
+              />
             </FieldRow>
             <FieldRow label="Extension Date" className="md:col-span-5">
-              <input type="date" className={monoInputCls} value={form.extension_date} onChange={(e) => setForm({ ...form, extension_date: e.target.value })} />
+              <input
+                type="date"
+                className={monoInputCls}
+                value={form.extension_date}
+                onChange={(e) => {
+                  setIsDirty(true);
+                  setForm({ ...form, extension_date: e.target.value });
+                }}
+              />
             </FieldRow>
 
             <FieldRow label="Mill Name" className="md:col-span-12">
-              <input className={inputCls} value={form.mill_name} onChange={(e) => setForm({ ...form, mill_name: e.target.value })} />
+              <input
+                className={inputCls}
+                value={form.mill_name}
+                onChange={(e) => {
+                  setIsDirty(true);
+                  setForm({ ...form, mill_name: e.target.value });
+                }}
+              />
             </FieldRow>
             <FieldRow label="Colour Code (Marka)" className="md:col-span-12">
-              <input className={inputCls} value={form.colour_code} onChange={(e) => setForm({ ...form, colour_code: e.target.value })} />
+              <input
+                className={inputCls}
+                value={form.colour_code}
+                onChange={(e) => {
+                  setIsDirty(true);
+                  setForm({ ...form, colour_code: e.target.value });
+                }}
+              />
             </FieldRow>
           </div>
+        </fieldset>
+      </IntegratedEntryModal>
 
-          <div className="flex justify-center gap-3 pt-2">
-            <button type="submit" disabled={busy} className="px-5 py-1.5 rounded-lg bg-[#E6324B] hover:bg-[#C81E45] text-white text-xs font-semibold">
-              Save
-            </button>
-            <button type="button" onClick={() => setForm(blank())} className="px-5 py-1.5 rounded-lg border border-[#DFCED6] dark:border-[#352F47] text-xs font-semibold">
-              Clear
-            </button>
-          </div>
-        </form>
-
-        <div className="mt-5 pt-3 border-t border-[#EBDCE2] dark:border-[#2D293E]">
-          <div className="text-xs font-bold mb-2">Order Details</div>
-          <div className="border border-[#EBDCE2] dark:border-[#2D293E] rounded-lg overflow-x-auto">
-            <table className="w-full text-xs text-left">
-              <thead className="bg-[#FAF4F6] dark:bg-[#232032] text-[#5A4C60] dark:text-[#C5B9CE]">
-                <tr>
-                  <th className="px-3 py-2">PCSO</th>
-                  <th className="px-3 py-2">PCSO Date</th>
-                  <th className="px-3 py-2">Qlt. Type</th>
-                  <th className="px-3 py-2">Quality Name</th>
-                  <th className="px-3 py-2 text-right">Quantity</th>
-                  <th className="px-3 py-2 text-right">Price</th>
-                  <th className="px-3 py-2">VIEW</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#F3E7EC] dark:divide-[#252134]">
-                {rows.map((r) => (
-                  <tr key={String(r.id)} className="hover:bg-[#FFF0F3] dark:hover:bg-[#261E2E]">
-                    <td className="px-3 py-2 font-mono font-semibold text-[#189AB4]">{String(r.jco_indent_number)}</td>
-                    <td className="px-3 py-2 font-mono">{toDisplayDate(String(r.order_date))}</td>
-                    <td className="px-3 py-2">{String(r.quality_type || 'B')}</td>
-                    <td className="px-3 py-2 truncate max-w-[260px]">{String(r.quality_name || '')}</td>
-                    <td className="px-3 py-2 text-right font-mono">{Number(r.allocated_bales || 0)}</td>
-                    <td className="px-3 py-2 text-right font-mono">{Number(r.rate_per_mt_inr || 0).toFixed(2)}</td>
-                    <td className="px-3 py-2">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setForm({
-                            id: String(r.id),
-                            jco_indent_number: String(r.jco_indent_number || ''),
-                            order_date: String(r.order_date || ''),
-                            allocated_bales: Number(r.allocated_bales || 0),
-                            product_id: String(r.product_id || ''),
-                            quality_name: String(r.quality_name || ''),
-                            quality_type: String(r.quality_type || 'B'),
-                            indentor: String(r.indentor || ''),
-                            jute_linkage: String(r.jute_linkage || ''),
-                            agency_name: String(r.agency_name || ''),
-                            delivery_mode: String(r.delivery_mode || 'Road'),
-                            rate_per_mt_inr: Number(r.rate_per_mt_inr || 0),
-                            delivery_deadline: String(r.delivery_deadline || ''),
-                            extension_date: String(r.extension_date || ''),
-                            mill_name: String(r.mill_name || 'BALLY JUTE COMPANY LTD.'),
-                            colour_code: String(r.colour_code || ''),
-                          })
-                        }
-                        className="text-[#189AB4] font-semibold underline"
-                      >
-                        View
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+      {confirmDelete && (
+        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-[#1E1B2E] border border-stone-200 dark:border-stone-800 rounded-xl p-6 max-w-md w-full shadow-2xl">
+            <h3 className="text-base font-bold text-stone-900 dark:text-white mb-2">Confirm Delete</h3>
+            <p className="text-xs text-stone-600 dark:text-stone-400 mb-4">
+              Are you sure you want to delete PCSO Order <span className="font-semibold text-rose-600">{String(confirmDelete.jco_indent_number || confirmDelete.id)}</span>? This action cannot be undone.
+            </p>
+            <div className="flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setConfirmDelete(null)}
+                className="px-3 py-1.5 rounded-lg border border-stone-300 dark:border-stone-700 text-xs font-semibold text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={handleExecuteDelete}
+                disabled={busy}
+                className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold disabled:opacity-50"
+              >
+                {busy ? 'Deleting...' : 'Delete Order'}
+              </button>
+            </div>
           </div>
         </div>
-      </MavericShellCard>
+      )}
 
       <F11LookupModal
         open={Boolean(lookupModal)}
@@ -738,6 +1045,8 @@ export function FreightEntryPage() {
     { hsn: '996719', desc: 'Terminal Handling & THC', tax_pct: 18, fix: 0, value: 13000, cgst: 1170, sgst: 1170, reverse: 'No', reverse_value: 0 },
   ]);
   const [savedList, setSavedList] = useState<Array<Record<string, unknown>>>([]);
+  const [formMode, setFormMode] = useState<'create' | 'edit' | 'view' | null>(null);
+  const [isDirty, setIsDirty] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const load = async () => {
@@ -765,7 +1074,7 @@ export function FreightEntryPage() {
     );
   };
 
-  const handleSave = async () => {
+  const handleSaveAction = async (submitMode: 'save' | 'save_new' | 'save_close' | 'draft' = 'save') => {
     if (!iwNo.trim() || !iwTaxInvNo.trim()) {
       notify('error', 'IW No and IW Tax Invoice No are required.');
       return;
@@ -784,7 +1093,14 @@ export function FreightEntryPage() {
         lines,
       });
       notify('success', `Freight Entry for ${iwNo} saved.`);
+      setIsDirty(false);
       await load();
+      if (submitMode === 'save_new') {
+        setIwNo('');
+        setIwTaxInvNo('');
+      } else {
+        setFormMode(null);
+      }
     } catch (err) {
       notify('error', err instanceof Error ? err.message : 'Unable to save Freight Entry.');
     } finally {
@@ -792,25 +1108,175 @@ export function FreightEntryPage() {
     }
   };
 
+  const kpis = useMemo(() => {
+    let totVal = 0;
+    let totGst = 0;
+    let totCont = 0;
+    for (const r of savedList) {
+      totVal += Number(r.total_value || 0);
+      totGst += Number(r.total_cgst || 0) + Number(r.total_sgst || 0);
+      totCont += Number(r.no_of_cont || 0);
+    }
+    return {
+      totVal: roundDecimal(totVal, 2),
+      totGst: roundDecimal(totGst, 2),
+      totCont,
+    };
+  }, [savedList]);
+
+  const columns: TableColumnDef[] = useMemo(() => [
+    { key: 'iw_no', label: 'IW No' },
+    { key: 'iw_tax_invoice_no', label: 'IW Tax Invoice No' },
+    { key: 'iw_tax_invoice_date', label: 'Date', type: 'date' },
+    { key: 'no_of_cont', label: 'Containers', type: 'number', summable: true },
+    { key: 'total_value', label: 'Freight Value (₹)', type: 'currency', summable: true },
+    { key: 'total_cgst', label: 'CGST (₹)', type: 'currency', summable: true },
+    { key: 'total_sgst', label: 'SGST (₹)', type: 'currency', summable: true },
+    { key: 'total_reverse_value', label: 'Reverse Charge (₹)', type: 'currency', summable: true },
+  ], []);
+
   return (
     <div className="space-y-4">
-      <MavericShellCard
+      <DashboardHeader
+        title="Freight Entry Management"
+        subtitle="Manage HSN-wise Inward Waybill freight billing, container haulage, and GST calculations"
+        recordCount={savedList.length}
+        onNewEntry={() => {
+          setIwNo('SHM' + String(Date.now()).slice(-8));
+          setIwTaxInvNo('IW/26-27/' + String(savedList.length + 1).padStart(3, '0'));
+          setIsDirty(false);
+          setFormMode('create');
+        }}
+        newEntryLabel="+ New Freight Entry"
+        onRefresh={load}
+        isRefreshing={busy}
+      />
+
+      <DashboardKpis
+        items={[
+          {
+            label: 'Total Entries',
+            value: savedList.length,
+            subtext: 'Billed IW shipments',
+            tone: 'brand',
+            icon: <FileSpreadsheet className="w-4 h-4 text-[#E6324B]" />,
+          },
+          {
+            label: 'Total Freight Value',
+            value: formatINR(kpis.totVal),
+            subtext: 'Net transport charges',
+            tone: 'info',
+            icon: <Layers className="w-4 h-4 text-sky-600" />,
+          },
+          {
+            label: 'Total GST (CGST+SGST)',
+            value: formatINR(kpis.totGst),
+            subtext: 'Input tax credit',
+            tone: 'success',
+            icon: <TrendingUp className="w-4 h-4 text-emerald-600" />,
+          },
+          {
+            label: 'Containers Handled',
+            value: kpis.totCont,
+            subtext: 'Haldia & Kolkata port',
+            tone: 'warning',
+            icon: <Filter className="w-4 h-4 text-amber-600" />,
+          },
+        ]}
+      />
+
+      <EnterpriseTable
+        data={savedList}
+        columns={columns}
+        searchable={true}
+        exportable={true}
+        exportFilename="Freight_Entries"
+        rowActions={[
+          {
+            label: 'View',
+            icon: <Eye className="w-3.5 h-3.5" />,
+            onClick: (r) => {
+              setIwNo(String(r.iw_no || ''));
+              setIwTaxInvNo(String(r.iw_tax_invoice_no || ''));
+              setIwTaxInvDate(String(r.iw_tax_invoice_date || ''));
+              setNoOfCont(Number(r.no_of_cont || 1));
+              setFormMode('view');
+            },
+          },
+          {
+            label: 'Edit',
+            icon: <Edit className="w-3.5 h-3.5" />,
+            onClick: (r) => {
+              setIwNo(String(r.iw_no || ''));
+              setIwTaxInvNo(String(r.iw_tax_invoice_no || ''));
+              setIwTaxInvDate(String(r.iw_tax_invoice_date || ''));
+              setNoOfCont(Number(r.no_of_cont || 1));
+              setFormMode('edit');
+            },
+          },
+        ]}
+      />
+
+      <IntegratedEntryModal
+        open={formMode !== null}
         title="Freight Entry"
-        subtitle="HSN-wise IW Freight billing with CGST, SGST, Reverse Charge & Calculate/Save."
+        subtitle="HSN-wise IW Freight billing with CGST, SGST, Reverse Charge & Calculate."
+        mode={formMode || 'create'}
+        isDirty={isDirty}
+        onClose={() => setFormMode(null)}
+        onSave={() => handleSaveAction('save')}
+        onSaveAndNew={() => handleSaveAction('save_new')}
+        onReset={() => {
+          setIwNo('');
+          setIwTaxInvNo('');
+          setIsDirty(false);
+        }}
+        busy={busy}
+        disabled={formMode === 'view'}
       >
-        <div className="space-y-4">
+        <fieldset disabled={formMode === 'view'} className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
             <FieldRow label="IW No" className="md:col-span-4">
-              <input className={monoInputCls} value={iwNo} onChange={(e) => setIwNo(e.target.value)} />
+              <input
+                className={monoInputCls}
+                value={iwNo}
+                onChange={(e) => {
+                  setIsDirty(true);
+                  setIwNo(e.target.value);
+                }}
+              />
             </FieldRow>
             <FieldRow label="IW Tax Invoice No" className="md:col-span-4">
-              <input className={monoInputCls} value={iwTaxInvNo} onChange={(e) => setIwTaxInvNo(e.target.value)} />
+              <input
+                className={monoInputCls}
+                value={iwTaxInvNo}
+                onChange={(e) => {
+                  setIsDirty(true);
+                  setIwTaxInvNo(e.target.value);
+                }}
+              />
             </FieldRow>
             <FieldRow label="IW Tax Invoice Date" className="md:col-span-2">
-              <input type="date" className={monoInputCls} value={iwTaxInvDate} onChange={(e) => setIwTaxInvDate(e.target.value)} />
+              <input
+                type="date"
+                className={monoInputCls}
+                value={iwTaxInvDate}
+                onChange={(e) => {
+                  setIsDirty(true);
+                  setIwTaxInvDate(e.target.value);
+                }}
+              />
             </FieldRow>
             <FieldRow label="No of Cont :" className="md:col-span-2">
-              <input type="number" className={monoInputCls} value={noOfCont} onChange={(e) => setNoOfCont(Number(e.target.value) || 1)} />
+              <input
+                type="number"
+                className={monoInputCls}
+                value={noOfCont}
+                onChange={(e) => {
+                  setIsDirty(true);
+                  setNoOfCont(Number(e.target.value) || 1);
+                }}
+              />
             </FieldRow>
           </div>
 
@@ -832,20 +1298,105 @@ export function FreightEntryPage() {
               <tbody className="divide-y divide-[#F3E7EC] dark:divide-[#252134]">
                 {lines.map((l, idx) => (
                   <tr key={idx}>
-                    <td className="px-2 py-1"><input className={`${monoInputCls} w-24`} value={l.hsn} onChange={(e) => setLines((p) => p.map((x, i) => (i === idx ? { ...x, hsn: e.target.value } : x)))} /></td>
-                    <td className="px-2 py-1"><input className={`${inputCls} min-w-[200px]`} value={l.desc} onChange={(e) => setLines((p) => p.map((x, i) => (i === idx ? { ...x, desc: e.target.value } : x)))} /></td>
-                    <td className="px-2 py-1"><input type="number" className={`${monoInputCls} w-16 text-right`} value={l.tax_pct} onChange={(e) => setLines((p) => p.map((x, i) => (i === idx ? { ...x, tax_pct: Number(e.target.value) || 0 } : x)))} /></td>
-                    <td className="px-2 py-1"><input type="number" className={`${monoInputCls} w-20 text-right`} value={l.fix} onChange={(e) => setLines((p) => p.map((x, i) => (i === idx ? { ...x, fix: Number(e.target.value) || 0 } : x)))} /></td>
-                    <td className="px-2 py-1"><input type="number" className={`${monoInputCls} w-24 text-right`} value={l.value} onChange={(e) => setLines((p) => p.map((x, i) => (i === idx ? { ...x, value: Number(e.target.value) || 0 } : x)))} /></td>
-                    <td className="px-2 py-1"><input type="number" className={`${monoInputCls} w-24 text-right`} value={l.cgst} onChange={(e) => setLines((p) => p.map((x, i) => (i === idx ? { ...x, cgst: Number(e.target.value) || 0 } : x)))} /></td>
-                    <td className="px-2 py-1"><input type="number" className={`${monoInputCls} w-24 text-right`} value={l.sgst} onChange={(e) => setLines((p) => p.map((x, i) => (i === idx ? { ...x, sgst: Number(e.target.value) || 0 } : x)))} /></td>
                     <td className="px-2 py-1">
-                      <select className={inputCls} value={l.reverse} onChange={(e) => setLines((p) => p.map((x, i) => (i === idx ? { ...x, reverse: e.target.value } : x)))}>
+                      <input
+                        className={`${monoInputCls} w-24`}
+                        value={l.hsn}
+                        onChange={(e) => {
+                          setIsDirty(true);
+                          setLines((p) => p.map((x, i) => (i === idx ? { ...x, hsn: e.target.value } : x)));
+                        }}
+                      />
+                    </td>
+                    <td className="px-2 py-1">
+                      <input
+                        className={`${inputCls} min-w-[200px]`}
+                        value={l.desc}
+                        onChange={(e) => {
+                          setIsDirty(true);
+                          setLines((p) => p.map((x, i) => (i === idx ? { ...x, desc: e.target.value } : x)));
+                        }}
+                      />
+                    </td>
+                    <td className="px-2 py-1">
+                      <input
+                        type="number"
+                        className={`${monoInputCls} w-16 text-right`}
+                        value={l.tax_pct}
+                        onChange={(e) => {
+                          setIsDirty(true);
+                          setLines((p) => p.map((x, i) => (i === idx ? { ...x, tax_pct: Number(e.target.value) || 0 } : x)));
+                        }}
+                      />
+                    </td>
+                    <td className="px-2 py-1">
+                      <input
+                        type="number"
+                        className={`${monoInputCls} w-20 text-right`}
+                        value={l.fix}
+                        onChange={(e) => {
+                          setIsDirty(true);
+                          setLines((p) => p.map((x, i) => (i === idx ? { ...x, fix: Number(e.target.value) || 0 } : x)));
+                        }}
+                      />
+                    </td>
+                    <td className="px-2 py-1">
+                      <input
+                        type="number"
+                        className={`${monoInputCls} w-24 text-right`}
+                        value={l.value}
+                        onChange={(e) => {
+                          setIsDirty(true);
+                          setLines((p) => p.map((x, i) => (i === idx ? { ...x, value: Number(e.target.value) || 0 } : x)));
+                        }}
+                      />
+                    </td>
+                    <td className="px-2 py-1">
+                      <input
+                        type="number"
+                        className={`${monoInputCls} w-24 text-right`}
+                        value={l.cgst}
+                        onChange={(e) => {
+                          setIsDirty(true);
+                          setLines((p) => p.map((x, i) => (i === idx ? { ...x, cgst: Number(e.target.value) || 0 } : x)));
+                        }}
+                      />
+                    </td>
+                    <td className="px-2 py-1">
+                      <input
+                        type="number"
+                        className={`${monoInputCls} w-24 text-right`}
+                        value={l.sgst}
+                        onChange={(e) => {
+                          setIsDirty(true);
+                          setLines((p) => p.map((x, i) => (i === idx ? { ...x, sgst: Number(e.target.value) || 0 } : x)));
+                        }}
+                      />
+                    </td>
+                    <td className="px-2 py-1">
+                      <select
+                        className={inputCls}
+                        value={l.reverse}
+                        onChange={(e) => {
+                          setIsDirty(true);
+                          setLines((p) => p.map((x, i) => (i === idx ? { ...x, reverse: e.target.value } : x)));
+                        }}
+                      >
                         <option value="No">No</option>
                         <option value="Yes">Yes</option>
                       </select>
                     </td>
-                    <td className="px-2 py-1"><input type="number" className={`${monoInputCls} w-24 text-right`} value={l.reverse_value} onChange={(e) => setLines((p) => p.map((x, i) => (i === idx ? { ...x, reverse_value: Number(e.target.value) || 0 } : x)))} /></td>
+                    <td className="px-2 py-1">
+                      <input
+                        type="number"
+                        className={`${monoInputCls} w-24 text-right`}
+                        value={l.reverse_value}
+                        onChange={(e) => {
+                          setIsDirty(true);
+                          setLines((p) => p.map((x, i) => (i === idx ? { ...x, reverse_value: Number(e.target.value) || 0 } : x)));
+                        }}
+                      />
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -867,71 +1418,28 @@ export function FreightEntryPage() {
             </FieldRow>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
             <button
               type="button"
-              onClick={() =>
-                setLines((p) => [...p, { hsn: '996511', desc: '', tax_pct: 18, fix: 0, value: 0, cgst: 0, sgst: 0, reverse: 'No', reverse_value: 0 }])
-              }
-              className="px-3 py-1.5 rounded-lg border border-[#DFCED6] dark:border-[#352F47] text-xs font-semibold"
+              onClick={() => {
+                setIsDirty(true);
+                setLines((p) => [...p, { hsn: '996511', desc: '', tax_pct: 18, fix: 0, value: 0, cgst: 0, sgst: 0, reverse: 'No', reverse_value: 0 }]);
+              }}
+              className="px-3 py-1.5 rounded-lg border border-[#DFCED6] dark:border-[#352F47] text-xs font-semibold hover:bg-stone-100 dark:hover:bg-stone-800"
             >
               + Add HSN Line
             </button>
 
-            <div className="flex items-center gap-3">
-              <button
-                type="button"
-                onClick={handleCalculate}
-                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#189AB4] hover:bg-[#0E7490] text-white text-xs font-semibold"
-              >
-                <Calculator className="w-3.5 h-3.5" /> Calculate
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void handleSave()}
-                className="inline-flex items-center gap-1.5 px-5 py-1.5 rounded-lg bg-[#E6324B] hover:bg-[#C81E45] text-white text-xs font-semibold"
-              >
-                <Save className="w-3.5 h-3.5" /> Save
-              </button>
-            </div>
+            <button
+              type="button"
+              onClick={handleCalculate}
+              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#189AB4] hover:bg-[#0E7490] text-white text-xs font-semibold"
+            >
+              <Calculator className="w-3.5 h-3.5" /> Re-calculate Taxes
+            </button>
           </div>
-        </div>
-      </MavericShellCard>
-
-      {savedList.length > 0 && (
-        <div className="bg-white/95 dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] rounded-xl overflow-hidden">
-          <div className="px-4 py-2.5 border-b border-[#EBDCE2] dark:border-[#2D293E] text-xs font-bold">
-            Saved Freight Entries ({savedList.length})
-          </div>
-          <table className="w-full text-xs text-left">
-            <thead className="bg-[#FAF4F6] dark:bg-[#232032] text-[#5A4C60] dark:text-[#C5B9CE]">
-              <tr>
-                <th className="px-3 py-2">IW No</th>
-                <th className="px-3 py-2">IW Tax Invoice No</th>
-                <th className="px-3 py-2">Date</th>
-                <th className="px-3 py-2 text-right">Cont</th>
-                <th className="px-3 py-2 text-right">Total Value</th>
-                <th className="px-3 py-2 text-right">CGST</th>
-                <th className="px-3 py-2 text-right">SGST</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#F3E7EC] dark:divide-[#252134]">
-              {savedList.map((r) => (
-                <tr key={String(r.id)}>
-                  <td className="px-3 py-2 font-mono font-semibold text-[#189AB4]">{String(r.iw_no)}</td>
-                  <td className="px-3 py-2 font-mono">{String(r.iw_tax_invoice_no)}</td>
-                  <td className="px-3 py-2 font-mono">{toDisplayDate(String(r.iw_tax_invoice_date))}</td>
-                  <td className="px-3 py-2 text-right font-mono">{Number(r.no_of_cont || 0)}</td>
-                  <td className="px-3 py-2 text-right font-mono">{formatINR(Number(r.total_value || 0))}</td>
-                  <td className="px-3 py-2 text-right font-mono">{formatINR(Number(r.total_cgst || 0))}</td>
-                  <td className="px-3 py-2 text-right font-mono">{formatINR(Number(r.total_sgst || 0))}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+        </fieldset>
+      </IntegratedEntryModal>
     </div>
   );
 }
@@ -952,6 +1460,8 @@ export function JcTdsPage() {
   const [filterMonth, setFilterMonth] = useState('');
   const [rows, setRows] = useState<Array<Record<string, unknown>>>([]);
   const [busy, setBusy] = useState(false);
+  const [formMode, setFormMode] = useState<'create' | 'edit' | 'view' | null>(null);
+  const [isDirty, setIsDirty] = useState(false);
 
   const blank = () => ({
     id: '',
@@ -981,8 +1491,7 @@ export function JcTdsPage() {
     void load();
   }, []);
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSaveAction = async (submitMode: 'save' | 'save_new' | 'save_close' | 'draft' = 'save') => {
     if (!form.group_name || !form.gstn_no) {
       notify('error', 'Select a GST Group and GSTN No.');
       return;
@@ -991,8 +1500,13 @@ export function JcTdsPage() {
     try {
       await apiPost('/maveric/jc-tds', form);
       notify('success', `JC TDS (GSTR7) entry saved for ${form.group_name}.`);
-      setForm(blank());
+      setIsDirty(false);
       await load();
+      if (submitMode === 'save_new') {
+        setForm(blank());
+      } else {
+        setFormMode(null);
+      }
     } catch (err) {
       notify('error', err instanceof Error ? err.message : 'Unable to save TDS entry.');
     } finally {
@@ -1000,32 +1514,149 @@ export function JcTdsPage() {
     }
   };
 
-  return (
-    <MavericShellCard
-      title="JC TDS (GSTR7) Received Entry"
-      subtitle="Monthly Government GST TDS (GSTR-7) credit entry by GST Group, GSTN, Year & Month."
-    >
-      <div className="space-y-4">
-        <div className="flex flex-wrap items-end gap-3 pb-3 border-b border-[#EBDCE2] dark:border-[#2D293E]">
-          <FieldRow label="Year" className="w-28">
-            <input type="number" className={monoInputCls} value={filterYear} onChange={(e) => setFilterYear(Number(e.target.value) || 2026)} />
-          </FieldRow>
-          <FieldRow label="Month" className="w-44">
-            <select className={inputCls} value={filterMonth} onChange={(e) => setFilterMonth(e.target.value)}>
-              <option value="">Select Month</option>
-              {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
-                <option key={m} value={m}>
-                  {new Date(2026, m - 1, 1).toLocaleString('en-IN', { month: 'long' })}
-                </option>
-              ))}
-            </select>
-          </FieldRow>
-          <button type="button" onClick={() => void load()} className="px-4 py-1.5 rounded-lg bg-[#189AB4] text-white text-xs font-semibold">
-            Search
-          </button>
-        </div>
+  const kpis = useMemo(() => {
+    let totTaxable = 0;
+    let totCgst = 0;
+    let totSgst = 0;
+    let totIgst = 0;
+    let totAmt = 0;
+    for (const r of rows) {
+      totTaxable += Number(r.taxable_value || 0);
+      totCgst += Number(r.tds_cgst || 0);
+      totSgst += Number(r.tds_sgst || 0);
+      totIgst += Number(r.tds_igst || 0);
+      totAmt += Number(r.total_amount || 0);
+    }
+    return {
+      totTaxable: roundDecimal(totTaxable, 2),
+      totCgst: roundDecimal(totCgst, 2),
+      totSgst: roundDecimal(totSgst, 2),
+      totIgst: roundDecimal(totIgst, 2),
+      totAmt: roundDecimal(totAmt, 2),
+    };
+  }, [rows]);
 
-        <form onSubmit={handleSave} className="space-y-3">
+  const columns: TableColumnDef[] = useMemo(() => [
+    { key: 'last_date_of_month', label: 'Month Last Dt', type: 'date' },
+    { key: 'gstn_no', label: 'GSTN' },
+    { key: 'group_name', label: 'GST Group Name' },
+    { key: 'taxable_value', label: 'Taxable Value (₹)', type: 'currency', summable: true },
+    { key: 'tds_cgst', label: 'TDS CGST (₹)', type: 'currency', summable: true },
+    { key: 'tds_sgst', label: 'TDS SGST (₹)', type: 'currency', summable: true },
+    { key: 'tds_igst', label: 'TDS IGST (₹)', type: 'currency', summable: true },
+    { key: 'total_amount', label: 'Total Amount (₹)', type: 'currency', summable: true },
+  ], []);
+
+  const populateForm = (r: Record<string, unknown>) => {
+    setForm({
+      id: String(r.id),
+      group_name: String(r.group_name),
+      group_code: String(r.group_code),
+      gstn_no: String(r.gstn_no),
+      tds_year: Number(r.tds_year),
+      tds_month: Number(r.tds_month),
+      last_date_of_month: String(r.last_date_of_month),
+      taxable_value: Number(r.taxable_value),
+      tds_cgst: Number(r.tds_cgst),
+      tds_sgst: Number(r.tds_sgst),
+      tds_igst: Number(r.tds_igst),
+      total_amount: Number(r.total_amount),
+    });
+    setIsDirty(false);
+  };
+
+  return (
+    <div className="space-y-4">
+      <DashboardHeader
+        title="JC TDS (GSTR7) Received Management"
+        subtitle="Manage monthly Government GST TDS (GSTR-7) credit entries, agency deductions, and credits"
+        recordCount={rows.length}
+        onNewEntry={() => {
+          setForm(blank());
+          setIsDirty(false);
+          setFormMode('create');
+        }}
+        newEntryLabel="+ New JC TDS Entry"
+        onRefresh={load}
+        isRefreshing={busy}
+      />
+
+      <DashboardKpis
+        items={[
+          {
+            label: 'Total Entries',
+            value: rows.length,
+            subtext: 'Monthly GSTR7 filings',
+            tone: 'brand',
+            icon: <FileSpreadsheet className="w-4 h-4 text-[#E6324B]" />,
+          },
+          {
+            label: 'Taxable Turnover',
+            value: formatINR(kpis.totTaxable),
+            subtext: 'Subject to TDS deduction',
+            tone: 'info',
+            icon: <Layers className="w-4 h-4 text-sky-600" />,
+          },
+          {
+            label: 'Total TDS Received',
+            value: formatINR(kpis.totAmt),
+            subtext: '2% statutory deduction',
+            tone: 'success',
+            icon: <TrendingUp className="w-4 h-4 text-emerald-600" />,
+          },
+          {
+            label: 'CGST + SGST Split',
+            value: formatINR(kpis.totCgst + kpis.totSgst),
+            subtext: 'Intra-state credit',
+            tone: 'warning',
+            icon: <Filter className="w-4 h-4 text-amber-600" />,
+          },
+        ]}
+      />
+
+      <EnterpriseTable
+        data={rows}
+        columns={columns}
+        searchable={true}
+        exportable={true}
+        exportFilename="JC_TDS_GSTR7"
+        rowActions={[
+          {
+            label: 'View',
+            icon: <Eye className="w-3.5 h-3.5" />,
+            onClick: (r) => {
+              populateForm(r);
+              setFormMode('view');
+            },
+          },
+          {
+            label: 'Edit',
+            icon: <Edit className="w-3.5 h-3.5" />,
+            onClick: (r) => {
+              populateForm(r);
+              setFormMode('edit');
+            },
+          },
+        ]}
+      />
+
+      <IntegratedEntryModal
+        open={formMode !== null}
+        title="JC TDS (GSTR7) Received Entry"
+        subtitle="Monthly Government GST TDS (GSTR-7) credit entry by GST Group, GSTN, Year & Month."
+        mode={formMode || 'create'}
+        isDirty={isDirty}
+        onClose={() => setFormMode(null)}
+        onSave={() => handleSaveAction('save')}
+        onSaveAndNew={() => handleSaveAction('save_new')}
+        onReset={() => {
+          setForm(blank());
+          setIsDirty(false);
+        }}
+        busy={busy}
+        disabled={formMode === 'view'}
+      >
+        <fieldset disabled={formMode === 'view'} className="space-y-4">
           <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
             <FieldRow label="Group Name" className="md:col-span-7">
               <select
@@ -1033,6 +1664,7 @@ export function JcTdsPage() {
                 value={form.group_name}
                 onChange={(e) => {
                   const g = GST_GROUPS.find((x) => x.name === e.target.value);
+                  setIsDirty(true);
                   setForm({
                     ...form,
                     group_name: e.target.value,
@@ -1052,7 +1684,14 @@ export function JcTdsPage() {
             </FieldRow>
 
             <FieldRow label="GSTN No" className="md:col-span-4">
-              <input className={monoInputCls} value={form.gstn_no} onChange={(e) => setForm({ ...form, gstn_no: e.target.value })} />
+              <input
+                className={monoInputCls}
+                value={form.gstn_no}
+                onChange={(e) => {
+                  setIsDirty(true);
+                  setForm({ ...form, gstn_no: e.target.value });
+                }}
+              />
             </FieldRow>
             <FieldRow label="Year" className="md:col-span-2">
               <input
@@ -1061,6 +1700,7 @@ export function JcTdsPage() {
                 value={form.tds_year}
                 onChange={(e) => {
                   const y = Number(e.target.value) || 2026;
+                  setIsDirty(true);
                   setForm({ ...form, tds_year: y, last_date_of_month: lastDayOfMonthIso(y, form.tds_month) });
                 }}
               />
@@ -1071,6 +1711,7 @@ export function JcTdsPage() {
                 value={form.tds_month}
                 onChange={(e) => {
                   const m = Number(e.target.value) || 1;
+                  setIsDirty(true);
                   setForm({ ...form, tds_month: m, last_date_of_month: lastDayOfMonthIso(form.tds_year, m) });
                 }}
               >
@@ -1086,7 +1727,16 @@ export function JcTdsPage() {
             </FieldRow>
 
             <FieldRow label="Taxable Value (Rs.)" className="md:col-span-4">
-              <input type="number" step="0.01" className={monoInputCls} value={form.taxable_value} onChange={(e) => setForm({ ...form, taxable_value: Number(e.target.value) || 0 })} />
+              <input
+                type="number"
+                step="0.01"
+                className={monoInputCls}
+                value={form.taxable_value}
+                onChange={(e) => {
+                  setIsDirty(true);
+                  setForm({ ...form, taxable_value: Number(e.target.value) || 0 });
+                }}
+              />
             </FieldRow>
             <FieldRow label="TDS on CGST (Rs.)" className="md:col-span-4">
               <input
@@ -1096,6 +1746,7 @@ export function JcTdsPage() {
                 value={form.tds_cgst}
                 onChange={(e) => {
                   const v = Number(e.target.value) || 0;
+                  setIsDirty(true);
                   setForm({ ...form, tds_cgst: v, total_amount: roundDecimal(v + form.tds_sgst + form.tds_igst, 2) });
                 }}
               />
@@ -1108,12 +1759,13 @@ export function JcTdsPage() {
                 value={form.tds_sgst}
                 onChange={(e) => {
                   const v = Number(e.target.value) || 0;
+                  setIsDirty(true);
                   setForm({ ...form, tds_sgst: v, total_amount: roundDecimal(form.tds_cgst + v + form.tds_igst, 2) });
                 }}
               />
             </FieldRow>
 
-            <FieldRow label="TDS on IGST (Rs.)" className="md:col-span-4">
+            <FieldRow label="TDS on IGST (Rs.)" className="md:col-span-6">
               <input
                 type="number"
                 step="0.01"
@@ -1121,84 +1773,27 @@ export function JcTdsPage() {
                 value={form.tds_igst}
                 onChange={(e) => {
                   const v = Number(e.target.value) || 0;
+                  setIsDirty(true);
                   setForm({ ...form, tds_igst: v, total_amount: roundDecimal(form.tds_cgst + form.tds_sgst + v, 2) });
                 }}
               />
             </FieldRow>
-            <FieldRow label="Total (Rs.)" className="md:col-span-4">
-              <input type="number" step="0.01" className={`${monoInputCls} font-bold text-[#E6324B]`} value={form.total_amount} onChange={(e) => setForm({ ...form, total_amount: Number(e.target.value) || 0 })} />
+            <FieldRow label="Total TDS Amount (Rs.)" className="md:col-span-6">
+              <input
+                type="number"
+                step="0.01"
+                className={`${monoInputCls} font-bold text-[#E6324B]`}
+                value={form.total_amount}
+                onChange={(e) => {
+                  setIsDirty(true);
+                  setForm({ ...form, total_amount: Number(e.target.value) || 0 });
+                }}
+              />
             </FieldRow>
-            <div className="md:col-span-4 flex items-end gap-2">
-              <button type="submit" disabled={busy} className="px-5 py-1.5 rounded-lg bg-[#E6324B] hover:bg-[#C81E45] text-white text-xs font-semibold">
-                Save
-              </button>
-              <button type="button" onClick={() => setForm(blank())} className="px-5 py-1.5 rounded-lg border border-[#DFCED6] dark:border-[#352F47] text-xs font-semibold">
-                Clear
-              </button>
-            </div>
           </div>
-        </form>
-
-        <div className="pt-2">
-          <div className="text-xs font-bold text-right mb-2 text-[#189AB4]">Financial Year : 2026-2027 Details</div>
-          <div className="border border-[#EBDCE2] dark:border-[#2D293E] rounded-lg overflow-x-auto">
-            <table className="w-full text-xs text-left">
-              <thead className="bg-[#FAF4F6] dark:bg-[#232032] text-[#5A4C60] dark:text-[#C5B9CE]">
-                <tr>
-                  <th className="px-3 py-2">MonthLastDt</th>
-                  <th className="px-3 py-2">GSTNO</th>
-                  <th className="px-3 py-2">GST GROUP NAME</th>
-                  <th className="px-3 py-2 text-right">TAXABLE VALUE</th>
-                  <th className="px-3 py-2 text-right">TDS CGST</th>
-                  <th className="px-3 py-2 text-right">TDS SGST</th>
-                  <th className="px-3 py-2 text-right">TDS IGST</th>
-                  <th className="px-3 py-2 text-right">TOTAL AMOUNT</th>
-                  <th className="px-3 py-2">Edit</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#F3E7EC] dark:divide-[#252134]">
-                {rows.map((r) => (
-                  <tr key={String(r.id)}>
-                    <td className="px-3 py-2 font-mono">{toDisplayDate(String(r.last_date_of_month))}</td>
-                    <td className="px-3 py-2 font-mono">{String(r.gstn_no)}</td>
-                    <td className="px-3 py-2">{String(r.group_name)}</td>
-                    <td className="px-3 py-2 text-right font-mono">{Number(r.taxable_value || 0).toFixed(2)}</td>
-                    <td className="px-3 py-2 text-right font-mono">{Number(r.tds_cgst || 0).toFixed(2)}</td>
-                    <td className="px-3 py-2 text-right font-mono">{Number(r.tds_sgst || 0).toFixed(2)}</td>
-                    <td className="px-3 py-2 text-right font-mono">{Number(r.tds_igst || 0).toFixed(2)}</td>
-                    <td className="px-3 py-2 text-right font-mono font-semibold">{Number(r.total_amount || 0).toFixed(2)}</td>
-                    <td className="px-3 py-2">
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setForm({
-                            id: String(r.id),
-                            group_name: String(r.group_name),
-                            group_code: String(r.group_code),
-                            gstn_no: String(r.gstn_no),
-                            tds_year: Number(r.tds_year),
-                            tds_month: Number(r.tds_month),
-                            last_date_of_month: String(r.last_date_of_month),
-                            taxable_value: Number(r.taxable_value),
-                            tds_cgst: Number(r.tds_cgst),
-                            tds_sgst: Number(r.tds_sgst),
-                            tds_igst: Number(r.tds_igst),
-                            total_amount: Number(r.total_amount),
-                          })
-                        }
-                        className="text-[#189AB4] underline font-semibold"
-                      >
-                        Edit
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
-      </div>
-    </MavericShellCard>
+        </fieldset>
+      </IntegratedEntryModal>
+    </div>
   );
 }
 
@@ -1211,6 +1806,8 @@ export function ExportArnPage() {
   const [editId, setEditId] = useState('');
   const [arnNo, setArnNo] = useState('');
   const [effDate, setEffDate] = useState('');
+  const [formMode, setFormMode] = useState<'create' | 'edit' | 'view' | null>(null);
+  const [isDirty, setIsDirty] = useState(false);
   const [busy, setBusy] = useState(false);
 
   const load = async () => {
@@ -1222,8 +1819,7 @@ export function ExportArnPage() {
     void load();
   }, []);
 
-  const handleSave = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSaveAction = async (submitMode: 'save' | 'save_new' | 'save_close' | 'draft' = 'save') => {
     if (!arnNo.trim() || !effDate.trim()) {
       notify('error', 'ARN No and Effective Date are required.');
       return;
@@ -1232,10 +1828,15 @@ export function ExportArnPage() {
     try {
       await apiPost('/maveric/export-arns', { id: editId || undefined, arn_no: arnNo.trim(), effective_date: effDate });
       notify('success', `ARN ${arnNo.trim().toUpperCase()} saved.`);
-      setEditId('');
-      setArnNo('');
-      setEffDate('');
+      setIsDirty(false);
       await load();
+      if (submitMode === 'save_new') {
+        setEditId('');
+        setArnNo('');
+        setEffDate('');
+      } else {
+        setFormMode(null);
+      }
     } catch (err) {
       notify('error', err instanceof Error ? err.message : 'Unable to save ARN.');
     } finally {
@@ -1243,71 +1844,147 @@ export function ExportArnPage() {
     }
   };
 
-  return (
-    <MavericShellCard
-      title="ARN NO Entry"
-      subtitle="Export LUT / Application Reference Number (ARN) register and effective validity dates."
-    >
-      <form onSubmit={handleSave} className="space-y-4">
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end max-w-3xl mx-auto">
-          <FieldRow label="ARN No" required className="md:col-span-7">
-            <input className={monoInputCls} value={arnNo} onChange={(e) => setArnNo(e.target.value)} placeholder="e.g. AD190326009213D" />
-          </FieldRow>
-          <FieldRow label="Effective Date" required className="md:col-span-5">
-            <input type="date" className={monoInputCls} value={effDate} onChange={(e) => setEffDate(e.target.value)} />
-          </FieldRow>
-          <div className="md:col-span-12 flex justify-center gap-3 pt-1">
-            <button type="submit" disabled={busy} className="px-6 py-1.5 rounded-lg bg-[#E6324B] hover:bg-[#C81E45] text-white text-xs font-semibold">
-              Save
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setEditId('');
-                setArnNo('');
-                setEffDate('');
-              }}
-              className="px-6 py-1.5 rounded-lg border border-[#DFCED6] dark:border-[#352F47] text-xs font-semibold"
-            >
-              Clear
-            </button>
-          </div>
-        </div>
+  const columns: TableColumnDef[] = useMemo(() => [
+    { key: 'arn_no', label: 'ARN NO' },
+    { key: 'effective_date', label: 'Effective Date', type: 'date' },
+    {
+      key: 'status',
+      label: 'Status',
+      render: (r) => (
+        <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
+          Active LUT
+        </span>
+      ),
+    },
+  ], []);
 
-        <div className="max-w-xl mx-auto border border-[#EBDCE2] dark:border-[#2D293E] rounded-lg overflow-hidden">
-          <table className="w-full text-xs text-left">
-            <thead className="bg-[#FAF4F6] dark:bg-[#232032] text-[#5A4C60] dark:text-[#C5B9CE]">
-              <tr>
-                <th className="px-3 py-2">ARN NO</th>
-                <th className="px-3 py-2">ARN DATE</th>
-                <th className="px-3 py-2 w-20">Edit</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#F3E7EC] dark:divide-[#252134]">
-              {rows.map((r) => (
-                <tr key={r.id}>
-                  <td className="px-3 py-2 font-mono font-semibold text-[#189AB4]">{r.arn_no}</td>
-                  <td className="px-3 py-2 font-mono">{toDisplayDate(r.effective_date)}</td>
-                  <td className="px-3 py-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditId(r.id);
-                        setArnNo(r.arn_no);
-                        setEffDate(r.effective_date);
-                      }}
-                      className="text-[#189AB4] underline font-semibold"
-                    >
-                      Edit
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </form>
-    </MavericShellCard>
+  return (
+    <div className="space-y-4">
+      <DashboardHeader
+        title="Export ARN Management"
+        subtitle="Manage Export LUT / Application Reference Number (ARN) registration and statutory validity dates"
+        recordCount={rows.length}
+        onNewEntry={() => {
+          setEditId('');
+          setArnNo('');
+          setEffDate(new Date().toISOString().slice(0, 10));
+          setIsDirty(false);
+          setFormMode('create');
+        }}
+        newEntryLabel="+ New ARN Entry"
+        onRefresh={load}
+        isRefreshing={busy}
+      />
+
+      <DashboardKpis
+        items={[
+          {
+            label: 'Total Registered ARNs',
+            value: rows.length,
+            subtext: 'Export LUT filings',
+            tone: 'brand',
+            icon: <FileSpreadsheet className="w-4 h-4 text-[#E6324B]" />,
+          },
+          {
+            label: 'Active Validity',
+            value: rows.length > 0 ? 'Active' : 'None',
+            subtext: 'FY 2026-2027 LUT Bond',
+            tone: 'success',
+            icon: <TrendingUp className="w-4 h-4 text-emerald-600" />,
+          },
+          {
+            label: 'Compliance Scope',
+            value: 'Zero-Rated GST',
+            subtext: 'Without payment of IGST',
+            tone: 'info',
+            icon: <Layers className="w-4 h-4 text-sky-600" />,
+          },
+          {
+            label: 'Current ARN',
+            value: rows[0]?.arn_no ? String(rows[0].arn_no).slice(0, 10) + '...' : '—',
+            subtext: 'Primary export reference',
+            tone: 'warning',
+            icon: <Filter className="w-4 h-4 text-amber-600" />,
+          },
+        ]}
+      />
+
+      <EnterpriseTable
+        data={rows}
+        columns={columns}
+        searchable={true}
+        exportable={true}
+        exportFilename="Export_ARNs"
+        rowActions={[
+          {
+            label: 'View',
+            icon: <Eye className="w-3.5 h-3.5" />,
+            onClick: (r) => {
+              setEditId(String(r.id));
+              setArnNo(String(r.arn_no));
+              setEffDate(String(r.effective_date));
+              setFormMode('view');
+            },
+          },
+          {
+            label: 'Edit',
+            icon: <Edit className="w-3.5 h-3.5" />,
+            onClick: (r) => {
+              setEditId(String(r.id));
+              setArnNo(String(r.arn_no));
+              setEffDate(String(r.effective_date));
+              setFormMode('edit');
+            },
+          },
+        ]}
+      />
+
+      <IntegratedEntryModal
+        open={formMode !== null}
+        title="ARN NO Entry"
+        subtitle="Export LUT / Application Reference Number (ARN) register and effective validity dates."
+        mode={formMode || 'create'}
+        isDirty={isDirty}
+        onClose={() => setFormMode(null)}
+        onSave={() => handleSaveAction('save')}
+        onSaveAndNew={() => handleSaveAction('save_new')}
+        onReset={() => {
+          setEditId('');
+          setArnNo('');
+          setEffDate('');
+          setIsDirty(false);
+        }}
+        busy={busy}
+        disabled={formMode === 'view'}
+      >
+        <fieldset disabled={formMode === 'view'} className="space-y-4">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+            <FieldRow label="ARN No" required className="md:col-span-7">
+              <input
+                className={monoInputCls}
+                value={arnNo}
+                onChange={(e) => {
+                  setIsDirty(true);
+                  setArnNo(e.target.value);
+                }}
+                placeholder="e.g. AD190326009213D"
+              />
+            </FieldRow>
+            <FieldRow label="Effective Date" required className="md:col-span-5">
+              <input
+                type="date"
+                className={monoInputCls}
+                value={effDate}
+                onChange={(e) => {
+                  setIsDirty(true);
+                  setEffDate(e.target.value);
+                }}
+              />
+            </FieldRow>
+          </div>
+        </fieldset>
+      </IntegratedEntryModal>
+    </div>
   );
 }
 
