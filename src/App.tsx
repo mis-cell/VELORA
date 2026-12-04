@@ -18,6 +18,30 @@ import { BaleManagementPage } from './pages/BaleManagementPage';
 import { GovernmentJuteSmartPage } from './pages/GovernmentJuteSmartPage';
 import { GenericModulePage } from './pages/GenericModulePage';
 import { AdminPanel, type AdminTab } from './pages/AdminPanel';
+import {
+  SalesAllocationPage,
+  SalesContractPage,
+  ProformaInvoicePage,
+  TaxInvoiceEntryPage,
+} from './pages/maveric/MavericCoreEntries';
+import {
+  WayBillPage,
+  ContractUploadPage,
+  PcsoOrderEntryPage,
+  IwEntryPage,
+  FreightEntryPage,
+  JcTdsPage,
+  ExportArnPage,
+  PackStockEntryPage,
+} from './pages/maveric/MavericOperationsPages';
+import {
+  ProformaPrintPage,
+  TaxInvoicePrintTxtPage,
+  TaxInvoiceDeletePage,
+  ProcessIrnPage,
+  ApplyTdsTcsPage,
+  TaxInvoicePrintWinPage,
+} from './pages/maveric/MavericCompliancePrintPages';
 
 function VeloraWorkspace() {
   const { loading, user, can } = useAuth();
@@ -88,6 +112,48 @@ function VeloraWorkspace() {
         return <CommandCentre onNavigate={setRoute} />;
       case '/executive/forecasting':
         return <ForecastingStudio />;
+      case '/maveric/sales-allocation':
+        return <SalesAllocationPage onNavigate={setRoute} />;
+      case '/maveric/sales-contract':
+        return <SalesContractPage onNavigate={setRoute} />;
+      case '/maveric/proforma-invoice':
+        return <ProformaInvoicePage onNavigate={setRoute} />;
+      case '/maveric/proforma-print':
+        return <ProformaPrintPage />;
+      case '/maveric/tax-invoice':
+        return <TaxInvoiceEntryPage onNavigate={setRoute} />;
+      case '/maveric/waybill':
+        return <WayBillPage />;
+      case '/maveric/contract-upload':
+        return <ContractUploadPage />;
+      case '/maveric/pcso-order':
+        return <PcsoOrderEntryPage />;
+      case '/maveric/iw-entry':
+        return <IwEntryPage mode="iw" />;
+      case '/maveric/container-rent':
+        return <IwEntryPage mode="container" />;
+      case '/maveric/freight-entry':
+        return <FreightEntryPage />;
+      case '/maveric/jc-tds':
+        return <JcTdsPage />;
+      case '/maveric/export-arn':
+        return <ExportArnPage />;
+      case '/maveric/invoice-print-txt':
+        return <TaxInvoicePrintTxtPage />;
+      case '/maveric/invoice-delete':
+        return <TaxInvoiceDeletePage />;
+      case '/maveric/pack-stock':
+        return <PackStockEntryPage />;
+      case '/maveric/process-irn':
+        return <ProcessIrnPage mode="invoice" />;
+      case '/maveric/process-misc-irn':
+        return <ProcessIrnPage mode="misc" />;
+      case '/maveric/process-cdn-irn':
+        return <ProcessIrnPage mode="cdn" />;
+      case '/maveric/apply-tds-tcs':
+        return <ApplyTdsTcsPage />;
+      case '/maveric/invoice-print-win':
+        return <TaxInvoicePrintWinPage />;
       case '/pricing/engine':
         return <DynamicPricingEngine />;
       case '/jute/workbench':

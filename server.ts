@@ -18,6 +18,7 @@ import { requestIdMiddleware } from './src/server/security/auth.ts';
 import { authRouter } from './src/server/routes/auth.ts';
 import { adminRouter } from './src/server/routes/admin.ts';
 import { erpRouter } from './src/server/routes/erp.ts';
+import { mavericRouter } from './src/server/routes/maveric.ts';
 
 // Initialize relational schema & enterprise seed once on startup (with corruption recovery)
 function bootstrapDatabase() {
@@ -125,6 +126,7 @@ export function createVeloraApp() {
   // Mount Versioned REST API Routers
   app.use('/api/v1/auth', authRouter);
   app.use('/api/v1/admin', adminRouter);
+  app.use('/api/v1/maveric', mavericRouter);
   app.use('/api/v1', erpRouter);
 
   // Centralised JSON error handler for API routes

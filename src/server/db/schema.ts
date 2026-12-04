@@ -1537,6 +1537,201 @@ export function initializeSchema(): void {
     );
 
     -- =========================================================================
+    -- 8.12 MAVERIC LEGACY SALES TRANSACTION TABLES (BALLY JUTE PARITY)
+    -- =========================================================================
+    CREATE TABLE IF NOT EXISTS sales_allocations (
+      id TEXT PRIMARY KEY,
+      company_id TEXT NOT NULL REFERENCES companies(id),
+      mill_id TEXT NOT NULL REFERENCES mills(id),
+      allocation_no TEXT NOT NULL UNIQUE,
+      allocation_date TEXT NOT NULL,
+      sale_type TEXT NOT NULL DEFAULT 'Local' CHECK (sale_type IN ('Local', 'Government', 'Export')),
+      broker_id TEXT REFERENCES brokers(id),
+      broker_name TEXT,
+      customer_id TEXT REFERENCES customers(id),
+      buyer_name TEXT NOT NULL,
+      product_id TEXT REFERENCES products(id),
+      buyer_quality TEXT NOT NULL,
+      packing_not_decided INTEGER NOT NULL DEFAULT 0,
+      packing_id TEXT REFERENCES packaging_types(id),
+      packing_code TEXT,
+      packing_name TEXT,
+      buyer_description TEXT,
+      mill_advice TEXT,
+      mill_packing TEXT,
+      quantity REAL NOT NULL DEFAULT 0,
+      quantity_uom TEXT NOT NULL DEFAULT 'Bales',
+      manual_entry INTEGER NOT NULL DEFAULT 0,
+      converted_qty REAL NOT NULL DEFAULT 0,
+      converted_uom TEXT DEFAULT 'M.Ton',
+      weight_mt REAL NOT NULL DEFAULT 0,
+      basic_price REAL NOT NULL DEFAULT 0,
+      basic_price_uom TEXT NOT NULL DEFAULT 'M.Ton',
+      actual_price REAL NOT NULL DEFAULT 0,
+      per_100_uom TEXT DEFAULT 'Per 100',
+      rate_per_mt REAL NOT NULL DEFAULT 0,
+      remarks TEXT,
+      due_date TEXT,
+      delete_reason TEXT,
+      authorised_by_ho INTEGER NOT NULL DEFAULT 0,
+      is_deleted INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'Active',
+      created_by TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS proforma_invoices (
+      id TEXT PRIMARY KEY,
+      company_id TEXT NOT NULL REFERENCES companies(id),
+      mill_id TEXT NOT NULL REFERENCES mills(id),
+      prof_inv_no TEXT NOT NULL UNIQUE,
+      prof_inv_date TEXT NOT NULL,
+      sale_type TEXT NOT NULL DEFAULT 'Local' CHECK (sale_type IN ('Local', 'Government', 'Export')),
+      sdo_no TEXT,
+      pdo_no TEXT,
+      pdo_date TEXT,
+      contract_id TEXT REFERENCES sales_contracts(id),
+      our_contract_no TEXT,
+      contract_date TEXT,
+      allocation_id TEXT REFERENCES sales_allocations(id),
+      allocation_no TEXT,
+      allocation_date TEXT,
+      customer_id TEXT REFERENCES customers(id),
+      party_name TEXT NOT NULL,
+      is_nafed INTEGER NOT NULL DEFAULT 0,
+      party_address TEXT,
+      city TEXT,
+      state TEXT,
+      shipping_address TEXT,
+      broker_id TEXT REFERENCES brokers(id),
+      broker_name TEXT,
+      product_id TEXT REFERENCES products(id),
+      quality_name TEXT NOT NULL,
+      party_quality_name TEXT,
+      net_weight_mt REAL NOT NULL DEFAULT 0,
+      gross_weight_mt REAL NOT NULL DEFAULT 0,
+      packing_code TEXT,
+      packing_name TEXT,
+      quantity REAL NOT NULL DEFAULT 0,
+      qty_uom TEXT DEFAULT 'Bales',
+      total_material_value REAL NOT NULL DEFAULT 0,
+      rate REAL NOT NULL DEFAULT 0,
+      rate_per_uom TEXT DEFAULT 'Meters',
+      meters REAL NOT NULL DEFAULT 0,
+      basic_amount REAL NOT NULL DEFAULT 0,
+      cess_amount REAL NOT NULL DEFAULT 0,
+      special_amount REAL NOT NULL DEFAULT 0,
+      gst_percent REAL NOT NULL DEFAULT 5.0,
+      cgst_rate REAL NOT NULL DEFAULT 2.5,
+      cgst_amount REAL NOT NULL DEFAULT 0,
+      sgst_rate REAL NOT NULL DEFAULT 2.5,
+      sgst_amount REAL NOT NULL DEFAULT 0,
+      igst_rate REAL NOT NULL DEFAULT 0,
+      igst_amount REAL NOT NULL DEFAULT 0,
+      additional_tax REAL NOT NULL DEFAULT 0,
+      lorry_hire REAL NOT NULL DEFAULT 0,
+      fob_value REAL NOT NULL DEFAULT 0,
+      bank_charges REAL NOT NULL DEFAULT 0,
+      discount REAL NOT NULL DEFAULT 0,
+      net_amount REAL NOT NULL DEFAULT 0,
+      manual_do TEXT NOT NULL DEFAULT 'No',
+      remarks TEXT,
+      delete_reason TEXT,
+      authorised_by_ho INTEGER NOT NULL DEFAULT 0,
+      is_deleted INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'Active',
+      created_by TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS iw_entries (
+      id TEXT PRIMARY KEY,
+      company_id TEXT NOT NULL REFERENCES companies(id),
+      mill_id TEXT NOT NULL REFERENCES mills(id),
+      invoice_id TEXT REFERENCES sales_invoices(id),
+      inv_no TEXT NOT NULL,
+      inv_date TEXT NOT NULL,
+      no_of_bales INTEGER NOT NULL DEFAULT 0,
+      debit_note_no TEXT,
+      iw_no TEXT NOT NULL,
+      container_no TEXT,
+      iw_tax_inv1 TEXT,
+      iw_tax_date TEXT,
+      iw_value REAL NOT NULL DEFAULT 0,
+      container_inv_no TEXT,
+      container_inv_date TEXT,
+      container_value REAL NOT NULL DEFAULT 0,
+      cont_reverse REAL NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS freight_entries (
+      id TEXT PRIMARY KEY,
+      company_id TEXT NOT NULL REFERENCES companies(id),
+      iw_no TEXT NOT NULL,
+      iw_tax_invoice_no TEXT NOT NULL,
+      iw_tax_invoice_date TEXT NOT NULL,
+      no_of_cont INTEGER NOT NULL DEFAULT 1,
+      total_value REAL NOT NULL DEFAULT 0,
+      total_cgst REAL NOT NULL DEFAULT 0,
+      total_sgst REAL NOT NULL DEFAULT 0,
+      total_reverse_value REAL NOT NULL DEFAULT 0,
+      lines_json TEXT NOT NULL DEFAULT '[]',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS jc_tds_entries (
+      id TEXT PRIMARY KEY,
+      company_id TEXT NOT NULL REFERENCES companies(id),
+      group_name TEXT NOT NULL,
+      group_code TEXT NOT NULL,
+      gstn_no TEXT NOT NULL,
+      tds_year INTEGER NOT NULL,
+      tds_month INTEGER NOT NULL,
+      last_date_of_month TEXT NOT NULL,
+      taxable_value REAL NOT NULL DEFAULT 0,
+      tds_cgst REAL NOT NULL DEFAULT 0,
+      tds_sgst REAL NOT NULL DEFAULT 0,
+      tds_igst REAL NOT NULL DEFAULT 0,
+      total_amount REAL NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS export_arn_entries (
+      id TEXT PRIMARY KEY,
+      company_id TEXT NOT NULL REFERENCES companies(id),
+      arn_no TEXT NOT NULL UNIQUE,
+      effective_date TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'Active',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS pack_stock_entries (
+      id TEXT PRIMARY KEY,
+      company_id TEXT NOT NULL REFERENCES companies(id),
+      stock_date TEXT NOT NULL,
+      quality_group TEXT NOT NULL,
+      product_id TEXT REFERENCES products(id),
+      quality_name TEXT NOT NULL,
+      packing_code TEXT,
+      packing_name TEXT,
+      unit_qty REAL NOT NULL DEFAULT 0,
+      unit_uom TEXT NOT NULL DEFAULT 'Bales',
+      gross_weight_mt REAL NOT NULL DEFAULT 0,
+      pack_sheet_weight_mt REAL NOT NULL DEFAULT 0,
+      quantity_myp REAL NOT NULL DEFAULT 0,
+      qty_myp_uom TEXT DEFAULT 'M.Ton',
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    -- =========================================================================
     -- INDEXES FOR HIGH-SPEED ENTERPRISE QUERIES
     -- =========================================================================
     CREATE INDEX IF NOT EXISTS idx_contracts_company_mill ON sales_contracts(company_id, mill_id, status);
@@ -1556,5 +1751,114 @@ export function initializeSchema(): void {
     CREATE INDEX IF NOT EXISTS idx_do_order ON delivery_orders(sales_order_id, status);
     CREATE INDEX IF NOT EXISTS idx_gate_vehicle ON gate_passes(vehicle_number, pass_date);
     CREATE INDEX IF NOT EXISTS idx_pdlsc_govt ON pdlsc_certificates(government_order_id, status);
+    CREATE INDEX IF NOT EXISTS idx_allocations_no ON sales_allocations(allocation_no);
+    CREATE INDEX IF NOT EXISTS idx_proforma_no ON proforma_invoices(prof_inv_no);
+    CREATE INDEX IF NOT EXISTS idx_iw_no ON iw_entries(iw_no, inv_no);
+    CREATE INDEX IF NOT EXISTS idx_pack_stock_date ON pack_stock_entries(stock_date DESC);
   `);
+
+  // Idempotent column migrations for existing Velora DBs to support full MAVERIC parity
+  const ensureColumn = (tableName: string, colName: string, definition: string) => {
+    const existing = db.prepare(`PRAGMA table_info(${tableName})`).all() as Array<{ name: string }>;
+    if (!existing.some((c) => c.name === colName)) {
+      db.exec(`ALTER TABLE ${tableName} ADD COLUMN ${colName} ${definition}`);
+    }
+  };
+
+  // Customers MAVERIC parity columns (TDS/TCS + Above 50L + GST State Code + Address)
+  ensureColumn('customers', 'tds_tcs_flag', `TEXT NOT NULL DEFAULT 'None'`);
+  ensureColumn('customers', 'is_above_50l', `INTEGER NOT NULL DEFAULT 0`);
+  ensureColumn('customers', 'cumulative_sale_inr', `REAL NOT NULL DEFAULT 0`);
+  ensureColumn('customers', 'gst_state_code', `TEXT`);
+  ensureColumn('customers', 'address', `TEXT`);
+
+  // Sales Contracts MAVERIC parity columns
+  ensureColumn('sales_contracts', 'party_contract_no', `TEXT`);
+  ensureColumn('sales_contracts', 'party_contract_date', `TEXT`);
+  ensureColumn('sales_contracts', 'allocation_no', `TEXT`);
+  ensureColumn('sales_contracts', 'allocation_date', `TEXT`);
+  ensureColumn('sales_contracts', 'buyer_quality', `TEXT`);
+  ensureColumn('sales_contracts', 'allocation_qty', `REAL NOT NULL DEFAULT 0`);
+  ensureColumn('sales_contracts', 'allocation_uom', `TEXT DEFAULT 'Bales'`);
+  ensureColumn('sales_contracts', 'meters', `REAL NOT NULL DEFAULT 0`);
+  ensureColumn('sales_contracts', 'basic_price', `REAL NOT NULL DEFAULT 0`);
+  ensureColumn('sales_contracts', 'basic_uom', `TEXT DEFAULT 'M.Ton'`);
+  ensureColumn('sales_contracts', 'actual_rate', `REAL NOT NULL DEFAULT 0`);
+  ensureColumn('sales_contracts', 'actual_uom', `TEXT DEFAULT 'Per 100'`);
+  ensureColumn('sales_contracts', 'packing_code', `TEXT`);
+  ensureColumn('sales_contracts', 'packing_name', `TEXT`);
+  ensureColumn('sales_contracts', 'cont_weight_mt', `REAL NOT NULL DEFAULT 0`);
+  ensureColumn('sales_contracts', 'cont_rate', `REAL NOT NULL DEFAULT 0`);
+  ensureColumn('sales_contracts', 'rate_per_mt_actual', `REAL NOT NULL DEFAULT 0`);
+  ensureColumn('sales_contracts', 'delete_reason', `TEXT`);
+  ensureColumn('sales_contracts', 'authorised_by_ho', `INTEGER NOT NULL DEFAULT 0`);
+  ensureColumn('sales_contracts', 'is_deleted', `INTEGER NOT NULL DEFAULT 0`);
+
+  // Sales Invoices MAVERIC Tax Invoice Entry, WayBill, IRN, & Print parity columns
+  ensureColumn('sales_invoices', 'is_nafed', `INTEGER NOT NULL DEFAULT 0`);
+  ensureColumn('sales_invoices', 'lorry_pass_no', `TEXT`);
+  ensureColumn('sales_invoices', 'lorry_pass_date', `TEXT`);
+  ensureColumn('sales_invoices', 'proforma_inv_no', `TEXT`);
+  ensureColumn('sales_invoices', 'proforma_inv_date', `TEXT`);
+  ensureColumn('sales_invoices', 'our_bill', `TEXT`);
+  ensureColumn('sales_invoices', 'party_contract_no', `TEXT`);
+  ensureColumn('sales_invoices', 'party_contract_date', `TEXT`);
+  ensureColumn('sales_invoices', 'our_contract_no', `TEXT`);
+  ensureColumn('sales_invoices', 'our_contract_date', `TEXT`);
+  ensureColumn('sales_invoices', 'pcso_no', `TEXT`);
+  ensureColumn('sales_invoices', 'order_qlty', `TEXT`);
+  ensureColumn('sales_invoices', 'pcso_date', `TEXT`);
+  ensureColumn('sales_invoices', 'party_gstin', `TEXT`);
+  ensureColumn('sales_invoices', 'party_state_code', `TEXT`);
+  ensureColumn('sales_invoices', 'party_address', `TEXT`);
+  ensureColumn('sales_invoices', 'party_city', `TEXT`);
+  ensureColumn('sales_invoices', 'party_state', `TEXT`);
+  ensureColumn('sales_invoices', 'shipping_party_name', `TEXT`);
+  ensureColumn('sales_invoices', 'shipping_address', `TEXT`);
+  ensureColumn('sales_invoices', 'broker_name', `TEXT`);
+  ensureColumn('sales_invoices', 'broker_gstin', `TEXT`);
+  ensureColumn('sales_invoices', 'broker_state_code', `TEXT`);
+  ensureColumn('sales_invoices', 'quality_name', `TEXT`);
+  ensureColumn('sales_invoices', 'packing_code', `TEXT`);
+  ensureColumn('sales_invoices', 'packing_name', `TEXT`);
+  ensureColumn('sales_invoices', 'no_of_unit', `REAL NOT NULL DEFAULT 0`);
+  ensureColumn('sales_invoices', 'unit_name', `TEXT DEFAULT 'Bales'`);
+  ensureColumn('sales_invoices', 'quantity_myp', `REAL NOT NULL DEFAULT 0`);
+  ensureColumn('sales_invoices', 'net_weight_mt', `REAL NOT NULL DEFAULT 0`);
+  ensureColumn('sales_invoices', 'p_sht_mt', `REAL NOT NULL DEFAULT 0`);
+  ensureColumn('sales_invoices', 'gross_weight_mt', `REAL NOT NULL DEFAULT 0`);
+  ensureColumn('sales_invoices', 'p_sht_value', `REAL NOT NULL DEFAULT 0`);
+  ensureColumn('sales_invoices', 'rate_value', `REAL NOT NULL DEFAULT 0`);
+  ensureColumn('sales_invoices', 'rate_type_pct', `REAL NOT NULL DEFAULT 100`);
+  ensureColumn('sales_invoices', 'material_value', `REAL NOT NULL DEFAULT 0`);
+  ensureColumn('sales_invoices', 'handling_charge_type', `TEXT`);
+  ensureColumn('sales_invoices', 'handling_charge_val', `REAL NOT NULL DEFAULT 0`);
+  ensureColumn('sales_invoices', 'other_charges_sign', `TEXT DEFAULT '+'`);
+  ensureColumn('sales_invoices', 'other_charges_val', `REAL NOT NULL DEFAULT 0`);
+  ensureColumn('sales_invoices', 'total_dollar', `REAL NOT NULL DEFAULT 0`);
+  ensureColumn('sales_invoices', 'conversion_rate', `REAL NOT NULL DEFAULT 1`);
+  ensureColumn('sales_invoices', 'branding_charge_ps', `REAL NOT NULL DEFAULT 0`);
+  ensureColumn('sales_invoices', 'discount_amount', `REAL NOT NULL DEFAULT 0`);
+  ensureColumn('sales_invoices', 'fob_value', `REAL NOT NULL DEFAULT 0`);
+  ensureColumn('sales_invoices', 'cgst_pct', `REAL NOT NULL DEFAULT 0`);
+  ensureColumn('sales_invoices', 'sgst_pct', `REAL NOT NULL DEFAULT 0`);
+  ensureColumn('sales_invoices', 'igst_pct', `REAL NOT NULL DEFAULT 0`);
+  ensureColumn('sales_invoices', 'tcs_amount', `REAL NOT NULL DEFAULT 0`);
+  ensureColumn('sales_invoices', 'waybill_no', `TEXT`);
+  ensureColumn('sales_invoices', 'irn_no', `TEXT`);
+  ensureColumn('sales_invoices', 'irn_status', `TEXT DEFAULT 'Pending'`);
+  ensureColumn('sales_invoices', 'delete_reason', `TEXT`);
+  ensureColumn('sales_invoices', 'is_deleted', `INTEGER NOT NULL DEFAULT 0`);
+  ensureColumn('sales_invoices', 'last_mod_date', `TEXT`);
+  ensureColumn('sales_invoices', 'is_misc', `INTEGER NOT NULL DEFAULT 0`);
+
+  // Government Orders / PCSO Order Entry parity columns
+  ensureColumn('government_orders', 'quality_type', `TEXT DEFAULT 'B'`);
+  ensureColumn('government_orders', 'indentor', `TEXT`);
+  ensureColumn('government_orders', 'jute_linkage', `TEXT`);
+  ensureColumn('government_orders', 'delivery_mode', `TEXT DEFAULT 'Road'`);
+  ensureColumn('government_orders', 'extension_date', `TEXT`);
+  ensureColumn('government_orders', 'mill_name', `TEXT DEFAULT 'BALLY JUTE COMPANY LTD.'`);
+  ensureColumn('government_orders', 'colour_code', `TEXT`);
 }
+

@@ -1,0 +1,914 @@
+import React, { useEffect, useState } from 'react';
+import { CheckSquare, Download, FileText, Printer, Trash2 } from 'lucide-react';
+import { apiGet, apiPost } from '../../lib/api';
+import { useAuth } from '../../context/AuthContext';
+import { formatINR } from '../../shared/formatters';
+import {
+  FieldRow,
+  MavericShellCard,
+  downloadExcelCsv,
+  downloadTextFile,
+  inputCls,
+  monoInputCls,
+  toDisplayDate,
+} from './MavericShared';
+
+// ============================================================================
+// 14. PROFORMA INVOICE PRINT
+// ============================================================================
+export function ProformaPrintPage() {
+  const [rows, setRows] = useState<Array<Record<string, unknown>>>([]);
+  const [selectedId, setSelectedId] = useState('');
+
+  useEffect(() => {
+    void apiGet<{ rows: Array<Record<string, unknown>> }>('/maveric/proformas').then((res) => {
+      const list = res.rows || [];
+      setRows(list);
+      if (list[0]) setSelectedId(String(list[0].id));
+    });
+  }, []);
+
+  const selected = rows.find((r) => String(r.id) === selectedId) || rows[0];
+
+  return (
+    <MavericShellCard
+      title="ProformaInvoice Print"
+      subtitle="Printable Proforma Invoice Cum Delivery Instruction (Lorry Pass) for Bally Jute Company Limited."
+      rightSlot={
+        selected && (
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#E6324B] hover:bg-[#C81E45] text-white text-xs font-semibold no-print"
+          >
+            <Printer className="w-3.5 h-3.5" /> Print Lorry Pass
+          </button>
+        )
+      }
+    >
+      <div className="space-y-4">
+        <div className="max-w-md no-print">
+          <FieldRow label="Select Proforma Invoice">
+            <select className={inputCls} value={selectedId} onChange={(e) => setSelectedId(e.target.value)}>
+              {rows.map((r) => (
+                <option key={String(r.id)} value={String(r.id)}>
+                  {String(r.prof_inv_no)} · {String(r.party_name)} ({toDisplayDate(String(r.prof_inv_date))})
+                </option>
+              ))}
+            </select>
+          </FieldRow>
+        </div>
+
+        {selected && (
+          <div className="border border-[#DFCED6] dark:border-[#352F47] rounded-xl p-6 bg-white dark:bg-[#14121C] space-y-4 text-xs">
+            <div className="border-b border-[#EBDCE2] dark:border-[#2D293E] pb-3 flex justify-between items-start">
+              <div>
+                <div className="text-base font-bold text-[#1F1926] dark:text-white">BALLY JUTE COMPANY LIMITED</div>
+                <div className="text-[#6E5F73]">5, G. T. Road (North), Bally, Howrah – 711201, West Bengal</div>
+                <div className="font-mono text-[11px] text-[#6E5F73]">GSTIN: 19AABCB1948E1Z6 · State Code: 19</div>
+              </div>
+              <div className="text-right">
+                <div className="text-xs font-bold uppercase text-[#E6324B]">Proforma Invoice / Lorry Pass</div>
+                <div className="font-mono font-bold text-sm mt-0.5">{String(selected.prof_inv_no)}</div>
+                <div className="font-mono text-[#6E5F73]">Date: {toDisplayDate(String(selected.prof_inv_date))}</div>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="space-y-1">
+                <div className="font-bold text-[#4B3F52] dark:text-[#C5B9CE]">Buyer / Party</div>
+                <div className="font-semibold text-sm">{String(selected.party_name)}</div>
+                <div>{String(selected.party_address || '')}</div>
+                <div>{String(selected.city || '')}, {String(selected.state || '')}</div>
+                <div>Broker: {String(selected.broker_name || 'Direct')}</div>
+              </div>
+              <div className="space-y-1 font-mono">
+                <div>Sale Type: <span className="font-semibold">{String(selected.sale_type)}</span></div>
+                <div>Our Contract: <span className="font-semibold">{String(selected.our_contract_no || '—')}</span></div>
+                <div>Allocation No: <span className="font-semibold">{String(selected.allocation_no || '—')}</span></div>
+                <div>S.D.O / P.D.O: <span className="font-semibold">{String(selected.sdo_no || '—')} / {String(selected.pdo_no || '—')}</span></div>
+              </div>
+            </div>
+
+            <table className="w-full border border-[#EBDCE2] dark:border-[#2D293E] text-xs">
+              <thead className="bg-[#FAF4F6] dark:bg-[#232032]">
+                <tr>
+                  <th className="px-3 py-2 text-left">Quality &amp; Packing</th>
+                  <th className="px-3 py-2 text-right">Qty</th>
+                  <th className="px-3 py-2 text-right">Net Wt (MT)</th>
+                  <th className="px-3 py-2 text-right">Gross Wt (MT)</th>
+                  <th className="px-3 py-2 text-right">Rate</th>
+                  <th className="px-3 py-2 text-right">Material Value</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td className="px-3 py-2">
+                    <div className="font-semibold">{String(selected.quality_name)}</div>
+                    <div className="text-[11px] text-[#6E5F73]">{String(selected.packing_name || '')}</div>
+                  </td>
+                  <td className="px-3 py-2 text-right font-mono">{Number(selected.quantity || 0)} {String(selected.qty_uom || '')}</td>
+                  <td className="px-3 py-2 text-right font-mono">{Number(selected.net_weight_mt || 0).toFixed(3)}</td>
+                  <td className="px-3 py-2 text-right font-mono">{Number(selected.gross_weight_mt || 0).toFixed(3)}</td>
+                  <td className="px-3 py-2 text-right font-mono">{formatINR(Number(selected.rate || 0))}</td>
+                  <td className="px-3 py-2 text-right font-mono font-semibold">{formatINR(Number(selected.total_material_value || 0))}</td>
+                </tr>
+              </tbody>
+            </table>
+
+            <div className="flex justify-end">
+              <div className="w-64 space-y-1 font-mono text-xs">
+                <div className="flex justify-between"><span>CGST ({Number(selected.cgst_rate || 0)}%):</span><span>{formatINR(Number(selected.cgst_amount || 0))}</span></div>
+                <div className="flex justify-between"><span>SGST ({Number(selected.sgst_rate || 0)}%):</span><span>{formatINR(Number(selected.sgst_amount || 0))}</span></div>
+                <div className="flex justify-between"><span>IGST ({Number(selected.igst_rate || 0)}%):</span><span>{formatINR(Number(selected.igst_amount || 0))}</span></div>
+                <div className="flex justify-between"><span>Lorry Hire:</span><span>{formatINR(Number(selected.lorry_hire || 0))}</span></div>
+                <div className="flex justify-between pt-1 border-t border-[#EBDCE2] dark:border-[#2D293E] font-bold text-sm">
+                  <span>Net Amount:</span><span>{formatINR(Number(selected.net_amount || 0))}</span>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+    </MavericShellCard>
+  );
+}
+
+// ============================================================================
+// 15. TAX INVOICE PRINT (.TXT)
+// ============================================================================
+export function TaxInvoicePrintTxtPage() {
+  const { notify } = useAuth();
+  const [saleType, setSaleType] = useState<'Local' | 'Government' | 'Export'>('Local');
+  const [invoiceRange, setInvoiceRange] = useState('');
+  const [drivePrefix, setDrivePrefix] = useState('C:\\');
+  const [fileName, setFileName] = useState('TAXINV1126');
+  const [actionMode, setActionMode] = useState<'View' | 'Download'>('View');
+  const [txtPreview, setTxtPreview] = useState('');
+  const [count, setCount] = useState<number | null>(null);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      const res = await apiGet<{ count: number; txtContent: string }>('/maveric/print/tax-invoices', {
+        saleType,
+        range: invoiceRange,
+      });
+      setTxtPreview(res.txtContent || '');
+      setCount(res.count);
+      if (actionMode === 'Download') {
+        downloadTextFile(`${fileName || 'TAXINV1126'}.TXT`, res.txtContent || '');
+        notify('success', `Downloaded ${fileName}.TXT (${res.count} invoice(s)).`);
+      } else {
+        notify('success', `Loaded ${res.count} ${saleType} invoice(s) for preview.`);
+      }
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Unable to generate TXT print.');
+    }
+  };
+
+  return (
+    <MavericShellCard
+      title="Tax Invoice Print"
+      subtitle="Generate formatted dot-matrix / plain .TXT Tax Invoice output for Local, Government or Export invoices."
+    >
+      <form onSubmit={handleSubmit} className="space-y-4">
+        <div className="max-w-xl mx-auto space-y-4 py-2">
+          <div className="flex items-center justify-center gap-8 text-xs font-semibold">
+            {(['Local', 'Government', 'Export'] as const).map((t) => (
+              <label key={t} className="inline-flex items-center gap-2 cursor-pointer">
+                <input type="radio" name="txtSaleType" checked={saleType === t} onChange={() => setSaleType(t)} />
+                {t}
+              </label>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-12 items-center gap-3">
+            <label className="col-span-3 text-xs font-semibold">Invoice No</label>
+            <div className="col-span-9">
+              <input className={monoInputCls} value={invoiceRange} onChange={(e) => setInvoiceRange(e.target.value)} placeholder="Leave blank for all, or e.g 1,2,5,10-12" />
+              <div className="text-[11px] text-[#6E5F73] mt-1">e.g 1,2,5,10-12</div>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-12 items-center gap-3">
+            <label className="col-span-3 text-xs font-semibold">File Name</label>
+            <div className="col-span-9 flex items-center gap-2">
+              <select className={`${monoInputCls} max-w-[85px]`} value={drivePrefix} onChange={(e) => setDrivePrefix(e.target.value)}>
+                <option value="C:\">C:\</option>
+                <option value="D:\">D:\</option>
+              </select>
+              <input className={monoInputCls} value={fileName} onChange={(e) => setFileName(e.target.value)} />
+              <span className="font-mono text-xs font-bold">.TXT</span>
+            </div>
+          </div>
+
+          <div className="flex items-center justify-center gap-4 pt-1">
+            <select className={`${inputCls} max-w-[140px]`} value={actionMode} onChange={(e) => setActionMode(e.target.value as 'View' | 'Download')}>
+              <option value="View">View</option>
+              <option value="Download">Download</option>
+            </select>
+            <button type="submit" className="px-6 py-1.5 rounded-lg bg-[#E6324B] hover:bg-[#C81E45] text-white text-xs font-semibold">
+              Submit
+            </button>
+          </div>
+        </div>
+
+        {count !== null && (
+          <div className="space-y-2">
+            <div className="flex items-center justify-between text-xs font-semibold">
+              <span>{fileName}.TXT Preview ({count} invoice(s))</span>
+              <button
+                type="button"
+                onClick={() => downloadTextFile(`${fileName || 'TAXINV1126'}.TXT`, txtPreview)}
+                className="inline-flex items-center gap-1 text-[#189AB4] hover:underline"
+              >
+                <Download className="w-3.5 h-3.5" /> Download .TXT
+              </button>
+            </div>
+            <pre className="p-4 rounded-xl bg-[#14121C] text-[#E6F4F1] font-mono text-[11px] overflow-x-auto max-h-[420px]">
+              {txtPreview || 'No invoices matched the specified range.'}
+            </pre>
+          </div>
+        )}
+      </form>
+    </MavericShellCard>
+  );
+}
+
+// ============================================================================
+// 16. TAX INVOICE DELETE (200-CHAR REMARKS)
+// ============================================================================
+export function TaxInvoiceDeletePage() {
+  const { notify } = useAuth();
+  const [rows, setRows] = useState<Array<Record<string, unknown>>>([]);
+  const [selectedId, setSelectedId] = useState('');
+  const [remarks, setRemarks] = useState('');
+  const [busy, setBusy] = useState(false);
+
+  const load = async () => {
+    const res = await apiGet<{ rows: Array<Record<string, unknown>> }>('/maveric/tax-invoices');
+    const list = res.rows || [];
+    setRows(list);
+    if (list.length > 0 && !list.some((x) => String(x.id) === selectedId)) {
+      setSelectedId(String(list[0].id));
+    }
+  };
+
+  useEffect(() => {
+    void load();
+  }, []);
+
+  const selected = rows.find((r) => String(r.id) === selectedId);
+
+  const handleDelete = async () => {
+    if (!selected) return;
+    if (!remarks.trim()) {
+      notify('error', 'Mandatory delete remarks required (up to 200 characters).');
+      return;
+    }
+    setBusy(true);
+    try {
+      await apiPost(`/maveric/tax-invoices/${selected.id}/delete`, { remarks: remarks.trim() });
+      notify('success', `Tax Invoice ${String(selected.document_number)} deleted with audit remarks.`);
+      setRemarks('');
+      await load();
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Unable to delete Tax Invoice.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <MavericShellCard
+      title="Tax Invoice Delete"
+      subtitle="Select Tax Invoice from left register, review Tax Invoice Details, and enter mandatory 200-char audit remarks."
+    >
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        <div className="lg:col-span-4 space-y-2">
+          <div className="text-xs font-bold">Tax Invoice List for Delete</div>
+          <div className="border border-[#EBDCE2] dark:border-[#2D293E] rounded-lg overflow-hidden max-h-[420px] overflow-y-auto">
+            <table className="w-full text-xs text-left">
+              <thead className="sticky top-0 bg-[#FAF4F6] dark:bg-[#232032]">
+                <tr>
+                  <th className="px-2.5 py-2">Tax Inv No</th>
+                  <th className="px-2.5 py-2">Date</th>
+                  <th className="px-2.5 py-2">Last Mod Date</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[#F3E7EC] dark:divide-[#252134]">
+                {rows.map((r) => (
+                  <tr
+                    key={String(r.id)}
+                    onClick={() => setSelectedId(String(r.id))}
+                    className={`cursor-pointer ${
+                      String(r.id) === selectedId
+                        ? 'bg-[#189AB4] text-white'
+                        : 'hover:bg-[#FFF0F3] dark:hover:bg-[#261E2E]'
+                    }`}
+                  >
+                    <td className="px-2.5 py-1.5 font-mono font-semibold">{String(r.document_number)}</td>
+                    <td className="px-2.5 py-1.5 font-mono">{toDisplayDate(String(r.invoice_date))}</td>
+                    <td className="px-2.5 py-1.5 font-mono text-[11px]">{String(r.last_mod_date || r.invoice_date)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div className="lg:col-span-8 space-y-4">
+          <div className="space-y-2">
+            <div className="text-xs font-bold">Tax Invoice Details</div>
+            <div className="border border-[#EBDCE2] dark:border-[#2D293E] rounded-lg overflow-x-auto">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-[#FAF4F6] dark:bg-[#232032]">
+                  <tr>
+                    <th className="px-2.5 py-2">Tax Inv No</th>
+                    <th className="px-2.5 py-2">Buyer</th>
+                    <th className="px-2.5 py-2 text-right">Gross Wt.</th>
+                    <th className="px-2.5 py-2 text-right">Net Wt.</th>
+                    <th className="px-2.5 py-2 text-right">Taxable Value</th>
+                    <th className="px-2.5 py-2 text-right">Net Amt.</th>
+                    <th className="px-2.5 py-2">Proforma Inv No</th>
+                    <th className="px-2.5 py-2">Proforma Inv Date</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {selected ? (
+                    <tr>
+                      <td className="px-2.5 py-2 font-mono font-semibold">{String(selected.document_number)}</td>
+                      <td className="px-2.5 py-2">{String(selected.party_name || '')}</td>
+                      <td className="px-2.5 py-2 text-right font-mono">{Number(selected.gross_weight_mt || 0).toFixed(3)}</td>
+                      <td className="px-2.5 py-2 text-right font-mono">{Number(selected.net_weight_mt || selected.billed_qty_mt || 0).toFixed(3)}</td>
+                      <td className="px-2.5 py-2 text-right font-mono">{formatINR(Number(selected.taxable_value_inr || 0))}</td>
+                      <td className="px-2.5 py-2 text-right font-mono font-bold">{formatINR(Number(selected.total_invoice_inr || 0))}</td>
+                      <td className="px-2.5 py-2 font-mono">{String(selected.proforma_inv_no || '—')}</td>
+                      <td className="px-2.5 py-2 font-mono">{toDisplayDate(String(selected.proforma_inv_date || '')) || '—'}</td>
+                    </tr>
+                  ) : (
+                    <tr>
+                      <td colSpan={8} className="px-4 py-6 text-center text-[#6E5F73]">Select a Tax Invoice from the list.</td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <FieldRow label="Remarks" required>
+              <textarea
+                rows={4}
+                maxLength={200}
+                className={inputCls}
+                value={remarks}
+                onChange={(e) => setRemarks(e.target.value.slice(0, 200))}
+                placeholder="Enter deletion reason for audit log..."
+              />
+            </FieldRow>
+            <div className="text-xs font-semibold text-[#5A4C60] dark:text-[#C5B9CE]">
+              Character Inserted : {remarks.length} of 200
+            </div>
+          </div>
+
+          <div className="flex justify-center">
+            <button
+              type="button"
+              disabled={busy || !selected}
+              onClick={() => void handleDelete()}
+              className="inline-flex items-center gap-1.5 px-6 py-2 rounded-lg bg-[#E6324B] hover:bg-[#C81E45] text-white text-xs font-semibold disabled:opacity-45"
+            >
+              <Trash2 className="w-3.5 h-3.5" /> Delete
+            </button>
+          </div>
+        </div>
+      </div>
+    </MavericShellCard>
+  );
+}
+
+// ============================================================================
+// 17, 18, 19. PROCESS IRN / PROCESS MISC IRN / PROCESS DEBIT-CREDIT NOTE IRN
+// ============================================================================
+export function ProcessIrnPage({ mode }: { mode: 'invoice' | 'misc' | 'cdn' }) {
+  const { notify } = useAuth();
+  const [invDate, setInvDate] = useState('');
+  const [fromDate, setFromDate] = useState('');
+  const [toDate, setToDate] = useState('');
+  const [rows, setRows] = useState<Array<Record<string, unknown>>>([]);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [fileName, setFileName] = useState(
+    mode === 'invoice' ? 'IRN_TAXINV' : mode === 'misc' ? 'IRN_MISC_SALES' : 'IRN_DEBIT_CREDIT'
+  );
+  const [busy, setBusy] = useState(false);
+
+  const load = async () => {
+    const res = await apiGet<{ rows: Array<Record<string, unknown>> }>('/maveric/irn', {
+      mode,
+      date: mode === 'invoice' ? invDate : undefined,
+      fromDate: mode !== 'invoice' ? fromDate : undefined,
+      toDate: mode !== 'invoice' ? toDate : undefined,
+    });
+    setRows(res.rows || []);
+    setSelectedIds(new Set());
+  };
+
+  useEffect(() => {
+    void load();
+  }, [mode]);
+
+  const toggleId = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const handleProcess = async () => {
+    const ids = selectedIds.size > 0 ? Array.from(selectedIds) : rows.map((r) => String(r.id));
+    if (ids.length === 0) {
+      notify('error', 'No documents to process.');
+      return;
+    }
+    setBusy(true);
+    try {
+      const res = await apiPost<{ processed: number }>('/maveric/irn/process', { mode, ids });
+      notify('success', `Processed IRN for ${res.processed} record(s).`);
+      await load();
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Unable to process IRN.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleDownload = () => {
+    downloadExcelCsv(
+      fileName || 'IRN_EXPORT',
+      ['Invoice No', 'Date', 'Desc', 'Qty', 'UOM', 'Taxable Value', 'CGST', 'SGST', 'IGST', 'TCS', 'Net Value', 'IRN Status'],
+      rows.map((r) => [
+        String(r.invoice_no || ''),
+        String(r.inv_date || ''),
+        String(r.description || ''),
+        Number(r.qty || 0),
+        String(r.uom || ''),
+        Number(r.taxable_value || 0),
+        Number(r.cgst || 0),
+        Number(r.sgst || 0),
+        Number(r.igst || 0),
+        Number(r.tcs || 0),
+        Number(r.net_value || 0),
+        String(r.irn_status || r.status || ''),
+      ])
+    );
+  };
+
+  const titleMap = {
+    invoice: 'IRN Process',
+    misc: 'IRN Process - Misc. Sales',
+    cdn: 'IRN Process - Debit Note / Credit Note',
+  };
+
+  return (
+    <MavericShellCard
+      title={titleMap[mode]}
+      subtitle="E-Invoice IRN batch generation and NIC .xls export file download."
+    >
+      <div className="space-y-4">
+        {mode === 'invoice' ? (
+          <div className="flex flex-wrap items-end justify-center gap-3">
+            <FieldRow label="Tax Invoice Date (DD/MM/YYYY)" className="w-56">
+              <input
+                type="date"
+                className={monoInputCls}
+                value={invDate}
+                onChange={(e) => setInvDate(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') {
+                    e.preventDefault();
+                    void load();
+                  }
+                }}
+              />
+            </FieldRow>
+            <button type="button" onClick={() => void load()} className="px-4 py-1.5 rounded-lg bg-[#189AB4] text-white text-xs font-semibold">
+              Load Invoices
+            </button>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-end justify-center gap-3">
+            <FieldRow label="From Date (DD/MM/YYYY)" className="w-52">
+              <input type="date" className={monoInputCls} value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
+            </FieldRow>
+            <FieldRow label="To Date (DD/MM/YYYY)" className="w-52">
+              <input type="date" className={monoInputCls} value={toDate} onChange={(e) => setToDate(e.target.value)} />
+            </FieldRow>
+            <button type="button" onClick={() => void load()} className="px-4 py-1.5 rounded-lg bg-[#189AB4] text-white text-xs font-semibold">
+              Search
+            </button>
+          </div>
+        )}
+
+        <div className="border border-[#EBDCE2] dark:border-[#2D293E] rounded-lg overflow-x-auto">
+          <table className="w-full text-xs text-left">
+            <thead className="bg-[#FAF4F6] dark:bg-[#232032] text-[#5A4C60] dark:text-[#C5B9CE]">
+              <tr>
+                <th className="px-2.5 py-2 w-8">
+                  <input
+                    type="checkbox"
+                    checked={rows.length > 0 && selectedIds.size === rows.length}
+                    onChange={(e) => setSelectedIds(e.target.checked ? new Set(rows.map((r) => String(r.id))) : new Set())}
+                  />
+                </th>
+                <th className="px-2.5 py-2">Invoice No</th>
+                <th className="px-2.5 py-2">Date</th>
+                <th className="px-2.5 py-2">Desc</th>
+                <th className="px-2.5 py-2 text-right">Qty</th>
+                <th className="px-2.5 py-2">UOM</th>
+                <th className="px-2.5 py-2 text-right">Taxable Value</th>
+                <th className="px-2.5 py-2 text-right">CGST</th>
+                <th className="px-2.5 py-2 text-right">SGST</th>
+                <th className="px-2.5 py-2 text-right">IGST</th>
+                <th className="px-2.5 py-2 text-right">TCS</th>
+                <th className="px-2.5 py-2 text-right">Net Value</th>
+                <th className="px-2.5 py-2">Status</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#F3E7EC] dark:divide-[#252134]">
+              {rows.map((r) => {
+                const id = String(r.id);
+                return (
+                  <tr key={id}>
+                    <td className="px-2.5 py-2">
+                      <input type="checkbox" checked={selectedIds.has(id)} onChange={() => toggleId(id)} />
+                    </td>
+                    <td className="px-2.5 py-2 font-mono font-semibold text-[#189AB4]">{String(r.invoice_no)}</td>
+                    <td className="px-2.5 py-2 font-mono">{toDisplayDate(String(r.inv_date))}</td>
+                    <td className="px-2.5 py-2 truncate max-w-[200px]">{String(r.description || '')}</td>
+                    <td className="px-2.5 py-2 text-right font-mono">{Number(r.qty || 0)}</td>
+                    <td className="px-2.5 py-2">{String(r.uom || '')}</td>
+                    <td className="px-2.5 py-2 text-right font-mono">{Number(r.taxable_value || 0).toFixed(2)}</td>
+                    <td className="px-2.5 py-2 text-right font-mono">{Number(r.cgst || 0).toFixed(2)}</td>
+                    <td className="px-2.5 py-2 text-right font-mono">{Number(r.sgst || 0).toFixed(2)}</td>
+                    <td className="px-2.5 py-2 text-right font-mono">{Number(r.igst || 0).toFixed(2)}</td>
+                    <td className="px-2.5 py-2 text-right font-mono">{Number(r.tcs || 0).toFixed(2)}</td>
+                    <td className="px-2.5 py-2 text-right font-mono font-semibold">{Number(r.net_value || 0).toFixed(2)}</td>
+                    <td className="px-2.5 py-2 font-semibold">{String(r.irn_status || r.status || 'Pending')}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void handleProcess()}
+            className="inline-flex items-center gap-1.5 px-5 py-1.5 rounded-lg bg-[#E6324B] hover:bg-[#C81E45] text-white text-xs font-semibold"
+          >
+            <CheckSquare className="w-3.5 h-3.5" /> Process
+          </button>
+          <span className="text-xs font-semibold">File Name</span>
+          <div className="flex items-center gap-1.5">
+            <span className="font-mono text-xs px-2 py-1.5 rounded border border-[#DFCED6] dark:border-[#352F47]">C:\</span>
+            <input className={`${monoInputCls} w-44`} value={fileName} onChange={(e) => setFileName(e.target.value)} />
+            <span className="font-mono text-xs">.xls</span>
+          </div>
+          <button
+            type="button"
+            onClick={handleDownload}
+            className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg border border-[#DFCED6] dark:border-[#352F47] text-xs font-semibold hover:bg-[#FAF4F6] dark:hover:bg-[#252134]"
+          >
+            <Download className="w-3.5 h-3.5" /> Download
+          </button>
+        </div>
+      </div>
+    </MavericShellCard>
+  );
+}
+
+// ============================================================================
+// 20. APPLY TDS / TCS (BUYER LIST)
+// ============================================================================
+export function ApplyTdsTcsPage() {
+  const { notify } = useAuth();
+  const [rows, setRows] = useState<Array<Record<string, unknown>>>([]);
+  const [searchBuyer, setSearchBuyer] = useState('');
+  const [flagFilter, setFlagFilter] = useState('Select');
+  const [selectedCustomerId, setSelectedCustomerId] = useState('');
+  const [selectedBuyerName, setSelectedBuyerName] = useState('');
+  const [flagValue, setFlagValue] = useState<'TCS' | 'TDS' | 'None'>('None');
+  const [fileName, setFileName] = useState('BUYER_TDS_TCS');
+  const [busy, setBusy] = useState(false);
+
+  const load = async (q = searchBuyer, flag = flagFilter) => {
+    const res = await apiGet<{ rows: Array<Record<string, unknown>> }>('/maveric/tds-tcs-buyers', {
+      q,
+      flag: flag === 'Select' ? undefined : flag,
+    });
+    setRows(res.rows || []);
+  };
+
+  useEffect(() => {
+    void load('', 'Select');
+  }, []);
+
+  const handleSave = async () => {
+    if (!selectedCustomerId) {
+      notify('error', 'Click "Select" on a Buyer row first.');
+      return;
+    }
+    setBusy(true);
+    try {
+      await apiPost('/maveric/tds-tcs-buyers', { customer_id: selectedCustomerId, tds_tcs_flag: flagValue });
+      notify('success', `Updated ${selectedBuyerName} to ${flagValue}.`);
+      await load();
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Unable to save Buyer TDS/TCS.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <MavericShellCard
+      title="Buyer List — Apply TDS / TCS"
+      subtitle="Company: Bally · Assign 206C(1H) TCS / 194Q TDS / None flags across Bally Jute buyers."
+    >
+      <div className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-xs font-semibold">
+            <span>Company</span>
+            <span className="px-3 py-1 rounded border border-[#DFCED6] dark:border-[#352F47] font-bold text-[#189AB4]">Bally</span>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-semibold">Search Buyer</span>
+            <input
+              className={`${inputCls} w-56`}
+              value={searchBuyer}
+              onChange={(e) => {
+                setSearchBuyer(e.target.value);
+                void load(e.target.value, flagFilter);
+              }}
+              placeholder="Buyer name or code..."
+            />
+            <select
+              className={`${inputCls} w-32`}
+              value={flagFilter}
+              onChange={(e) => {
+                setFlagFilter(e.target.value);
+                void load(searchBuyer, e.target.value);
+              }}
+            >
+              <option value="Select">Select</option>
+              <option value="TCS">TCS</option>
+              <option value="TDS">TDS</option>
+              <option value="None">None</option>
+            </select>
+          </div>
+        </div>
+
+        <div className="border border-[#EBDCE2] dark:border-[#2D293E] rounded-lg overflow-hidden max-h-[360px] overflow-y-auto">
+          <table className="w-full text-xs text-left">
+            <thead className="sticky top-0 bg-[#FAF4F6] dark:bg-[#232032] text-[#5A4C60] dark:text-[#C5B9CE]">
+              <tr>
+                <th className="px-3 py-2">Buyer Code</th>
+                <th className="px-3 py-2">Buyer Name</th>
+                <th className="px-3 py-2 text-right">Sale</th>
+                <th className="px-3 py-2">TCS / TDS</th>
+                <th className="px-3 py-2">Select</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[#F3E7EC] dark:divide-[#252134]">
+              {rows.map((r) => (
+                <tr key={String(r.id)} className={selectedCustomerId === String(r.id) ? 'bg-[#FFF0F3] dark:bg-[#2A1C28]' : ''}>
+                  <td className="px-3 py-2 font-mono font-semibold">{String(r.buyer_code)}</td>
+                  <td className="px-3 py-2 font-medium">{String(r.buyer_name)}</td>
+                  <td className="px-3 py-2 text-right font-mono tabular-nums">{Number(r.sale || 0).toFixed(2)}</td>
+                  <td className="px-3 py-2 font-mono font-semibold">{String(r.tds_tcs_flag || 'None')}</td>
+                  <td className="px-3 py-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setSelectedCustomerId(String(r.id));
+                        setSelectedBuyerName(String(r.buyer_name));
+                        setFlagValue((String(r.tds_tcs_flag || 'None') as 'TCS' | 'TDS' | 'None'));
+                      }}
+                      className="text-[#189AB4] underline font-semibold"
+                    >
+                      Select
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="pt-2 border-t border-[#EBDCE2] dark:border-[#2D293E] flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-4 text-xs">
+            <span className="font-semibold">Buyer Name: <span className="text-[#E6324B] font-bold">{selectedBuyerName || '—'}</span></span>
+            {(['TCS', 'TDS', 'None'] as const).map((opt) => (
+              <label key={opt} className="inline-flex items-center gap-1.5 font-semibold cursor-pointer">
+                <input type="radio" name="tdsTcsFlag" checked={flagValue === opt} onChange={() => setFlagValue(opt)} />
+                {opt}
+              </label>
+            ))}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" disabled={busy} onClick={() => void handleSave()} className="px-5 py-1.5 rounded-lg bg-[#E6324B] hover:bg-[#C81E45] text-white text-xs font-semibold">
+              Save
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setSelectedCustomerId('');
+                setSelectedBuyerName('');
+                setFlagValue('None');
+              }}
+              className="px-4 py-1.5 rounded-lg border border-[#DFCED6] dark:border-[#352F47] text-xs font-semibold"
+            >
+              Clear
+            </button>
+            <input className={`${monoInputCls} w-36`} value={fileName} onChange={(e) => setFileName(e.target.value)} />
+            <button
+              type="button"
+              onClick={() =>
+                downloadExcelCsv(
+                  fileName || 'BUYER_TDS_TCS',
+                  ['Buyer Code', 'Buyer Name', 'Cumulative Sale (INR)', 'TCS / TDS'],
+                  rows.map((r) => [String(r.buyer_code), String(r.buyer_name), Number(r.sale || 0), String(r.tds_tcs_flag || 'None')])
+                )
+              }
+              className="inline-flex items-center gap-1 px-4 py-1.5 rounded-lg border border-[#DFCED6] dark:border-[#352F47] text-xs font-semibold"
+            >
+              <Download className="w-3.5 h-3.5" /> Download
+            </button>
+          </div>
+        </div>
+      </div>
+    </MavericShellCard>
+  );
+}
+
+// ============================================================================
+// 21. TAX INVOICE PRINT WIN (MULTI-COPY PRINT PREVIEW)
+// ============================================================================
+const WIN_COPIES = [
+  "ACCOUNT'S COPY",
+  "ORIGINAL BUYER'S COPY",
+  "TRANSPORTER'S COPY",
+  'HEAD OFFICE COPY',
+  'TRIPLICATE FOR ASSESSEE COPY',
+  'QUADRUPLICATE FOR ASSESSEE COPY',
+];
+
+export function TaxInvoicePrintWinPage() {
+  const { notify } = useAuth();
+  const [saleType, setSaleType] = useState<'Local' | 'Government' | 'Export'>('Local');
+  const [selectedCopies, setSelectedCopies] = useState<string[]>([
+    "ACCOUNT'S COPY",
+    "ORIGINAL BUYER'S COPY",
+    "TRANSPORTER'S COPY",
+    'HEAD OFFICE COPY',
+  ]);
+  const [invoiceRange, setInvoiceRange] = useState('');
+  const [invoices, setInvoices] = useState<Array<Record<string, unknown>>>([]);
+
+  const toggleCopy = (copy: string) => {
+    setSelectedCopies((prev) => (prev.includes(copy) ? prev.filter((c) => c !== copy) : [...prev, copy]));
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (selectedCopies.length === 0) {
+      notify('error', 'Select at least one Tax Invoice copy type.');
+      return;
+    }
+    try {
+      const res = await apiGet<{ invoices: Array<Record<string, unknown>> }>('/maveric/print/tax-invoices', {
+        saleType,
+        range: invoiceRange,
+      });
+      setInvoices(res.invoices || []);
+      notify('success', `Prepared ${res.invoices?.length || 0} invoice(s) × ${selectedCopies.length} copy type(s).`);
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Unable to prepare invoices.');
+    }
+  };
+
+  return (
+    <MavericShellCard
+      title="Tax Invoice Print Win"
+      subtitle="Multi-copy Windows Tax Invoice Print across Local, Government and Export channels."
+      rightSlot={
+        invoices.length > 0 && (
+          <button
+            type="button"
+            onClick={() => window.print()}
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#E6324B] hover:bg-[#C81E45] text-white text-xs font-semibold no-print"
+          >
+            <Printer className="w-3.5 h-3.5" /> Print All Copies
+          </button>
+        )
+      }
+    >
+      <div className="space-y-5">
+        <form onSubmit={handleSubmit} className="max-w-3xl mx-auto space-y-4 no-print">
+          <div className="flex items-center justify-center gap-10 text-xs font-semibold">
+            {(['Local', 'Government', 'Export'] as const).map((t) => (
+              <label key={t} className="inline-flex items-center gap-2 cursor-pointer">
+                <input type="radio" name="winSaleType" checked={saleType === t} onChange={() => setSaleType(t)} />
+                {t}
+              </label>
+            ))}
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
+            {WIN_COPIES.map((copy) => (
+              <label key={copy} className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                <input type="checkbox" checked={selectedCopies.includes(copy)} onChange={() => toggleCopy(copy)} />
+                {copy}
+              </label>
+            ))}
+          </div>
+
+          <div className="max-w-md mx-auto space-y-1.5">
+            <div className="flex items-center gap-3">
+              <label className="text-xs font-semibold shrink-0">Invoice No</label>
+              <input
+                className={monoInputCls}
+                value={invoiceRange}
+                onChange={(e) => setInvoiceRange(e.target.value)}
+                placeholder="Blank for all, or e.g 1,2,5 OR 1-5"
+              />
+            </div>
+            <div className="text-center text-[11px] text-[#6E5F73]">e.g 1,2,5 OR 1-5</div>
+          </div>
+
+          <div className="flex justify-center">
+            <button type="submit" className="px-6 py-1.5 rounded-lg bg-[#E6324B] hover:bg-[#C81E45] text-white text-xs font-semibold">
+              Submit
+            </button>
+          </div>
+        </form>
+
+        {invoices.length > 0 && (
+          <div className="space-y-6">
+            {invoices.map((inv) =>
+              selectedCopies.map((copyLabel) => (
+                <div
+                  key={`${String(inv.id)}-${copyLabel}`}
+                  className="border border-[#DFCED6] dark:border-[#352F47] rounded-xl p-5 bg-white dark:bg-[#14121C] text-xs space-y-3 break-after-page"
+                >
+                  <div className="flex justify-between items-start border-b border-[#EBDCE2] dark:border-[#2D293E] pb-2.5">
+                    <div>
+                      <div className="text-sm font-bold">BALLY JUTE COMPANY LIMITED</div>
+                      <div className="text-[#6E5F73]">5, G. T. Road (North), Bally, Howrah – 711201, West Bengal</div>
+                      <div className="font-mono text-[11px]">GSTIN: 19AABCB1948E1Z6 · State Code: 19</div>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-[11px] font-bold uppercase text-[#E6324B]">{copyLabel}</div>
+                      <div className="font-mono font-bold text-sm">TAX INVOICE: {String(inv.document_number)}</div>
+                      <div className="font-mono">Date: {toDisplayDate(String(inv.invoice_date))}</div>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-4">
+                    <div>
+                      <div className="font-bold">Buyer / Party</div>
+                      <div className="font-semibold">{String(inv.party_name || '')}</div>
+                      <div>{String(inv.party_address || inv.cust_address || '')}</div>
+                      <div className="font-mono">GSTIN: {String(inv.party_gstin || inv.cust_gstin || '—')}</div>
+                    </div>
+                    <div className="font-mono space-y-0.5 text-right">
+                      <div>Channel: {saleType}</div>
+                      <div>Contract: {String(inv.our_contract_no || '—')}</div>
+                      <div>Lorry Pass: {String(inv.lorry_pass_no || '—')}</div>
+                      <div>WayBill: {String(inv.waybill_no || 'Pending')}</div>
+                    </div>
+                  </div>
+
+                  <div className="border-t border-[#EBDCE2] dark:border-[#2D293E] pt-2 flex justify-between font-mono">
+                    <span>
+                      <FileText className="w-3.5 h-3.5 inline mr-1 text-[#189AB4]" />
+                      {String(inv.quality_name || inv.prod_name || '')} · HSN {String(inv.hsn_code || inv.prod_hsn || '63051040')} · {Number(inv.net_weight_mt || inv.billed_qty_mt || 0).toFixed(3)} MT
+                    </span>
+                    <span className="font-bold text-sm">Total: {formatINR(Number(inv.total_invoice_inr || 0))}</span>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        )}
+      </div>
+    </MavericShellCard>
+  );
+}

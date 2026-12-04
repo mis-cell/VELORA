@@ -72,20 +72,47 @@ function syncModulesAndDefaultPermissions(): void {
     grantSet('role-director', (_c, p) => p !== 'ADMIN', mgrActions);
     grantSet('role-md', (_c, p) => p !== 'ADMIN', mgrActions);
     grantSet('role-gm', (_c, p) => p !== 'ADMIN', mgrActions);
-    grantSet('role-sales-mgr', (_c, p) => ['EXEC', 'MASTER', 'CRM', 'CONTRACTS', 'TRADE', 'FINANCE', 'ANALYTICS'].includes(p), mgrActions);
-    grantSet('role-sales-exec', (_c, p) => ['EXEC', 'CRM', 'CONTRACTS'].includes(p), opsStandard);
-    grantSet('role-contract-exec', (_c, p) => ['EXEC', 'MASTER', 'CONTRACTS', 'TRADE'].includes(p), opsStandard);
-    grantSet('role-dispatch-mgr', (_c, p) => ['EXEC', 'LOGISTICS', 'PROD_INV', 'CONTRACTS', 'TRADE'].includes(p), mgrActions);
+    grantSet('role-sales-mgr', (_c, p) => ['EXEC', 'MAVERIC', 'MASTER', 'CRM', 'CONTRACTS', 'TRADE', 'FINANCE', 'ANALYTICS'].includes(p), mgrActions);
+    grantSet('role-sales-exec', (_c, p) => ['EXEC', 'MAVERIC', 'CRM', 'CONTRACTS'].includes(p), opsStandard);
+    grantSet('role-contract-exec', (_c, p) => ['EXEC', 'MAVERIC', 'MASTER', 'CONTRACTS', 'TRADE'].includes(p), opsStandard);
+    grantSet('role-dispatch-mgr', (_c, p) => ['EXEC', 'MAVERIC', 'LOGISTICS', 'PROD_INV', 'CONTRACTS', 'TRADE'].includes(p), mgrActions);
     grantSet('role-dispatch-exec', (_c, p) => ['LOGISTICS', 'PROD_INV'].includes(p), opsStandard);
     grantSet('role-prod-mgr', (_c, p) => ['EXEC', 'PROD_INV', 'QUALITY'].includes(p), mgrActions);
     grantSet('role-inv-mgr', (_c, p) => ['EXEC', 'MASTER', 'PROD_INV', 'LOGISTICS'].includes(p), mgrActions);
     grantSet('role-qual-mgr', (_c, p) => ['EXEC', 'QUALITY', 'PROD_INV', 'TRADE'].includes(p), mgrActions);
-    grantSet('role-acc-mgr', (_c, p) => ['EXEC', 'FINANCE', 'CONTRACTS', 'ANALYTICS'].includes(p), mgrActions);
-    grantSet('role-acc-exec', (_c, p) => ['FINANCE'].includes(p), [...opsStandard, 'view_financial']);
-    grantSet('role-export-mgr', (_c, p) => ['EXEC', 'TRADE', 'CONTRACTS', 'LOGISTICS', 'FINANCE', 'ANALYTICS'].includes(p), mgrActions);
+    grantSet('role-acc-mgr', (_c, p) => ['EXEC', 'MAVERIC', 'FINANCE', 'CONTRACTS', 'ANALYTICS'].includes(p), mgrActions);
+    grantSet('role-acc-exec', (_c, p) => ['MAVERIC', 'FINANCE'].includes(p), [...opsStandard, 'view_financial']);
+    grantSet('role-export-mgr', (_c, p) => ['EXEC', 'MAVERIC', 'TRADE', 'CONTRACTS', 'LOGISTICS', 'FINANCE', 'ANALYTICS'].includes(p), mgrActions);
     grantSet('role-mis-exec', (_c, p) => ['EXEC', 'ANALYTICS'].includes(p), [...readActions, 'view_financial']);
     grantSet('role-auditor', (_c, p) => p !== 'ADMIN', [...readActions, 'view_audit', 'view_financial']);
     grantSet('role-readonly', (c) => ['EXEC_DASHBOARD', 'CONTRACTS_SALES', 'BI_MIS_REPORTS'].includes(c), ['access', 'view']);
+  } else {
+    // Incremental permission sync for newly added modules on existing databases
+    const insertRp = db.prepare(
+      `INSERT OR IGNORE INTO role_permissions (id, role_id, module_code, action, granted) VALUES (?, ?, ?, ?, 1)`
+    );
+    const hasModRp = db.prepare(`SELECT COUNT(*) AS cnt FROM role_permissions WHERE module_code = ?`);
+    const allActions = PERMISSION_ACTIONS.map((a) => a.key);
+    const opsStandard = ['access', 'view', 'add', 'edit', 'update', 'print', 'export_excel', 'export_pdf', 'export_csv', 'upload_attachment', 'download_attachment'];
+    const mgrActions = [...opsStandard, 'approve', 'reject', 'cancel', 'close', 'view_financial', 'view_audit'];
+    const readActions = ['access', 'view', 'print', 'export_excel', 'export_pdf', 'export_csv', 'download_attachment'];
+
+    for (const sub of ALL_SUBMODULES) {
+      const cnt = (hasModRp.get(sub.code) as { cnt: number }).cnt;
+      if (cnt > 0) continue;
+      for (const act of allActions) insertRp.run(crypto.randomUUID(), 'role-admin', sub.code, act);
+      if (sub.parentCode === 'MAVERIC') {
+        for (const rId of ['role-director', 'role-md', 'role-gm', 'role-sales-mgr', 'role-dispatch-mgr', 'role-acc-mgr', 'role-export-mgr']) {
+          for (const act of mgrActions) insertRp.run(crypto.randomUUID(), rId, sub.code, act);
+        }
+        for (const rId of ['role-sales-exec', 'role-contract-exec', 'role-acc-exec']) {
+          for (const act of opsStandard) insertRp.run(crypto.randomUUID(), rId, sub.code, act);
+        }
+        for (const act of [...readActions, 'view_audit', 'view_financial']) {
+          insertRp.run(crypto.randomUUID(), 'role-auditor', sub.code, act);
+        }
+      }
+    }
   }
 }
 
@@ -786,6 +813,149 @@ export function seedEnterpriseDatabase(): void {
       ).run();
     });
   }
+
+  // Idempotent MAVERIC Transaction Parity Seed (Safe for both fresh and existing databases)
+  const allocCount = (db.prepare(`SELECT COUNT(*) AS cnt FROM sales_allocations`).get() as { cnt: number }).cnt;
+  if (allocCount === 0) {
+    runInTransaction((tx) => {
+      // Enrich customers with MAVERIC TDS/TCS, Above-50L & GST state code fields
+      tx.prepare(`UPDATE customers SET gst_state_code = substr(gstin, 1, 2) WHERE gst_state_code IS NULL AND gstin IS NOT NULL AND length(gstin) >= 2`).run();
+      tx.prepare(`UPDATE customers SET address = city || ', ' || state WHERE address IS NULL`).run();
+      tx.prepare(
+        `UPDATE customers SET cumulative_sale_inr = COALESCE(NULLIF(cumulative_sale_inr, 0), credit_exposure_inr),
+                              is_above_50l = CASE WHEN COALESCE(NULLIF(cumulative_sale_inr, 0), credit_exposure_inr) >= 5000000 THEN 1 ELSE 0 END,
+                              tds_tcs_flag = CASE WHEN segment = 'Government' THEN 'TDS' WHEN segment = 'Domestic' THEN 'TCS' ELSE 'None' END`
+      ).run();
+
+      // Enrich existing invoices with MAVERIC fields if missing
+      tx.prepare(
+        `UPDATE sales_invoices SET
+          net_weight_mt = CASE WHEN net_weight_mt = 0 THEN billed_qty_mt ELSE net_weight_mt END,
+          gross_weight_mt = CASE WHEN gross_weight_mt = 0 THEN ROUND(billed_qty_mt * 1.018, 3) ELSE gross_weight_mt END,
+          material_value = CASE WHEN material_value = 0 THEN gross_value_inr ELSE material_value END,
+          rate_value = CASE WHEN rate_value = 0 THEN rate_per_mt ELSE rate_value END,
+          no_of_unit = CASE WHEN no_of_unit = 0 THEN ROUND(billed_qty_mt / 0.29, 0) ELSE no_of_unit END,
+          cgst_pct = CASE WHEN cgst_inr > 0 AND cgst_pct = 0 THEN 2.5 ELSE cgst_pct END,
+          sgst_pct = CASE WHEN sgst_inr > 0 AND sgst_pct = 0 THEN 2.5 ELSE sgst_pct END,
+          igst_pct = CASE WHEN igst_inr > 0 AND igst_pct = 0 THEN 5.0 ELSE igst_pct END,
+          last_mod_date = COALESCE(last_mod_date, invoice_date || ' 11:54 AM')`
+      ).run();
+
+      // Seed Sales Allocations (G/26-27/...)
+      tx.prepare(
+        `INSERT OR IGNORE INTO sales_allocations (
+          id, company_id, mill_id, allocation_no, allocation_date, sale_type, broker_id, broker_name,
+          customer_id, buyer_name, product_id, buyer_quality, packing_not_decided, packing_id, packing_code, packing_name,
+          buyer_description, mill_advice, mill_packing, quantity, quantity_uom, manual_entry, converted_qty, converted_uom,
+          weight_mt, basic_price, basic_price_uom, actual_price, per_100_uom, rate_per_mt,
+          remarks, due_date, authorised_by_ho, created_by
+        ) VALUES
+          ('alloc-1', 'comp-bjcl', 'mill-bally', 'G/26-27/00290', '2026-11-18', 'Local', 'brk-mehta', 'Mehta Commercial Fibre Agency',
+           'cust-krishi', 'Krishi Agro Commodities Pvt Ltd', 'prod-bt580', 'B-Twill Sacking Bags 580g (50kg Foodgrain)', 0, 'pkg-btwill', 'PK-BTW500', 'B-Twill 500-Bag Iron-Bound Bale',
+           '580g Foodgrain Sacking Standard', 'Standard Blue Stripe', '500 Bags / Iron Hoop', 400, 'Bales', 0, 116.0, 'M.Ton',
+           116.0, 118500, 'M.Ton', 5925, 'Per 100', 118500, 'November domestic delivery lot', '2026-12-15', 1, 'admin'),
+          ('alloc-2', 'comp-bjcl', 'mill-bally', 'G/26-27/00291', '2026-11-24', 'Export', 'brk-euro', 'Mercantile Euro-Jute Associates',
+           'cust-rotterdam', 'Rotterdam EcoPack Fibre BV', 'prod-hes10', 'Hessian Cloth 10oz / 40" Export Prime', 0, 'pkg-hessian', 'PK-HES2000', 'Hessian 2000-Yard Hydraulic Bale',
+           'EU Food-Grade Hessian 10oz/40"', 'Hydrocarbon-free batching oil', 'Export Poly-Wrapped Roll', 200, 'Rolls', 0, 104.0, 'M.Ton',
+           104.0, 134000, 'M.Ton', 6968, 'Per 100', 134000, 'FOB Kolkata containerised shipment', '2026-12-28', 1, 'admin'),
+          ('alloc-3', 'comp-bjcl', 'mill-bally', 'G/26-27/00292', '2026-12-01', 'Government', 'brk-sarda', 'Sarda Brothers Gunny Exchange',
+           'cust-fci', 'Food Corporation of India (Punjab Region)', 'prod-bt580', 'B-Twill Sacking Bags 580g (50kg Foodgrain)', 0, 'pkg-btwill', 'PK-BTW500', 'B-Twill 500-Bag Iron-Bound Bale',
+           'FCI Rabi Procurement Packaging', 'BIS IS 12650 DQA Stamped', '500 Bags / Bale', 500, 'Bales', 0, 145.0, 'M.Ton',
+           145.0, 118500, 'M.Ton', 5925, 'Per 100', 118500, 'PCSO linked allocation', '2026-12-30', 1, 'admin')`
+      ).run();
+
+      // Seed Proforma Invoices (H/26-27/...)
+      tx.prepare(
+        `INSERT OR IGNORE INTO proforma_invoices (
+          id, company_id, mill_id, prof_inv_no, prof_inv_date, sale_type, sdo_no, pdo_no, pdo_date,
+          contract_id, our_contract_no, contract_date, allocation_id, allocation_no, allocation_date,
+          customer_id, party_name, is_nafed, party_address, city, state, shipping_address,
+          broker_id, broker_name, product_id, quality_name, party_quality_name,
+          net_weight_mt, gross_weight_mt, packing_code, packing_name, quantity, qty_uom,
+          total_material_value, rate, rate_per_uom, meters, basic_amount, cess_amount, special_amount,
+          gst_percent, cgst_rate, cgst_amount, sgst_rate, sgst_amount, igst_rate, igst_amount,
+          additional_tax, lorry_hire, fob_value, bank_charges, discount, net_amount,
+          manual_do, remarks, authorised_by_ho, created_by
+        ) VALUES
+          ('prof-1', 'comp-bjcl', 'mill-bally', 'H/26-27/00309', '2026-11-26', 'Local', 'SDO/26-27/114', 'PDO/26-27/088', '2026-11-26',
+           'con-2', 'SD/26-27/000002', '2026-07-25', 'alloc-1', 'G/26-27/00290', '2026-11-18',
+           'cust-krishi', 'Krishi Agro Commodities Pvt Ltd', 0, 'Plot 42, APMC Market Yard, Vashi', 'Mumbai', 'Maharashtra', 'Navi Mumbai Agro Park',
+           'brk-mehta', 'Mehta Commercial Fibre Agency', 'prod-bt580', 'B-Twill Sacking Bags 580g (50kg Foodgrain)', 'B-Twill 580g Foodgrain',
+           58.0, 59.04, 'PK-BTW500', 'B-Twill 500-Bag Iron-Bound Bale', 200, 'Bales',
+           6873000, 118500, 'M.Ton', 0, 6873000, 0, 0,
+           5.0, 0, 0, 0, 0, 5.0, 343650,
+           0, 42000, 0, 0, 0, 7258650,
+           'No', 'Lorry Pass authorised for Gate 2 loading', 1, 'admin'),
+          ('prof-2', 'comp-bjcl', 'mill-bally', 'H/26-27/00310', '2026-12-01', 'Export', 'SDO/26-27/118', 'PDO/26-27/092', '2026-12-01',
+           'con-3', 'SD/26-27/000003', '2026-08-12', 'alloc-2', 'G/26-27/00291', '2026-11-24',
+           'cust-rotterdam', 'Rotterdam EcoPack Fibre BV', 0, 'Maasvlakte Logistics Park, Gate 7', 'Rotterdam', 'South Holland', 'Kolkata Dock System — Haldia Berth 4',
+           'brk-euro', 'Mercantile Euro-Jute Associates', 'prod-hes10', 'Hessian Cloth 10oz / 40" Export Prime', 'Hessian 10oz/40" HC-Free',
+           52.0, 52.85, 'PK-HES2000', 'Hessian 2000-Yard Hydraulic Bale', 100, 'Rolls',
+           6968000, 134000, 'M.Ton', 91440, 6968000, 0, 0,
+           0, 0, 0, 0, 0, 0, 0,
+           0, 0, 6968000, 0, 0, 6968000,
+           'No', 'Export LUT container loading instruction', 1, 'admin')`
+      ).run();
+
+      // Seed IW & Container Rent Entries
+      tx.prepare(
+        `INSERT OR IGNORE INTO iw_entries (
+          id, company_id, mill_id, invoice_id, inv_no, inv_date, no_of_bales, debit_note_no, iw_no, container_no,
+          iw_tax_inv1, iw_tax_date, iw_value, container_inv_no, container_inv_date, container_value, cont_reverse
+        ) VALUES
+          ('iw-1', 'comp-bjcl', 'mill-bally', 'inv-5', 'INV/26-27/000005', '2026-10-20', 48, 'DN/2026/0782', 'SHM26021044', 'CXNU1115263',
+           'IW/26-27/041', '2026-10-22', 24500, 'CR/26-27/011', '2026-10-24', 8200, 0),
+          ('iw-2', 'comp-bjcl', 'mill-bally', 'inv-5', 'INV/26-27/000005', '2026-10-20', 48, 'DN/2026/0783', 'SHM26021044', 'CXNU1535179',
+           'IW/26-27/042', '2026-10-22', 24500, 'CR/26-27/012', '2026-10-24', 8200, 0),
+          ('iw-3', 'comp-bjcl', 'mill-bally', 'inv-6', 'INV/26-27/000006', '2026-11-12', 65, 'DN/2026/0791', 'SHM26021970', 'CXNU1982578',
+           '', '', 0, '', '', 0, 0)`
+      ).run();
+
+      // Seed Freight Entries
+      tx.prepare(
+        `INSERT OR IGNORE INTO freight_entries (
+          id, company_id, iw_no, iw_tax_invoice_no, iw_tax_invoice_date, no_of_cont,
+          total_value, total_cgst, total_sgst, total_reverse_value, lines_json
+        ) VALUES
+          ('frt-1', 'comp-bjcl', 'SHM26021044', 'IW/26-27/041', '2026-10-22', 2,
+           49000, 4410, 4410, 0,
+           '[{"hsn":"996511","desc":"Container Haulage Bally Mill to Haldia Port","tax_pct":18,"fix":0,"value":36000,"cgst":3240,"sgst":3240,"reverse":"No","reverse_value":0},{"hsn":"996719","desc":"Terminal Handling & THC","tax_pct":18,"fix":0,"value":13000,"cgst":1170,"sgst":1170,"reverse":"No","reverse_value":0}]')`
+      ).run();
+
+      // Seed JC TDS (GSTR 7) Entries
+      tx.prepare(
+        `INSERT OR IGNORE INTO jc_tds_entries (
+          id, company_id, group_name, group_code, gstn_no, tds_year, tds_month, last_date_of_month,
+          taxable_value, tds_cgst, tds_sgst, tds_igst, total_amount
+        ) VALUES
+          ('jctds-1', 'comp-bjcl', 'Food Corporation of India (Punjab)', 'GRP-FCI', '03AAACF0365N1Z2', 2026, 10, '2026-10-31',
+           6976190, 0, 0, 139523.80, 139523.80),
+          ('jctds-2', 'comp-bjcl', 'PUNSUP Chandigarh', 'GRP-PUNSUP', '03AAACP7841E1Z9', 2026, 11, '2026-11-30',
+           12774667, 0, 0, 255493.34, 255493.34)`
+      ).run();
+
+      // Seed Export ARN No Entries
+      tx.prepare(
+        `INSERT OR IGNORE INTO export_arn_entries (id, company_id, arn_no, effective_date, status)
+         VALUES
+          ('arn-1', 'comp-bjcl', 'AD1903250146247', '2025-03-12', 'Active'),
+          ('arn-2', 'comp-bjcl', 'AD190326009213D', '2026-03-11', 'Active')`
+      ).run();
+
+      // Seed Pack Stock Entries
+      tx.prepare(
+        `INSERT OR IGNORE INTO pack_stock_entries (
+          id, company_id, stock_date, quality_group, product_id, quality_name, packing_code, packing_name,
+          unit_qty, unit_uom, gross_weight_mt, pack_sheet_weight_mt, quantity_myp, qty_myp_uom
+        ) VALUES
+          ('pkst-1', 'comp-bjcl', '2026-11-30', 'Sacking', 'prod-bt580', 'B-Twill Sacking Bags 580g (50kg Foodgrain)', 'PK-BTW500', 'B-Twill 500-Bag Iron-Bound Bale',
+           185, 'Bales', 54.48, 0.83, 53.65, 'M.Ton'),
+          ('pkst-2', 'comp-bjcl', '2026-11-30', 'Hessian', 'prod-hes10', 'Hessian Cloth 10oz / 40" Export Prime', 'PK-HES2000', 'Hessian 2000-Yard Hydraulic Bale',
+           92, 'Rolls', 48.62, 0.78, 47.84, 'M.Ton')`
+      ).run();
+    });
+  }
+
 
   // Provision default Super Administrator (Admin / Admin@1234, overrideable via VELORA_ADMIN_PASSWORD)
   const adminPass = (process.env.VELORA_ADMIN_PASSWORD || 'Admin@1234').trim();

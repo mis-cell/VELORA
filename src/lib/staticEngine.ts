@@ -210,12 +210,12 @@ function createInitialState(): StaticState {
         { id: 'ter-eu', code: 'TER-EU', name: 'European Union & UK Export', region: 'Export Europe', state: 'Rotterdam', country: 'Netherlands', manager_name: 'Ananya Bose', status: 'Active' },
       ],
       customers: [
-        { id: 'cust-fci', code: 'CUST-FCI-PB', name: 'Food Corporation of India (Punjab)', segment: 'Government', gstin: '03AAACF0365N1Z2', state: 'Punjab', city: 'Ludhiana', credit_limit_inr: 150000000, credit_exposure_inr: 7325000, status: 'Active' },
-        { id: 'cust-punjab', code: 'CUST-PUNSUP', name: 'Punjab State Civil Supplies Corp (PUNSUP)', segment: 'Government', gstin: '03AAACP7841E1Z9', state: 'Punjab', city: 'Patiala', credit_limit_inr: 120000000, credit_exposure_inr: 13413400, status: 'Active' },
-        { id: 'cust-krishi', code: 'CUST-KRISHI', name: 'Krishi Agro Commodities Pvt Ltd', segment: 'Domestic', gstin: '27AABCK9912G1Z4', state: 'Maharashtra', city: 'Navi Mumbai', credit_limit_inr: 45000000, credit_exposure_inr: 8266944, status: 'Active' },
-        { id: 'cust-shree', code: 'CUST-SHREE', name: 'Shree Ganesh Sugar & Grain Mills', segment: 'Domestic', gstin: '09AABCS4410H1Z1', state: 'Uttar Pradesh', city: 'Kanpur', credit_limit_inr: 35000000, credit_exposure_inr: 7295020, status: 'Active' },
-        { id: 'cust-rotterdam', code: 'CUST-EU-RTM', name: 'Rotterdam EcoPack BV', segment: 'Export', gstin: 'EX-NL-884102', state: 'South Holland', city: 'Rotterdam', credit_limit_inr: 80000000, credit_exposure_inr: 10818000, status: 'Active' },
-        { id: 'cust-uktex', code: 'CUST-UK-TEX', name: 'Caledonia Natural Textiles Ltd', segment: 'Export', gstin: 'EX-GB-552109', state: 'Suffolk', city: 'Felixstowe', credit_limit_inr: 70000000, credit_exposure_inr: 11994150, status: 'Active' },
+        { id: 'cust-fci', code: 'CUST-FCI-PB', name: 'Food Corporation of India (Punjab)', segment: 'Government', gstin: '03AAACF0365N1Z2', gst_state_code: '03', state: 'Punjab', city: 'Ludhiana', address: 'Ludhiana, Punjab', credit_limit_inr: 150000000, credit_exposure_inr: 7325000, cumulative_sale_inr: 53182500, is_above_50l: 1, tds_tcs_flag: 'TDS', status: 'Active' },
+        { id: 'cust-punjab', code: 'CUST-PUNSUP', name: 'Punjab State Civil Supplies Corp (PUNSUP)', segment: 'Government', gstin: '03AAACP7841E1Z9', gst_state_code: '03', state: 'Punjab', city: 'Patiala', address: 'Patiala, Punjab', credit_limit_inr: 120000000, credit_exposure_inr: 13413400, cumulative_sale_inr: 39413400, is_above_50l: 1, tds_tcs_flag: 'TDS', status: 'Active' },
+        { id: 'cust-krishi', code: 'CUST-KRISHI', name: 'Krishi Agro Commodities Pvt Ltd', segment: 'Domestic', gstin: '27AABCK9912G1Z4', gst_state_code: '27', state: 'Maharashtra', city: 'Navi Mumbai', address: 'Navi Mumbai, Maharashtra', credit_limit_inr: 45000000, credit_exposure_inr: 8266944, cumulative_sale_inr: 29266944, is_above_50l: 1, tds_tcs_flag: 'TCS', status: 'Active' },
+        { id: 'cust-shree', code: 'CUST-SHREE', name: 'Shree Ganesh Sugar & Grain Mills', segment: 'Domestic', gstin: '09AABCS4410H1Z1', gst_state_code: '09', state: 'Uttar Pradesh', city: 'Kanpur', address: 'Kanpur, Uttar Pradesh', credit_limit_inr: 35000000, credit_exposure_inr: 7295020, cumulative_sale_inr: 19795020, is_above_50l: 1, tds_tcs_flag: 'TCS', status: 'Active' },
+        { id: 'cust-rotterdam', code: 'CUST-EU-RTM', name: 'Rotterdam EcoPack BV', segment: 'Export', gstin: 'EX-NL-884102', gst_state_code: '', state: 'South Holland', city: 'Rotterdam', address: 'Rotterdam, Netherlands', credit_limit_inr: 80000000, credit_exposure_inr: 10818000, cumulative_sale_inr: 28818000, is_above_50l: 1, tds_tcs_flag: 'None', status: 'Active' },
+        { id: 'cust-uktex', code: 'CUST-UK-TEX', name: 'Caledonia Natural Textiles Ltd', segment: 'Export', gstin: 'EX-GB-552109', gst_state_code: '', state: 'Suffolk', city: 'Felixstowe', address: 'Felixstowe, United Kingdom', credit_limit_inr: 70000000, credit_exposure_inr: 11994150, cumulative_sale_inr: 26994150, is_above_50l: 1, tds_tcs_flag: 'None', status: 'Active' },
       ],
       brokers: [
         { id: 'brk-mehta', code: 'BRK-MEHTA', name: 'Mehta & Sons Jute Brokers', commission_basis: 'Per MT', commission_rate: 850, territory_id: 'ter-west', phone: '+91-98201-44120', status: 'Active' },
@@ -432,6 +432,28 @@ function createInitialState(): StaticState {
       ],
       customer_complaints: [
         { id: 'cmp-1', document_number: 'CMP/26-27/000001', complaint_date: '2026-11-02', customer_id: 'cust-shree', category: 'Moisture Excess', severity: 'High', description: '16 rolls recorded 16.9% moisture on arrival.', owner_name: 'Dr. Indrani Ghosh', status: 'Resolved' },
+      ],
+      sales_allocations: [
+        { id: 'alloc-1', allocation_no: 'G/26-27/00290', allocation_date: '2026-11-18', sale_type: 'Local', broker_id: 'brk-mehta', broker_name: 'Mehta & Sons Jute Brokers', customer_id: 'cust-krishi', buyer_name: 'Krishi Agro Commodities Pvt Ltd', product_id: 'prod-bt580', buyer_quality: 'B-Twill Sacking Bags 580g (50kg Foodgrain)', packing_not_decided: 0, packing_id: 'pkg-btwill', packing_code: 'PK-BTW500', packing_name: 'B-Twill 500-Bag Iron-Bound Bale', buyer_description: '580g Foodgrain Sacking Standard', mill_advice: 'Standard Blue Stripe', mill_packing: '500 Bags / Iron Hoop', quantity: 400, quantity_uom: 'Bales', manual_entry: 0, converted_qty: 116.0, converted_uom: 'M.Ton', weight_mt: 116.0, basic_price: 118500, basic_price_uom: 'M.Ton', actual_price: 5925, per_100_uom: 'Per 100', rate_per_mt: 118500, remarks: 'November domestic delivery lot', due_date: '2026-12-15', authorised_by_ho: 1, is_deleted: 0 },
+      ],
+      proforma_invoices: [
+        { id: 'prof-1', prof_inv_no: 'H/26-27/00309', prof_inv_date: '2026-11-26', sale_type: 'Local', sdo_no: 'SDO/26-27/114', pdo_no: 'PDO/26-27/088', pdo_date: '2026-11-26', contract_id: 'con-2', our_contract_no: 'SD/26-27/000002', contract_date: '2026-08-05', allocation_id: 'alloc-1', allocation_no: 'G/26-27/00290', allocation_date: '2026-11-18', customer_id: 'cust-krishi', party_name: 'Krishi Agro Commodities Pvt Ltd', is_nafed: 0, party_address: 'Plot 42, APMC Market Yard, Vashi', city: 'Navi Mumbai', state: 'Maharashtra', shipping_address: 'Navi Mumbai', broker_id: 'brk-mehta', broker_name: 'Mehta & Sons Jute Brokers', product_id: 'prod-bt580', quality_name: 'B-Twill Sacking Bags 580g (50kg Foodgrain)', party_quality_name: 'B-Twill 580g Foodgrain', net_weight_mt: 58.0, gross_weight_mt: 59.04, packing_code: 'PK-BTW500', packing_name: 'B-Twill 500-Bag Iron-Bound Bale', quantity: 200, qty_uom: 'Bales', total_material_value: 6873000, rate: 118500, rate_per_uom: 'M.Ton', meters: 0, basic_amount: 6873000, cess_amount: 0, special_amount: 0, gst_percent: 5.0, cgst_rate: 0, cgst_amount: 0, sgst_rate: 0, sgst_amount: 0, igst_rate: 5.0, igst_amount: 343650, additional_tax: 0, lorry_hire: 42000, fob_value: 0, bank_charges: 0, discount: 0, net_amount: 7258650, manual_do: 'No', remarks: 'Lorry Pass authorised for Gate 2 loading', authorised_by_ho: 1, is_deleted: 0 },
+      ],
+      iw_entries: [
+        { id: 'iw-1', invoice_id: 'inv-5', inv_no: 'INV/26-27/000005', inv_date: '2026-10-20', no_of_bales: 48, debit_note_no: 'DN/2026/0782', iw_no: 'SHM26021044', container_no: 'CXNU1115263', iw_tax_inv1: 'IW/26-27/041', iw_tax_date: '2026-10-22', iw_value: 24500, container_inv_no: 'CR/26-27/011', container_inv_date: '2026-10-24', container_value: 8200, cont_reverse: 0 },
+      ],
+      freight_entries: [
+        { id: 'frt-1', iw_no: 'SHM26021044', iw_tax_invoice_no: 'IW/26-27/041', iw_tax_invoice_date: '2026-10-22', no_of_cont: 2, total_value: 49000, total_cgst: 4410, total_sgst: 4410, total_reverse_value: 0, lines: [{ hsn: '996511', desc: 'Container Haulage Bally Mill to Haldia Port', tax_pct: 18, fix: 0, value: 36000, cgst: 3240, sgst: 3240, reverse: 'No', reverse_value: 0 }] },
+      ],
+      jc_tds_entries: [
+        { id: 'jctds-1', group_name: 'Food Corporation of India (Punjab)', group_code: 'GRP-FCI', gstn_no: '03AAACF0365N1Z2', tds_year: 2026, tds_month: 10, last_date_of_month: '2026-10-31', taxable_value: 6976190, tds_cgst: 0, tds_sgst: 0, tds_igst: 139523.80, total_amount: 139523.80 },
+      ],
+      export_arn_entries: [
+        { id: 'arn-1', arn_no: 'AD1903250146247', effective_date: '2025-03-12', status: 'Active' },
+        { id: 'arn-2', arn_no: 'AD190326009213D', effective_date: '2026-03-11', status: 'Active' },
+      ],
+      pack_stock_entries: [
+        { id: 'pkst-1', stock_date: '2026-11-30', quality_group: 'Sacking', product_id: 'prod-bt580', quality_name: 'B-Twill Sacking Bags 580g (50kg Foodgrain)', packing_code: 'PK-BTW500', packing_name: 'B-Twill 500-Bag Iron-Bound Bale', unit_qty: 185, unit_uom: 'Bales', gross_weight_mt: 54.48, pack_sheet_weight_mt: 0.83, quantity_myp: 53.65, qty_myp_uom: 'M.Ton' },
       ],
     },
     approvals: [
@@ -1602,6 +1624,340 @@ export async function handleStaticApiRequest<T>(method: string, rawPath: string,
       saveState(st);
     }
     return { ok: true } as T;
+  }
+
+  // --- MAVERIC TRANSACTIONS STATIC FALLBACK ---
+  if (pathOnly.startsWith('/maveric/')) {
+    const subPath = pathOnly.slice('/maveric'.length);
+    const customers = getEntities(st, 'customers');
+    const brokers = getEntities(st, 'brokers');
+    const products = getEntities(st, 'products');
+    const packaging = getEntities(st, 'packaging_types');
+    const allocations = getEntities(st, 'sales_allocations').filter((a) => !a.is_deleted);
+    const contracts = getEntities(st, 'sales_contracts').filter((c) => !c.is_deleted);
+    const proformas = getEntities(st, 'proforma_invoices').filter((p) => !p.is_deleted);
+    const pcsos = getEntities(st, 'government_orders');
+    const invoices = getEntities(st, 'sales_invoices').filter((i) => !i.is_deleted);
+    const iwEntries = getEntities(st, 'iw_entries');
+    const freightEntries = getEntities(st, 'freight_entries');
+    const jcTds = getEntities(st, 'jc_tds_entries');
+    const arns = getEntities(st, 'export_arn_entries');
+    const packStock = getEntities(st, 'pack_stock_entries');
+
+    if (method === 'GET' && subPath === '/lookups') {
+      return {
+        customers,
+        brokers,
+        products,
+        packaging_types: packaging,
+        allocations,
+        contracts: contracts.map((c) => ({
+          ...c,
+          customer_name: customers.find((x) => x.id === c.customer_id)?.name || '',
+          broker_name: brokers.find((x) => x.id === c.broker_id)?.name || '',
+          product_name: products.find((x) => x.id === c.product_id)?.name || '',
+        })),
+        proformas,
+        pcsos: pcsos.map((g) => ({ ...g, product_name: products.find((x) => x.id === g.product_id)?.name || '' })),
+        tax_invoices: invoices.map((i) => ({ ...i, party_name: customers.find((x) => x.id === i.customer_id)?.name || '' })),
+        iw_entries: iwEntries,
+        arns,
+      } as T;
+    }
+
+    if (subPath === '/allocations' || subPath.startsWith('/allocations/')) {
+      const id = subPath.split('/')[2];
+      if (method === 'GET') return { rows: allocations, nextNo: `G/26-27/${String(allocations.length + 291).padStart(5, '0')}` } as T;
+      if (method === 'POST') {
+        const rec: Row = { ...payload, id: `alloc-${Date.now()}`, is_deleted: 0 };
+        getEntities(st, 'sales_allocations').push(rec);
+        saveState(st);
+        return rec as T;
+      }
+      if (method === 'PUT' && id) {
+        const list = getEntities(st, 'sales_allocations');
+        const idx = list.findIndex((r) => r.id === id);
+        if (idx >= 0) list[idx] = { ...list[idx], ...payload };
+        saveState(st);
+        return list[idx] as T;
+      }
+      if (method === 'DELETE' && id) {
+        const list = getEntities(st, 'sales_allocations');
+        const item = list.find((r) => r.id === id);
+        if (item) item.is_deleted = 1;
+        saveState(st);
+        return { ok: true } as T;
+      }
+    }
+
+    if (subPath === '/contracts/upload' && method === 'POST') {
+      const rows = Array.isArray(payload.rows) ? (payload.rows as Row[]) : [];
+      const imported: string[] = [];
+      for (const r of rows) {
+        const docNo = String(r.our_contract_no || `C/26-27/${String(contracts.length + imported.length + 1).padStart(5, '0')}`);
+        getEntities(st, 'sales_contracts').push({ id: `con-${Date.now()}-${imported.length}`, document_number: docNo, contract_date: r.contract_date || '2026-12-01', customer_id: customers[0]?.id, product_id: products[0]?.id, net_contract_qty_mt: Number(r.quantity_mt || 10), rate_per_mt: Number(r.rate_per_mt || 118500), contract_type: 'Domestic', status: 'Active' });
+        imported.push(docNo);
+      }
+      saveState(st);
+      return { importedCount: imported.length, contractNumbers: imported } as T;
+    }
+
+    if (subPath === '/contracts' || subPath.startsWith('/contracts/')) {
+      const id = subPath.split('/')[2];
+      if (method === 'GET') {
+        return {
+          rows: contracts.map((c) => ({
+            ...c,
+            party_name: customers.find((x) => x.id === c.customer_id)?.name || '',
+            broker_name: brokers.find((x) => x.id === c.broker_id)?.name || '',
+            product_name: products.find((x) => x.id === c.product_id)?.name || '',
+          })),
+          nextNo: `C/26-27/${String(contracts.length + 1).padStart(5, '0')}`,
+        } as T;
+      }
+      if (method === 'POST') {
+        const rec: Row = { ...payload, id: `con-${Date.now()}`, is_deleted: 0, status: 'Active' };
+        getEntities(st, 'sales_contracts').push(rec);
+        saveState(st);
+        return rec as T;
+      }
+      if (method === 'PUT' && id) {
+        const list = getEntities(st, 'sales_contracts');
+        const idx = list.findIndex((r) => r.id === id);
+        if (idx >= 0) list[idx] = { ...list[idx], ...payload };
+        saveState(st);
+        return list[idx] as T;
+      }
+      if (method === 'DELETE' && id) {
+        const item = getEntities(st, 'sales_contracts').find((r) => r.id === id);
+        if (item) item.is_deleted = 1;
+        saveState(st);
+        return { ok: true } as T;
+      }
+    }
+
+    if (subPath === '/proformas' || subPath.startsWith('/proformas/')) {
+      const id = subPath.split('/')[2];
+      if (method === 'GET') return { rows: proformas, nextNo: `H/26-27/${String(proformas.length + 310).padStart(5, '0')}` } as T;
+      if (method === 'POST') {
+        const rec: Row = { ...payload, id: `prof-${Date.now()}`, is_deleted: 0 };
+        getEntities(st, 'proforma_invoices').push(rec);
+        saveState(st);
+        return rec as T;
+      }
+      if (method === 'PUT' && id) {
+        const list = getEntities(st, 'proforma_invoices');
+        const idx = list.findIndex((r) => r.id === id);
+        if (idx >= 0) list[idx] = { ...list[idx], ...payload };
+        saveState(st);
+        return list[idx] as T;
+      }
+      if (method === 'DELETE' && id) {
+        const item = getEntities(st, 'proforma_invoices').find((r) => r.id === id);
+        if (item) item.is_deleted = 1;
+        saveState(st);
+        return { ok: true } as T;
+      }
+    }
+
+    if (subPath === '/tax-invoices' || subPath.startsWith('/tax-invoices/')) {
+      const parts = subPath.split('/');
+      const id = parts[2];
+      const act = parts[3];
+      if (method === 'GET') {
+        return {
+          rows: invoices.map((i) => {
+            const cust = customers.find((x) => x.id === i.customer_id);
+            const prod = products.find((x) => x.id === i.product_id);
+            return { ...i, party_name: cust?.name || '', is_above_50l: cust?.is_above_50l || 0, tds_tcs_flag: cust?.tds_tcs_flag || 'None', prod_name: prod?.name || '' };
+          }),
+          nextLocalNo: `GH/26-27/${String(invoices.length + 1).padStart(4, '0')}`,
+          nextExportNo: `EXP/26-27/${String(invoices.length + 1).padStart(4, '0')}`,
+        } as T;
+      }
+      if (method === 'POST' && id && act === 'delete') {
+        const item = getEntities(st, 'sales_invoices').find((r) => r.id === id);
+        if (item) {
+          item.is_deleted = 1;
+          item.delete_reason = payload.remarks;
+        }
+        saveState(st);
+        return { ok: true } as T;
+      }
+      if (method === 'POST') {
+        const rec: Row = { ...payload, id: `inv-${Date.now()}`, is_deleted: 0, status: 'Posted' };
+        getEntities(st, 'sales_invoices').push(rec);
+        saveState(st);
+        return rec as T;
+      }
+      if (method === 'PUT' && id) {
+        const list = getEntities(st, 'sales_invoices');
+        const idx = list.findIndex((r) => r.id === id);
+        if (idx >= 0) list[idx] = { ...list[idx], ...payload };
+        saveState(st);
+        return list[idx] as T;
+      }
+    }
+
+    if (subPath === '/waybills') {
+      if (method === 'GET') {
+        const q = (qs.get('q') || '').toLowerCase();
+        const rows = invoices
+          .map((i) => ({ id: i.id, taxinvoice_no: i.document_number, taxinvoice_date: i.invoice_date, waybill_no: i.waybill_no || null }))
+          .filter((r) => !q || String(r.taxinvoice_no).toLowerCase().includes(q) || String(r.waybill_no || '').toLowerCase().includes(q));
+        return { rows } as T;
+      }
+      if (method === 'POST') {
+        const inv = invoices.find((i) => i.document_number === payload.taxinvoice_no);
+        if (!inv) throw new Error(`Tax Invoice "${String(payload.taxinvoice_no)}" not found.`);
+        inv.waybill_no = payload.waybill_no;
+        saveState(st);
+        return { ok: true, taxinvoice_no: payload.taxinvoice_no, waybill_no: payload.waybill_no } as T;
+      }
+    }
+
+    if (subPath === '/pcso-orders' || subPath.startsWith('/pcso-orders/')) {
+      const id = subPath.split('/')[2];
+      if (method === 'GET') {
+        return { rows: pcsos.map((g) => ({ ...g, quality_name: products.find((p) => p.id === g.product_id)?.name || '' })) } as T;
+      }
+      if (method === 'POST') {
+        const rec: Row = { ...payload, id: `gov-${Date.now()}`, document_number: nextDoc('PCSO'), status: 'Active' };
+        getEntities(st, 'government_orders').push(rec);
+        saveState(st);
+        return rec as T;
+      }
+      if (method === 'PUT' && id) {
+        const list = getEntities(st, 'government_orders');
+        const idx = list.findIndex((r) => r.id === id);
+        if (idx >= 0) list[idx] = { ...list[idx], ...payload };
+        saveState(st);
+        return list[idx] as T;
+      }
+    }
+
+    if (subPath === '/iw-entries' && method === 'GET') return { rows: iwEntries } as T;
+    if (subPath === '/iw-entries/batch' && method === 'POST') {
+      const rows = Array.isArray(payload.rows) ? (payload.rows as Row[]) : [];
+      for (const r of rows) {
+        const idx = iwEntries.findIndex((x) => x.id === r.id);
+        if (idx >= 0) iwEntries[idx] = { ...iwEntries[idx], ...r };
+      }
+      saveState(st);
+      return { ok: true, updated: rows.length } as T;
+    }
+
+    if (subPath === '/freight-entries') {
+      if (method === 'GET') return { rows: freightEntries } as T;
+      if (method === 'POST') {
+        const rec: Row = { ...payload, id: payload.id || `frt-${Date.now()}` };
+        const idx = freightEntries.findIndex((x) => x.id === rec.id);
+        if (idx >= 0) freightEntries[idx] = rec;
+        else freightEntries.unshift(rec);
+        saveState(st);
+        return { ok: true, id: rec.id } as T;
+      }
+    }
+
+    if (subPath === '/jc-tds') {
+      if (method === 'GET') return { rows: jcTds } as T;
+      if (method === 'POST') {
+        const rec: Row = { ...payload, id: payload.id || `jctds-${Date.now()}` };
+        jcTds.unshift(rec);
+        saveState(st);
+        return rec as T;
+      }
+    }
+
+    if (subPath === '/export-arns') {
+      if (method === 'GET') return { rows: arns } as T;
+      if (method === 'POST') {
+        const rec: Row = { ...payload, id: payload.id || `arn-${Date.now()}`, status: 'Active' };
+        arns.unshift(rec);
+        saveState(st);
+        return rec as T;
+      }
+    }
+
+    if (subPath === '/pack-stock') {
+      if (method === 'GET') return { rows: packStock } as T;
+      if (method === 'POST') {
+        const rec: Row = { ...payload, id: payload.id || `pkst-${Date.now()}` };
+        packStock.unshift(rec);
+        saveState(st);
+        return rec as T;
+      }
+    }
+
+    if (subPath === '/irn' && method === 'GET') {
+      const mode = qs.get('mode') || 'invoice';
+      if (mode === 'cdn') {
+        return {
+          rows: getEntities(st, 'credit_debit_notes').map((n) => ({
+            id: n.id, invoice_no: n.document_number, inv_date: n.note_date, description: n.reason,
+            qty: 1, uom: 'NOS', taxable_value: n.taxable_amount_inr, cgst: Number(n.gst_amount_inr || 0) / 2,
+            sgst: Number(n.gst_amount_inr || 0) / 2, igst: 0, tcs: 0, net_value: n.total_amount_inr, status: n.status,
+          })),
+        } as T;
+      }
+      return {
+        rows: invoices.map((si) => ({
+          id: si.id, invoice_no: si.document_number, inv_date: si.invoice_date,
+          description: si.quality_name || products.find((p) => p.id === si.product_id)?.name || '',
+          qty: si.billed_qty_mt, uom: 'M.Ton', taxable_value: si.taxable_value_inr,
+          cgst: si.cgst_inr, sgst: si.sgst_inr, igst: si.igst_inr, tcs: si.tcs_amount || 0,
+          net_value: si.total_invoice_inr, irn_no: si.irn_no || '', irn_status: si.irn_status || 'Pending',
+        })),
+      } as T;
+    }
+
+    if (subPath === '/irn/process' && method === 'POST') {
+      const ids = Array.isArray(payload.ids) ? (payload.ids as string[]) : [];
+      for (const id of ids) {
+        const inv = invoices.find((i) => i.id === id);
+        if (inv) {
+          inv.irn_no = `IRN-${Date.now()}-${id}`;
+          inv.irn_status = 'Processed';
+        }
+      }
+      saveState(st);
+      return { ok: true, processed: ids.length } as T;
+    }
+
+    if (subPath === '/tds-tcs-buyers') {
+      if (method === 'GET') {
+        return {
+          rows: customers.map((c) => ({
+            id: c.id, buyer_code: c.code, buyer_name: c.name, sale: c.cumulative_sale_inr || c.credit_exposure_inr || 0,
+            tds_tcs_flag: c.tds_tcs_flag || 'None', gstin: c.gstin, state: c.state,
+          })),
+        } as T;
+      }
+      if (method === 'POST') {
+        const cust = customers.find((c) => c.id === payload.customer_id);
+        if (cust) cust.tds_tcs_flag = payload.tds_tcs_flag;
+        saveState(st);
+        return { ok: true, customer_id: payload.customer_id, tds_tcs_flag: payload.tds_tcs_flag } as T;
+      }
+    }
+
+    if (subPath === '/print/tax-invoices' && method === 'GET') {
+      const rawType = qs.get('saleType') || 'Local';
+      const channel = rawType === 'Local' ? 'Domestic' : rawType;
+      const list = invoices
+        .filter((i) => i.sale_channel === channel)
+        .map((i): Row => ({
+          ...i,
+          party_name: customers.find((x) => x.id === i.customer_id)?.name || '',
+          prod_name: products.find((x) => x.id === i.product_id)?.name || '',
+        }));
+      return {
+        saleType: rawType,
+        count: list.length,
+        invoices: list,
+        txtContent: list.map((i) => `TAX INVOICE ${String(i.document_number)} | ${String(i.party_name)} | INR ${Number(i.total_invoice_inr).toFixed(2)}`).join('\n'),
+      } as T;
+    }
   }
 
   return {} as T;
