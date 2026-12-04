@@ -1,3 +1,4 @@
+import { invoiceDispatchFields } from '../../shared/proformaDetails.ts';
 import { getDb } from './connection.ts';
 
 export function initializeSchema(): void {
@@ -1846,6 +1847,10 @@ export function initializeSchema(): void {
   ensureColumn('sales_invoices', 'tcs_amount', `REAL NOT NULL DEFAULT 0`);
   ensureColumn('proforma_invoices', 'details', `TEXT NOT NULL DEFAULT '{}'`);
   ensureColumn('credit_debit_notes', 'irn_no', `TEXT`);
+  for (const field of invoiceDispatchFields) {
+    ensureColumn('sales_invoices', field.key, 'TEXT');
+  }
+  ensureColumn('sales_invoices', 'remarks', 'TEXT');
   ensureColumn('sales_invoices', 'waybill_no', `TEXT`);
   ensureColumn('sales_invoices', 'irn_no', `TEXT`);
   ensureColumn('sales_invoices', 'irn_status', `TEXT DEFAULT 'Pending'`);

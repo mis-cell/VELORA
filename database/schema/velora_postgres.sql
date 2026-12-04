@@ -1244,7 +1244,7 @@ CREATE TABLE IF NOT EXISTS public."sales_contracts" (
   "updated_at" TEXT
 );
 
--- Table: public.sales_invoices (36 columns)
+-- Table: public.sales_invoices (57 columns)
 CREATE TABLE IF NOT EXISTS public."sales_invoices" (
   "id" TEXT PRIMARY KEY,
   "company_id" TEXT,
@@ -1281,7 +1281,28 @@ CREATE TABLE IF NOT EXISTS public."sales_invoices" (
   "is_posted" BIGINT,
   "status" TEXT,
   "created_by" TEXT,
-  "created_at" TEXT
+  "created_at" TEXT,
+  "vehicle_no" TEXT,
+  "destination" TEXT,
+  "transport_mode" TEXT,
+  "consignment_no" TEXT,
+  "consignment_date" TEXT,
+  "ar_no" TEXT,
+  "ar_date" TEXT,
+  "pla_debit_no" TEXT,
+  "pla_date" TEXT,
+  "transporter_name" TEXT,
+  "transporter_address" TEXT,
+  "transporter_gstin" TEXT,
+  "shipping_bill_no" TEXT,
+  "shipping_bill_date" TEXT,
+  "seal_no" TEXT,
+  "shipping_pin" TEXT,
+  "distance_km" TEXT,
+  "shipping_state_code" TEXT,
+  "colour_code" TEXT,
+  "removal_at" TEXT,
+  "remarks" TEXT
 );
 
 -- Table: public.sales_orders (29 columns)

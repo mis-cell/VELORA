@@ -208,6 +208,34 @@ async function run() {
       assert.equal(JSON.parse(list.rows.find(({ id }) => id === record.id)!.details).transport_mode, 'Container');
     });
 
+    await test('Tax Invoice dispatch fields and remarks persist and can be cleared', async () => {
+      const payload = {
+        document_number: 'TAX-DISPATCH-TEST',
+        customer_id: 'cust-fci',
+        product_id: 'prod-bt580',
+        dispatch_details: { vehicle_no: 'WB11C3120', transport_mode: 'Rail', shipping_state_code: '09', distance_km: '666' },
+        remarks: 'Load at the north gate.',
+      };
+      const create = await mavericRequest('/tax-invoices', 'POST', payload);
+      assert.equal(create.status, 201, await create.clone().text());
+      const saved = await create.json() as { id: string; vehicle_no: string; shipping_state_code: string; remarks: string };
+      assert.equal(saved.vehicle_no, 'WB11C3120');
+      assert.equal(saved.shipping_state_code, '09');
+      assert.equal(saved.remarks, payload.remarks);
+
+      const { dispatch_details: _dispatch, remarks: _remarks, ...legacy } = payload;
+      const untouched = await mavericRequest(`/tax-invoices/${saved.id}`, 'PUT', legacy);
+      assert.equal(untouched.status, 200, await untouched.clone().text());
+      assert.equal((await untouched.json() as typeof saved).remarks, payload.remarks);
+
+      const update = await mavericRequest(`/tax-invoices/${saved.id}`, 'PUT', { ...payload, dispatch_details: {}, remarks: '' });
+      assert.equal(update.status, 200, await update.clone().text());
+      const list = await (await mavericRequest('/tax-invoices')).json() as { rows: typeof saved[] };
+      const updated = list.rows.find(({ id }) => id === saved.id)!;
+      assert.equal(updated.vehicle_no, null);
+      assert.equal(updated.remarks, '');
+    });
+
     await test('GST registers require portal-issued reference formats and store them on tax invoices', async () => {
       const list = await (await mavericRequest('/irn')).json() as { rows: Array<{ id: string; invoice_no: string }> };
       const invoice = list.rows[0];

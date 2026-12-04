@@ -18,7 +18,7 @@ export const proformaGoodsFields = [
   { key: 'tcs_amount', label: 'TCS (₹)', type: 'number' },
 ] as const;
 
-export const proformaDispatchFields = [
+export const invoiceDispatchFields = [
   { key: 'vehicle_no', label: 'Vehicle No.' },
   { key: 'destination', label: 'Destination' },
   { key: 'transport_mode', label: 'Transport Mode', options: ['Ship', 'Air', 'Rail', 'Road', 'Container'] },
@@ -41,11 +41,21 @@ export const proformaDispatchFields = [
   { key: 'removal_at', label: 'Removal Date & Time', type: 'datetime-local' },
 ] as const;
 
-export const proformaDetailFields = [...proformaGoodsFields, ...proformaDispatchFields];
+export const proformaDetailFields = [...proformaGoodsFields, ...invoiceDispatchFields];
 export type ProformaDetailField = (typeof proformaDetailFields)[number];
 export type ProformaDetails = Partial<Record<ProformaDetailField['key'], string>>;
 
+export type InvoiceDispatchDetails = Partial<Record<(typeof invoiceDispatchFields)[number]['key'], string>>;
+
 export function readProformaDetails(value: unknown): ProformaDetails {
+  return readDetailFields(value, proformaDetailFields);
+}
+
+export function readInvoiceDispatchDetails(value: unknown): InvoiceDispatchDetails {
+  return readDetailFields(value, invoiceDispatchFields);
+}
+
+function readDetailFields<Key extends string>(value: unknown, fields: readonly { key: Key }[]): Partial<Record<Key, string>> {
   if (typeof value === 'string') {
     try {
       value = JSON.parse(value);
@@ -56,8 +66,8 @@ export function readProformaDetails(value: unknown): ProformaDetails {
   if (!value || typeof value !== 'object') return {};
 
   const source = value as Record<string, unknown>;
-  const details: ProformaDetails = {};
-  for (const field of proformaDetailFields) {
+  const details: Partial<Record<Key, string>> = {};
+  for (const field of fields) {
     const entry = source[field.key];
     if (typeof entry === 'string' && entry.trim()) details[field.key] = entry;
   }

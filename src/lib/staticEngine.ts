@@ -1,3 +1,4 @@
+import { invoiceDispatchFields, readInvoiceDispatchDetails } from '../shared/proformaDetails';
 /**
  * Velora Browser Static Runtime Engine (GitHub Pages / Static Hosting Fallback)
  * Activated ONLY when deployed on static hosting (e.g. *.github.io) where no Node.js Express server runs.
@@ -1784,8 +1785,13 @@ export async function handleStaticApiRequest<T>(method: string, rawPath: string,
         saveState(st);
         return { ok: true } as T;
       }
+      const { dispatch_details, ...invoicePayload } = payload;
+      const dispatch = readInvoiceDispatchDetails(dispatch_details);
+      const dispatchColumns = dispatch_details === undefined ? {} : Object.fromEntries(
+        invoiceDispatchFields.map(({ key }) => [key, dispatch[key] ?? null])
+      );
       if (method === 'POST') {
-        const rec: Row = { ...payload, id: `inv-${Date.now()}`, is_deleted: 0, status: 'Posted' };
+        const rec: Row = { ...invoicePayload, ...dispatchColumns, id: `inv-${Date.now()}`, is_deleted: 0, status: 'Posted' };
         getEntities(st, 'sales_invoices').push(rec);
         saveState(st);
         return rec as T;
@@ -1793,7 +1799,7 @@ export async function handleStaticApiRequest<T>(method: string, rawPath: string,
       if (method === 'PUT' && id) {
         const list = getEntities(st, 'sales_invoices');
         const idx = list.findIndex((r) => r.id === id);
-        if (idx >= 0) list[idx] = { ...list[idx], ...payload };
+        if (idx >= 0) list[idx] = { ...list[idx], ...invoicePayload, ...dispatchColumns };
         saveState(st);
         return list[idx] as T;
       }

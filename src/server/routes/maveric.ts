@@ -1,4 +1,4 @@
-import { readProformaDetails } from '../../shared/proformaDetails.ts';
+import { invoiceDispatchFields, readInvoiceDispatchDetails, readProformaDetails } from '../../shared/proformaDetails.ts';
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import { getDb, runInTransaction } from '../db/connection.ts';
@@ -447,6 +447,7 @@ mavericRouter.get('/tax-invoices', requirePermission('MAVERIC_TAX_INVOICE', 'vie
 mavericRouter.post('/tax-invoices', requirePermission('MAVERIC_TAX_INVOICE', 'add'), (req: VeloraRequest, res) => {
   const db = getDb();
   const b = req.body || {};
+  const dispatch = readInvoiceDispatchDetails(b.dispatch_details);
   const rawSaleType = String(b.sale_channel || 'Local');
   const saleChannel = rawSaleType === 'Local' ? 'Domestic' : ['Domestic', 'Export', 'Government'].includes(rawSaleType) ? rawSaleType : 'Domestic';
   const defaultPrefix = saleChannel === 'Export' ? 'EXP/26-27/' : 'GH/26-27/';
@@ -480,10 +481,12 @@ mavericRouter.post('/tax-invoices', requirePermission('MAVERIC_TAX_INVOICE', 'ad
         net_weight_mt, p_sht_mt, gross_weight_mt, p_sht_value, rate_value, rate_type_pct, material_value,
         handling_charge_type, handling_charge_val, other_charges_sign, other_charges_val,
         total_dollar, conversion_rate, branding_charge_ps, discount_amount, fob_value,
-        cgst_pct, sgst_pct, igst_pct, tcs_amount, last_mod_date, is_misc
+        cgst_pct, sgst_pct, igst_pct, tcs_amount, last_mod_date, is_misc, remarks,
+        ${invoiceDispatchFields.map(({ key }) => key).join(', ')}
       ) VALUES (
         ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Posted', ?,
         ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
+        , ?, ${invoiceDispatchFields.map(() => '?').join(', ')}
       )`
     ).run(
       id, COMPANY_ID, MILL_ID, FY_ID, docNo, invDate, invDate, saleChannel,
@@ -501,7 +504,8 @@ mavericRouter.post('/tax-invoices', requirePermission('MAVERIC_TAX_INVOICE', 'ad
       b.handling_charge_type || null, Number(b.handling_charge_val) || 0, String(b.other_charges_sign || '+'), Number(b.other_charges_val) || 0,
       Number(b.total_dollar) || 0, Number(b.conversion_rate) || 1, Number(b.branding_charge_ps) || 0, Number(b.discount_amount) || 0, Number(b.fob_value) || 0,
       Number(b.cgst_pct) || 0, Number(b.sgst_pct) || 0, Number(b.igst_pct) || 0, tcs,
-      `${invDate} ${new Date().toTimeString().slice(0, 5)}`, b.is_misc ? 1 : 0
+      `${invDate} ${new Date().toTimeString().slice(0, 5)}`, b.is_misc ? 1 : 0, String(b.remarks ?? ''),
+      ...invoiceDispatchFields.map(({ key }) => dispatch[key] ?? null)
     );
 
     db.prepare(
@@ -519,6 +523,7 @@ mavericRouter.post('/tax-invoices', requirePermission('MAVERIC_TAX_INVOICE', 'ad
 mavericRouter.put('/tax-invoices/:id', requirePermission('MAVERIC_TAX_INVOICE', 'edit'), (req: VeloraRequest, res) => {
   const db = getDb();
   const b = req.body || {};
+  const dispatch = readInvoiceDispatchDetails(b.dispatch_details);
   const invDate = String(b.invoice_date || new Date().toISOString().slice(0, 10));
   const netWt = Number(b.net_weight_mt ?? b.billed_qty_mt) || 0;
   const matVal = Number(b.material_value ?? b.gross_value_inr) || 0;
@@ -543,7 +548,8 @@ mavericRouter.put('/tax-invoices/:id', requirePermission('MAVERIC_TAX_INVOICE', 
       other_charges_sign = ?, other_charges_val = ?, total_dollar = ?, conversion_rate = ?,
       branding_charge_ps = ?, discount_amount = ?, fob_value = ?, taxable_value_inr = ?,
       cgst_pct = ?, cgst_inr = ?, sgst_pct = ?, sgst_inr = ?, igst_pct = ?, igst_inr = ?, tcs_amount = ?,
-      total_invoice_inr = ?, last_mod_date = ?
+      total_invoice_inr = ?, last_mod_date = ?, remarks = COALESCE(?, remarks),
+      ${invoiceDispatchFields.map(({ key }) => `${key} = CASE WHEN ? THEN ? ELSE ${key} END`).join(', ')}
      WHERE id = ?`
   ).run(
     invDate, b.is_nafed ? 1 : 0, b.lorry_pass_no || null, b.lorry_pass_date || null, b.proforma_inv_no || null, b.proforma_inv_date || null,
@@ -558,7 +564,9 @@ mavericRouter.put('/tax-invoices/:id', requirePermission('MAVERIC_TAX_INVOICE', 
     String(b.other_charges_sign || '+'), Number(b.other_charges_val) || 0, Number(b.total_dollar) || 0, Number(b.conversion_rate) || 1,
     Number(b.branding_charge_ps) || 0, Number(b.discount_amount) || 0, Number(b.fob_value) || 0, taxable,
     Number(b.cgst_pct) || 0, cgst, Number(b.sgst_pct) || 0, sgst, Number(b.igst_pct) || 0, igst, tcs,
-    totalInv, `${invDate} ${new Date().toTimeString().slice(0, 5)}`, req.params.id
+    totalInv, `${invDate} ${new Date().toTimeString().slice(0, 5)}`, b.remarks === undefined ? null : String(b.remarks ?? ''),
+    ...invoiceDispatchFields.flatMap(({ key }) => [b.dispatch_details === undefined ? 0 : 1, dispatch[key] ?? null]),
+    req.params.id
   );
   res.json(db.prepare(`SELECT * FROM sales_invoices WHERE id = ?`).get(req.params.id));
 });
