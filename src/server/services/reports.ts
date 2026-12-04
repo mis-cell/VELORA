@@ -694,7 +694,9 @@ export function generateMisReport(reportCode: string, filter: ScopeFilter): MisR
       rows = db
         .prepare(
           `SELECT i.document_number, i.invoice_date, cu.name AS customer_name, COALESCE(cu.gstin, 'EXPORT / URP') AS gstin,
-                  i.hsn_code, i.taxable_value_inr, i.cgst_inr, i.sgst_inr, i.igst_inr, i.einvoice_status, i.eway_bill_status
+                  i.hsn_code, i.taxable_value_inr, i.cgst_inr, i.sgst_inr, i.igst_inr,
+                  CASE WHEN i.irn_status = 'Processed' THEN 'Legacy reference - verify on portal' ELSE i.einvoice_status END AS einvoice_status,
+                  i.eway_bill_status
            FROM sales_invoices i JOIN customers cu ON cu.id = i.customer_id
            WHERE i.status != 'Cancelled' AND ${cComp.sql} ORDER BY i.invoice_date DESC`
         )

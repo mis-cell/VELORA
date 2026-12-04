@@ -1808,9 +1808,11 @@ export async function handleStaticApiRequest<T>(method: string, rawPath: string,
         return { rows } as T;
       }
       if (method === 'POST') {
-        const inv = invoices.find((i) => i.document_number === payload.taxinvoice_no);
+        if (!/^\d{12}$/.test(String(payload.waybill_no || ''))) throw new Error('Enter a 12-digit e-Way Bill number.');
+        const inv = invoices.find((i) => i.document_number === payload.taxinvoice_no && !i.is_deleted);
         if (!inv) throw new Error(`Tax Invoice "${String(payload.taxinvoice_no)}" not found.`);
         inv.waybill_no = payload.waybill_no;
+        inv.eway_bill_status = 'Recorded';
         saveState(st);
         return { ok: true, taxinvoice_no: payload.taxinvoice_no, waybill_no: payload.waybill_no } as T;
       }
@@ -1891,37 +1893,53 @@ export async function handleStaticApiRequest<T>(method: string, rawPath: string,
 
     if (subPath === '/irn' && method === 'GET') {
       const mode = qs.get('mode') || 'invoice';
+      const fromDate = qs.get('fromDate');
+      const toDate = qs.get('toDate');
+      const invoiceDate = qs.get('date');
+      const withinRange = (value: unknown) => {
+        const date = String(value || '');
+        return (!fromDate || date >= fromDate) && (!toDate || date <= toDate);
+      };
       if (mode === 'cdn') {
         return {
-          rows: getEntities(st, 'credit_debit_notes').map((n) => ({
+          rows: getEntities(st, 'credit_debit_notes').filter((n) => withinRange(n.note_date)).map((n) => ({
             id: n.id, invoice_no: n.document_number, inv_date: n.note_date, description: n.reason,
             qty: 1, uom: 'NOS', taxable_value: n.taxable_amount_inr, cgst: Number(n.gst_amount_inr || 0) / 2,
-            sgst: Number(n.gst_amount_inr || 0) / 2, igst: 0, tcs: 0, net_value: n.total_amount_inr, status: n.status,
+            sgst: Number(n.gst_amount_inr || 0) / 2, igst: 0, tcs: 0, net_value: n.total_amount_inr, irn_no: n.irn_no || '',
+            irn_status: n.irn_no ? 'Recorded' : n.status === 'IRN Processed' ? 'Legacy reference — verify on portal' : 'Pending',
           })),
         } as T;
       }
       return {
-        rows: invoices.map((si) => ({
+        rows: invoices.filter((si) => !si.is_deleted && Boolean(Number(si.is_misc)) === (mode === 'misc') &&
+          (mode === 'misc' ? withinRange(si.invoice_date) : !invoiceDate || si.invoice_date === invoiceDate)).map((si) => ({
           id: si.id, invoice_no: si.document_number, inv_date: si.invoice_date,
           description: si.quality_name || products.find((p) => p.id === si.product_id)?.name || '',
           qty: si.billed_qty_mt, uom: 'M.Ton', taxable_value: si.taxable_value_inr,
           cgst: si.cgst_inr, sgst: si.sgst_inr, igst: si.igst_inr, tcs: si.tcs_amount || 0,
-          net_value: si.total_invoice_inr, irn_no: si.irn_no || '', irn_status: si.irn_status || 'Pending',
+          net_value: si.total_invoice_inr, irn_no: si.irn_status === 'Processed' ? '' : si.irn_no || '',
+          irn_status: si.irn_status === 'Processed' ? 'Legacy reference — verify on portal' : si.irn_status || 'Pending',
         })),
       } as T;
     }
 
     if (subPath === '/irn/process' && method === 'POST') {
-      const ids = Array.isArray(payload.ids) ? (payload.ids as string[]) : [];
-      for (const id of ids) {
-        const inv = invoices.find((i) => i.id === id);
-        if (inv) {
-          inv.irn_no = `IRN-${Date.now()}-${id}`;
-          inv.irn_status = 'Processed';
-        }
+      const mode = String(payload.mode || 'invoice');
+      const irn = String(payload.irn_no || '').trim().toLowerCase();
+      if (!['invoice', 'misc', 'cdn'].includes(mode) || !payload.id || !/^[a-f0-9]{64}$/.test(irn)) {
+        throw new Error('Select a document and enter the 64-character IRN issued by the portal.');
+      }
+      const invoice = mode === 'cdn' ? undefined : invoices.find((i) => i.id === payload.id &&
+        !i.is_deleted && Boolean(Number(i.is_misc)) === (mode === 'misc'));
+      const record = invoice ?? (mode === 'cdn' ? getEntities(st, 'credit_debit_notes').find((n) => n.id === payload.id) : undefined);
+      if (!record) throw new Error('Document not found in this IRN register.');
+      record.irn_no = irn;
+      if (invoice) {
+        invoice.irn_status = 'Recorded';
+        invoice.einvoice_status = 'Recorded';
       }
       saveState(st);
-      return { ok: true, processed: ids.length } as T;
+      return { ok: true } as T;
     }
 
     if (subPath === '/tds-tcs-buyers') {

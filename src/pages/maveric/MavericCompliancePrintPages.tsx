@@ -1,5 +1,6 @@
+import { proformaDetailFields, readProformaDetails } from '../../shared/proformaDetails';
 import React, { useEffect, useState } from 'react';
-import { CheckSquare, Download, FileText, Printer, Trash2 } from 'lucide-react';
+import { Download, FileText, Printer, Trash2 } from 'lucide-react';
 import { apiGet, apiPost } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { formatINR } from '../../shared/formatters';
@@ -29,6 +30,7 @@ export function ProformaPrintPage() {
   }, []);
 
   const selected = rows.find((r) => String(r.id) === selectedId) || rows[0];
+  const details = readProformaDetails(selected?.details);
 
   return (
     <MavericShellCard
@@ -115,6 +117,14 @@ export function ProformaPrintPage() {
                 </tr>
               </tbody>
             </table>
+
+            {selected.shipping_address ? <p><strong>Shipping Address</strong> {String(selected.shipping_address)}</p> : null}
+            <dl className="grid grid-cols-2 gap-2 md:grid-cols-4">
+              {proformaDetailFields.map(({ key, label }) => {
+                const value = details[key];
+                return value ? <div key={key}><dt className="font-semibold">{label}</dt><dd>{key === 'removal_at' ? value.replace('T', ' ') : value}</dd></div> : null;
+              })}
+            </dl>
 
             <div className="flex justify-end">
               <div className="w-64 space-y-1 font-mono text-xs">
@@ -398,7 +408,8 @@ export function ProcessIrnPage({ mode }: { mode: 'invoice' | 'misc' | 'cdn' }) {
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
   const [rows, setRows] = useState<Array<Record<string, unknown>>>([]);
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [selectedId, setSelectedId] = useState('');
+  const [irn, setIrn] = useState('');
   const [fileName, setFileName] = useState(
     mode === 'invoice' ? 'IRN_TAXINV' : mode === 'misc' ? 'IRN_MISC_SALES' : 'IRN_DEBIT_CREDIT'
   );
@@ -412,35 +423,27 @@ export function ProcessIrnPage({ mode }: { mode: 'invoice' | 'misc' | 'cdn' }) {
       toDate: mode !== 'invoice' ? toDate : undefined,
     });
     setRows(res.rows || []);
-    setSelectedIds(new Set());
+    setSelectedId('');
+    setIrn('');
   };
 
   useEffect(() => {
     void load();
   }, [mode]);
 
-  const toggleId = (id: string) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
-  };
-
-  const handleProcess = async () => {
-    const ids = selectedIds.size > 0 ? Array.from(selectedIds) : rows.map((r) => String(r.id));
-    if (ids.length === 0) {
-      notify('error', 'No documents to process.');
+  const handleRecord = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!selectedId || !/^[a-f0-9]{64}$/i.test(irn.trim())) {
+      notify('error', 'Select a document and enter the 64-character IRN issued by the portal.');
       return;
     }
     setBusy(true);
     try {
-      const res = await apiPost<{ processed: number }>('/maveric/irn/process', { mode, ids });
-      notify('success', `Processed IRN for ${res.processed} record(s).`);
+      await apiPost('/maveric/irn/process', { mode, id: selectedId, irn_no: irn.trim() });
+      notify('success', 'IRN recorded.');
       await load();
     } catch (err) {
-      notify('error', err instanceof Error ? err.message : 'Unable to process IRN.');
+      notify('error', err instanceof Error ? err.message : 'Unable to record IRN.');
     } finally {
       setBusy(false);
     }
@@ -449,7 +452,7 @@ export function ProcessIrnPage({ mode }: { mode: 'invoice' | 'misc' | 'cdn' }) {
   const handleDownload = () => {
     downloadExcelCsv(
       fileName || 'IRN_EXPORT',
-      ['Invoice No', 'Date', 'Desc', 'Qty', 'UOM', 'Taxable Value', 'CGST', 'SGST', 'IGST', 'TCS', 'Net Value', 'IRN Status'],
+      ['Invoice No', 'Date', 'Desc', 'Qty', 'UOM', 'Taxable Value', 'CGST', 'SGST', 'IGST', 'TCS', 'Net Value', 'IRN Status', 'IRN'],
       rows.map((r) => [
         String(r.invoice_no || ''),
         String(r.inv_date || ''),
@@ -463,6 +466,7 @@ export function ProcessIrnPage({ mode }: { mode: 'invoice' | 'misc' | 'cdn' }) {
         Number(r.tcs || 0),
         Number(r.net_value || 0),
         String(r.irn_status || r.status || ''),
+        String(r.irn_no || ''),
       ])
     );
   };
@@ -476,7 +480,7 @@ export function ProcessIrnPage({ mode }: { mode: 'invoice' | 'misc' | 'cdn' }) {
   return (
     <MavericShellCard
       title={titleMap[mode]}
-      subtitle="E-Invoice IRN batch generation and NIC .xls export file download."
+      subtitle="Generate the IRN on the Invoice Registration Portal, then record it against the matching document."
     >
       <div className="space-y-4">
         {mode === 'invoice' ? (
@@ -513,17 +517,33 @@ export function ProcessIrnPage({ mode }: { mode: 'invoice' | 'misc' | 'cdn' }) {
           </div>
         )}
 
+        <form onSubmit={handleRecord} className="flex flex-wrap items-end gap-3">
+          <FieldRow label="Document" className="min-w-48">
+            <select aria-label="Document" className={inputCls} value={selectedId} required onChange={(e) => {
+              const id = e.target.value;
+              setSelectedId(id);
+              setIrn(String(rows.find((row) => String(row.id) === id)?.irn_no || ''));
+            }}>
+              <option value="">Select document</option>
+              {rows.map((row) => <option key={String(row.id)} value={String(row.id)}>{String(row.invoice_no)}</option>)}
+            </select>
+          </FieldRow>
+          <FieldRow label="Portal-issued IRN" className="w-full max-w-lg">
+            <input aria-label="Portal-issued IRN" className={monoInputCls} value={irn} required maxLength={64}
+              onChange={(e) => setIrn(e.target.value)} spellCheck={false} />
+          </FieldRow>
+          <button type="submit" disabled={busy || !selectedId} className="rounded-lg bg-[#a51647] px-4 py-2 font-semibold text-white disabled:opacity-50">
+            Record IRN
+          </button>
+          <a href="https://einvoice.gst.gov.in/" target="_blank" rel="noreferrer" className="rounded-lg border px-4 py-2 font-semibold">
+            Open GST e-Invoice Portal
+          </a>
+        </form>
+
         <div className="border border-[#EBDCE2] dark:border-[#2D293E] rounded-lg overflow-x-auto">
           <table className="w-full text-xs text-left">
             <thead className="bg-[#FAF4F6] dark:bg-[#232032] text-[#5A4C60] dark:text-[#C5B9CE]">
               <tr>
-                <th className="px-2.5 py-2 w-8">
-                  <input
-                    type="checkbox"
-                    checked={rows.length > 0 && selectedIds.size === rows.length}
-                    onChange={(e) => setSelectedIds(e.target.checked ? new Set(rows.map((r) => String(r.id))) : new Set())}
-                  />
-                </th>
                 <th className="px-2.5 py-2">Invoice No</th>
                 <th className="px-2.5 py-2">Date</th>
                 <th className="px-2.5 py-2">Desc</th>
@@ -543,9 +563,6 @@ export function ProcessIrnPage({ mode }: { mode: 'invoice' | 'misc' | 'cdn' }) {
                 const id = String(r.id);
                 return (
                   <tr key={id}>
-                    <td className="px-2.5 py-2">
-                      <input type="checkbox" checked={selectedIds.has(id)} onChange={() => toggleId(id)} />
-                    </td>
                     <td className="px-2.5 py-2 font-mono font-semibold text-[#189AB4]">{String(r.invoice_no)}</td>
                     <td className="px-2.5 py-2 font-mono">{toDisplayDate(String(r.inv_date))}</td>
                     <td className="px-2.5 py-2 truncate max-w-[200px]">{String(r.description || '')}</td>
@@ -566,14 +583,6 @@ export function ProcessIrnPage({ mode }: { mode: 'invoice' | 'misc' | 'cdn' }) {
         </div>
 
         <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void handleProcess()}
-            className="inline-flex items-center gap-1.5 px-5 py-1.5 rounded-lg bg-[#E6324B] hover:bg-[#C81E45] text-white text-xs font-semibold"
-          >
-            <CheckSquare className="w-3.5 h-3.5" /> Process
-          </button>
           <span className="text-xs font-semibold">File Name</span>
           <div className="flex items-center gap-1.5">
             <span className="font-mono text-xs px-2 py-1.5 rounded border border-[#DFCED6] dark:border-[#352F47]">C:\</span>

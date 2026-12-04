@@ -1,3 +1,4 @@
+import { proformaGoodsFields, proformaDispatchFields, readProformaDetails, type ProformaDetails, type ProformaDetailField } from '../../shared/proformaDetails';
 import React, { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, Plus, Save, Trash2, XCircle } from 'lucide-react';
 import { apiDelete, apiGet, apiPost, apiPut } from '../../lib/api';
@@ -1233,6 +1234,7 @@ export function ProformaInvoicePage({ onNavigate }: MavericPageProps) {
 
   const blankForm = (pNo: string) => ({
     id: '',
+    details: {} as ProformaDetails,
     prof_inv_no: pNo,
     prof_inv_date: new Date().toISOString().slice(0, 10),
     sale_type: 'Local',
@@ -1302,12 +1304,21 @@ export function ProformaInvoicePage({ onNavigate }: MavericPageProps) {
     void loadData();
   }, []);
 
-  const recalcTotals = (next: typeof form) => {
-    const matVal =
-      next.net_weight_mt > 0 && next.rate > 0
-        ? roundDecimal(next.net_weight_mt * next.rate, 2)
-        : Number(next.total_material_value || 0);
-    const baseTaxable = Math.max(0, roundDecimal(matVal + next.basic_amount + next.cess_amount + next.special_amount - next.discount, 2));
+  const taxableAmount = (next: typeof form) => {
+    const details = next.details;
+    const otherCharges = Number(details.other_charges || 0) * (details.other_charge_sign === 'Subtract' ? -1 : 1);
+    return Math.max(0, roundDecimal(
+      next.total_material_value + next.basic_amount + next.cess_amount + next.special_amount - next.discount
+      + Number(details.handling_amount || 0) + Number(details.branding_amount || 0) + otherCharges,
+      2
+    ));
+  };
+
+  const recalcTotals = (next: typeof form, recalcMaterial = false) => {
+    const matVal = recalcMaterial && next.net_weight_mt > 0 && next.rate > 0
+      ? roundDecimal(next.net_weight_mt * next.rate, 2)
+      : next.total_material_value;
+    const baseTaxable = taxableAmount({ ...next, total_material_value: matVal });
     const isIntraState = (next.state || '').toLowerCase().includes('west bengal');
     const gstPct = next.sale_type === 'Export' ? 0 : Number(next.gst_percent || 0);
     const cgstRate = isIntraState ? gstPct / 2 : 0;
@@ -1317,7 +1328,7 @@ export function ProformaInvoicePage({ onNavigate }: MavericPageProps) {
     const sgstAmt = roundDecimal((baseTaxable * sgstRate) / 100, 2);
     const igstAmt = roundDecimal((baseTaxable * igstRate) / 100, 2);
     const netAmt = roundDecimal(
-      baseTaxable + cgstAmt + sgstAmt + igstAmt + next.additional_tax + next.lorry_hire + next.bank_charges,
+      baseTaxable + cgstAmt + sgstAmt + igstAmt + next.additional_tax + next.lorry_hire + next.bank_charges + Number(next.details.tcs_amount || 0),
       2
     );
     return {
@@ -1333,10 +1344,36 @@ export function ProformaInvoicePage({ onNavigate }: MavericPageProps) {
     };
   };
 
+  const renderDetails = (fields: readonly ProformaDetailField[]) => fields.map((field) => {
+    const value = form.details[field.key] ?? '';
+    const update = (value: string) => setForm((current) => {
+      const next = { ...current, details: { ...current.details, [field.key]: value } };
+      return ['handling_amount', 'branding_amount', 'other_charge_sign', 'other_charges', 'tcs_amount'].includes(field.key)
+        ? recalcTotals(next)
+        : next;
+    });
+    return (
+      <FieldRow key={field.key} label={field.label}>
+        {'options' in field ? (
+          <select aria-label={field.label} className={inputCls} value={value} onChange={(e) => update(e.target.value)}>
+            <option value="">Select</option>
+            {field.options.map((option) => <option key={option}>{option}</option>)}
+          </select>
+        ) : (
+          <input aria-label={field.label} className={monoInputCls} value={value}
+            type={'type' in field ? field.type : 'text'}
+            step={'type' in field && field.type === 'number' ? 'any' : undefined}
+            onChange={(e) => update(e.target.value)} />
+        )}
+      </FieldRow>
+    );
+  });
+
   const populateRecord = (r: Record<string, unknown>, newIdx: number) => {
     setIdx(newIdx);
     setForm({
       id: String(r.id || ''),
+      details: readProformaDetails(r.details),
       prof_inv_no: String(r.prof_inv_no || ''),
       prof_inv_date: String(r.prof_inv_date || ''),
       sale_type: String(r.sale_type || 'Local'),
@@ -1440,7 +1477,7 @@ export function ProformaInvoicePage({ onNavigate }: MavericPageProps) {
     <div className="space-y-4">
       <MavericShellCard
         title="Proforma Invoice Cum Delivery Instruction (Lorry Pass)"
-        subtitle="Exact field sequence (H/26-27/...) with SDO/PDO, Our Contract F11, Is Nafed, GST split & Net Amount."
+        subtitle="Record the buyer, goods, charges and transport details for the lorry pass."
         rightSlot={
           <button
             type="button"
@@ -1526,7 +1563,7 @@ export function ProformaInvoicePage({ onNavigate }: MavericPageProps) {
                           net_weight_mt: Number(r.net_contract_qty_mt || 0),
                           gross_weight_mt: roundDecimal(Number(r.net_contract_qty_mt || 0) * 1.018, 3),
                           rate: Number(r.rate_per_mt || 0),
-                        })
+                        }, true)
                       );
                     },
                   })
@@ -1627,9 +1664,30 @@ export function ProformaInvoicePage({ onNavigate }: MavericPageProps) {
             </FieldRow>
 
             <FieldRow label="Quality Name" className="md:col-span-12">
-              <input className={inputCls} value={form.quality_name} onChange={(e) => setForm({ ...form, quality_name: e.target.value })} />
+              <F11TriggerInput
+                value={form.quality_name}
+                onChange={(quality_name) => setForm({ ...form, quality_name })}
+                onOpenLookup={() => setLookupModal({
+                  title: 'Product / Quality Master',
+                  rows: lookups?.products || [],
+                  columns: [{ key: 'code', label: 'Code' }, { key: 'name', label: 'Quality' }, { key: 'hsn_code', label: 'HSN Code' }],
+                  onSelect: (r) => setForm((current) => ({
+                    ...current,
+                    product_id: String(r.id),
+                    quality_name: String(r.name),
+                    details: { ...current.details, hsn_code: String(r.hsn_code || '') },
+                  })),
+                })}
+              />
             </FieldRow>
           </div>
+
+          <section className="proforma-section">
+            <h2>Goods, Packing &amp; Charges</h2>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              {renderDetails(proformaGoodsFields)}
+            </div>
+          </section>
 
           {/* Weights, Packing, GST & Totals */}
           <div className="border-t border-[#EBDCE2] dark:border-[#2D293E] pt-3 grid grid-cols-1 md:grid-cols-12 gap-3">
@@ -1660,7 +1718,7 @@ export function ProformaInvoicePage({ onNavigate }: MavericPageProps) {
                 step="0.001"
                 className={monoInputCls}
                 value={form.net_weight_mt}
-                onChange={(e) => setForm((p) => recalcTotals({ ...p, net_weight_mt: Number(e.target.value) || 0 }))}
+                onChange={(e) => setForm((p) => recalcTotals({ ...p, net_weight_mt: Number(e.target.value) || 0 }, true))}
               />
             </FieldRow>
             <FieldRow label="Gross Weight (in M.Ton)" className="md:col-span-4">
@@ -1672,7 +1730,7 @@ export function ProformaInvoicePage({ onNavigate }: MavericPageProps) {
                 onChange={(e) => setForm({ ...form, gross_weight_mt: Number(e.target.value) || 0 })}
               />
             </FieldRow>
-            <FieldRow label="Quantity" className="md:col-span-4">
+            <FieldRow label="Quantity (MYP / UOM)" className="md:col-span-4">
               <div className="flex gap-2">
                 <input type="number" className={monoInputCls} value={form.quantity} onChange={(e) => setForm({ ...form, quantity: Number(e.target.value) || 0 })} />
                 <input className={`${inputCls} max-w-[100px]`} value={form.qty_uom} onChange={(e) => setForm({ ...form, qty_uom: e.target.value })} />
@@ -1686,7 +1744,7 @@ export function ProformaInvoicePage({ onNavigate }: MavericPageProps) {
                   step="0.01"
                   className={monoInputCls}
                   value={form.rate}
-                  onChange={(e) => setForm((p) => recalcTotals({ ...p, rate: Number(e.target.value) || 0 }))}
+                  onChange={(e) => setForm((p) => recalcTotals({ ...p, rate: Number(e.target.value) || 0 }, true))}
                 />
                 <span className="text-xs text-[#6E5F73]">/</span>
                 <input className={`${inputCls} max-w-[100px]`} value={form.rate_per_uom} onChange={(e) => setForm({ ...form, rate_per_uom: e.target.value })} />
@@ -1696,7 +1754,7 @@ export function ProformaInvoicePage({ onNavigate }: MavericPageProps) {
               <input type="number" step="0.01" className={monoInputCls} value={form.meters} onChange={(e) => setForm({ ...form, meters: Number(e.target.value) || 0 })} />
             </FieldRow>
             <FieldRow label="Total Material Value" className="md:col-span-4">
-              <input type="number" step="0.01" className={monoInputCls} value={form.total_material_value} onChange={(e) => setForm({ ...form, total_material_value: Number(e.target.value) || 0 })} />
+              <input type="number" step="0.01" className={monoInputCls} value={form.total_material_value} onChange={(e) => setForm((p) => recalcTotals({ ...p, total_material_value: Number(e.target.value) || 0 }))} />
             </FieldRow>
 
             <FieldRow label="Basic" className="md:col-span-4">
@@ -1759,6 +1817,9 @@ export function ProformaInvoicePage({ onNavigate }: MavericPageProps) {
             <FieldRow label="Discount" className="md:col-span-4">
               <input type="number" step="0.01" className={monoInputCls} value={form.discount} onChange={(e) => setForm((p) => recalcTotals({ ...p, discount: Number(e.target.value) || 0 }))} />
             </FieldRow>
+            <FieldRow label="Taxable Amount" className="md:col-span-4">
+              <output className={`${monoInputCls} block font-bold`}>{taxableAmount(form).toFixed(2)}</output>
+            </FieldRow>
             <FieldRow label="Net Amount" className="md:col-span-4">
               <input type="number" step="0.01" className={`${monoInputCls} font-bold text-[#189AB4]`} value={form.net_amount} onChange={(e) => setForm({ ...form, net_amount: Number(e.target.value) || 0 })} />
             </FieldRow>
@@ -1777,6 +1838,13 @@ export function ProformaInvoicePage({ onNavigate }: MavericPageProps) {
               <input className={inputCls} value={form.delete_reason} onChange={(e) => setForm({ ...form, delete_reason: e.target.value })} />
             </FieldRow>
           </div>
+
+          <section className="proforma-section">
+            <h2>Transport &amp; Dispatch</h2>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              {renderDetails(proformaDispatchFields)}
+            </div>
+          </section>
 
           <div className="pt-3 border-t border-[#EBDCE2] dark:border-[#2D293E] flex flex-wrap items-center justify-between gap-3">
             <label className="inline-flex items-center gap-2 text-xs font-semibold">

@@ -1,3 +1,4 @@
+import { readProformaDetails } from '../../shared/proformaDetails.ts';
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import { getDb, runInTransaction } from '../db/connection.ts';
@@ -354,8 +355,8 @@ mavericRouter.post('/proformas', requirePermission('MAVERIC_PROFORMA', 'add'), (
       total_material_value, rate, rate_per_uom, meters, basic_amount, cess_amount, special_amount,
       gst_percent, cgst_rate, cgst_amount, sgst_rate, sgst_amount, igst_rate, igst_amount,
       additional_tax, lorry_hire, fob_value, bank_charges, discount, net_amount,
-      manual_do, remarks, delete_reason, authorised_by_ho, created_by
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+      manual_do, remarks, delete_reason, authorised_by_ho, details, created_by
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(
     id, COMPANY_ID, MILL_ID, profNo, String(b.prof_inv_date || new Date().toISOString().slice(0, 10)),
     String(b.sale_type || 'Local'), b.sdo_no || null, b.pdo_no || null, b.pdo_date || null,
@@ -368,11 +369,11 @@ mavericRouter.post('/proformas', requirePermission('MAVERIC_PROFORMA', 'add'), (
     Number(b.quantity) || 0, String(b.qty_uom || 'Bales'), Number(b.total_material_value) || 0,
     Number(b.rate) || 0, String(b.rate_per_uom || 'Meters'), Number(b.meters) || 0,
     Number(b.basic_amount) || 0, Number(b.cess_amount) || 0, Number(b.special_amount) || 0,
-    Number(b.gst_percent) || 5, Number(b.cgst_rate) || 0, Number(b.cgst_amount) || 0,
+    Number(b.gst_percent ?? 5) || 0, Number(b.cgst_rate) || 0, Number(b.cgst_amount) || 0,
     Number(b.sgst_rate) || 0, Number(b.sgst_amount) || 0, Number(b.igst_rate) || 0, Number(b.igst_amount) || 0,
     Number(b.additional_tax) || 0, Number(b.lorry_hire) || 0, Number(b.fob_value) || 0,
     Number(b.bank_charges) || 0, Number(b.discount) || 0, Number(b.net_amount) || 0,
-    String(b.manual_do || 'No'), b.remarks || null, b.delete_reason || null, b.authorised_by_ho ? 1 : 0, req.user!.username
+    String(b.manual_do || 'No'), b.remarks || null, b.delete_reason || null, b.authorised_by_ho ? 1 : 0, JSON.stringify(readProformaDetails(b.details)), req.user!.username
   );
 
   writeAuditLog({ userId: req.user!.id, username: req.user!.username, action: 'CREATE', moduleCode: 'MAVERIC_PROFORMA', recordId: id, documentNumber: profNo, requestId: req.requestId });
@@ -392,7 +393,7 @@ mavericRouter.put('/proformas/:id', requirePermission('MAVERIC_PROFORMA', 'edit'
       total_material_value = ?, rate = ?, rate_per_uom = ?, meters = ?, basic_amount = ?, cess_amount = ?, special_amount = ?,
       gst_percent = ?, cgst_rate = ?, cgst_amount = ?, sgst_rate = ?, sgst_amount = ?, igst_rate = ?, igst_amount = ?,
       additional_tax = ?, lorry_hire = ?, fob_value = ?, bank_charges = ?, discount = ?, net_amount = ?,
-      manual_do = ?, remarks = ?, delete_reason = ?, authorised_by_ho = ?, updated_at = datetime('now')
+      manual_do = ?, remarks = ?, delete_reason = ?, authorised_by_ho = ?, details = COALESCE(?, details), updated_at = datetime('now')
      WHERE id = ?`
   ).run(
     String(b.prof_inv_date || new Date().toISOString().slice(0, 10)), String(b.sale_type || 'Local'),
@@ -405,11 +406,11 @@ mavericRouter.put('/proformas/:id', requirePermission('MAVERIC_PROFORMA', 'edit'
     Number(b.quantity) || 0, String(b.qty_uom || 'Bales'), Number(b.total_material_value) || 0,
     Number(b.rate) || 0, String(b.rate_per_uom || 'Meters'), Number(b.meters) || 0,
     Number(b.basic_amount) || 0, Number(b.cess_amount) || 0, Number(b.special_amount) || 0,
-    Number(b.gst_percent) || 5, Number(b.cgst_rate) || 0, Number(b.cgst_amount) || 0,
+    Number(b.gst_percent ?? 5) || 0, Number(b.cgst_rate) || 0, Number(b.cgst_amount) || 0,
     Number(b.sgst_rate) || 0, Number(b.sgst_amount) || 0, Number(b.igst_rate) || 0, Number(b.igst_amount) || 0,
     Number(b.additional_tax) || 0, Number(b.lorry_hire) || 0, Number(b.fob_value) || 0,
     Number(b.bank_charges) || 0, Number(b.discount) || 0, Number(b.net_amount) || 0,
-    String(b.manual_do || 'No'), b.remarks || null, b.delete_reason || null, b.authorised_by_ho ? 1 : 0, req.params.id
+    String(b.manual_do || 'No'), b.remarks || null, b.delete_reason || null, b.authorised_by_ho ? 1 : 0, b.details === undefined ? null : JSON.stringify(readProformaDetails(b.details)), req.params.id
   );
   res.json(db.prepare(`SELECT * FROM proforma_invoices WHERE id = ?`).get(req.params.id));
 });
@@ -616,11 +617,11 @@ mavericRouter.post('/waybills', requirePermission('MAVERIC_WAYBILL', 'edit'), (r
   const db = getDb();
   const taxInvNo = String(req.body?.taxinvoice_no || '').trim();
   const waybillNo = String(req.body?.waybill_no || '').trim();
-  if (!taxInvNo || !waybillNo) {
-    res.status(400).json({ error: 'Tax Invoice No and WayBill NO are required.' });
+  if (!taxInvNo || !/^\d{12}$/.test(waybillNo)) {
+    res.status(400).json({ error: 'Enter a Tax Invoice No and a 12-digit e-Way Bill number.' });
     return;
   }
-  const result = db.prepare(`UPDATE sales_invoices SET waybill_no = ?, eway_bill_status = 'Generated' WHERE document_number = ?`).run(waybillNo, taxInvNo);
+  const result = db.prepare(`UPDATE sales_invoices SET waybill_no = ?, eway_bill_status = 'Recorded' WHERE document_number = ? AND COALESCE(is_deleted, 0) = 0`).run(waybillNo, taxInvNo);
   if (result.changes === 0) {
     res.status(404).json({ error: `Tax Invoice "${taxInvNo}" not found.` });
     return;
@@ -862,6 +863,12 @@ mavericRouter.post('/pack-stock', requirePermission('MAVERIC_PACK_STOCK', 'add')
 // =========================================================================
 // 12. PROCESS IRN (TAX INVOICE / MISC SALES / DEBIT & CREDIT NOTE)
 // =========================================================================
+const IRN_MODULES = {
+  invoice: 'MAVERIC_PROCESS_IRN',
+  misc: 'MAVERIC_PROCESS_MISC_IRN',
+  cdn: 'MAVERIC_PROCESS_CDN_IRN',
+} as const;
+
 mavericRouter.get('/irn', (req, res) => {
   const db = getDb();
   const mode = String(req.query.mode || 'invoice');
@@ -869,84 +876,78 @@ mavericRouter.get('/irn', (req, res) => {
   const fromDate = String(req.query.fromDate || '').trim();
   const toDate = String(req.query.toDate || '').trim();
 
-  if (mode === 'cdn') {
-    const notes = db
+  const moduleCode = Object.hasOwn(IRN_MODULES, mode) ? IRN_MODULES[mode as keyof typeof IRN_MODULES] : undefined;
+  if (!moduleCode) return res.status(400).json({ error: 'Invalid IRN document type.' });
+  return requirePermission(moduleCode, 'view')(req, res, () => {
+    if (mode === 'cdn') {
+      const notes = db
+        .prepare(
+          `SELECT n.id, n.document_number AS invoice_no, n.note_date AS inv_date, n.reason AS description,
+                  1 AS qty, 'NOS' AS uom, n.taxable_amount_inr AS taxable_value,
+                  ROUND(n.gst_amount_inr / 2.0, 2) AS cgst, ROUND(n.gst_amount_inr / 2.0, 2) AS sgst, 0 AS igst,
+                  0 AS tcs, n.total_amount_inr AS net_value, n.irn_no,
+                  CASE WHEN n.irn_no IS NOT NULL THEN 'Recorded' WHEN n.status = 'IRN Processed' THEN 'Legacy reference — verify on portal' ELSE 'Pending' END AS irn_status
+           FROM credit_debit_notes n
+           ORDER BY n.note_date DESC`
+        )
+        .all() as Array<Record<string, unknown>>;
+      const filtered = notes.filter((n) => (!fromDate || String(n.inv_date) >= fromDate) && (!toDate || String(n.inv_date) <= toDate));
+      res.json({ rows: filtered });
+      return;
+    }
+
+    const invoices = db
       .prepare(
-        `SELECT n.id, n.document_number AS invoice_no, n.note_date AS inv_date, n.reason AS description,
-                1 AS qty, 'NOS' AS uom, n.taxable_amount_inr AS taxable_value,
-                ROUND(n.gst_amount_inr / 2.0, 2) AS cgst, ROUND(n.gst_amount_inr / 2.0, 2) AS sgst, 0 AS igst,
-                0 AS tcs, n.total_amount_inr AS net_value, n.status
-         FROM credit_debit_notes n
-         ORDER BY n.note_date DESC`
+        `SELECT si.id, si.document_number AS invoice_no, si.invoice_date AS inv_date,
+                COALESCE(si.quality_name, p.name) AS description, si.billed_qty_mt AS qty, 'M.Ton' AS uom,
+                si.taxable_value_inr AS taxable_value, si.cgst_inr AS cgst, si.sgst_inr AS sgst, si.igst_inr AS igst,
+                COALESCE(si.tcs_amount, 0) AS tcs, si.total_invoice_inr AS net_value,
+                CASE WHEN si.irn_status <> 'Processed' THEN si.irn_no END AS irn_no,
+                CASE WHEN si.irn_status = 'Processed' THEN 'Legacy reference — verify on portal' ELSE COALESCE(si.irn_status, 'Pending') END AS irn_status,
+                COALESCE(si.is_misc, 0) AS is_misc, c.name AS party_name
+         FROM sales_invoices si
+         LEFT JOIN products p ON p.id = si.product_id
+         LEFT JOIN customers c ON c.id = si.customer_id
+         WHERE COALESCE(si.is_deleted, 0) = 0
+         ORDER BY si.invoice_date DESC`
       )
       .all() as Array<Record<string, unknown>>;
-    const filtered = notes.filter((n) => (!fromDate || String(n.inv_date) >= fromDate) && (!toDate || String(n.inv_date) <= toDate));
+
+    const filtered = invoices.filter((r) => {
+      if (Boolean(Number(r.is_misc)) !== (mode === 'misc')) return false;
+      const d = String(r.inv_date || '');
+      if (mode === 'invoice' && invDate && d !== invDate) return false;
+      if (mode === 'misc') {
+        if (fromDate && d < fromDate) return false;
+        if (toDate && d > toDate) return false;
+      }
+      return true;
+    });
     res.json({ rows: filtered });
-    return;
-  }
-
-  const invoices = db
-    .prepare(
-      `SELECT si.id, si.document_number AS invoice_no, si.invoice_date AS inv_date,
-              COALESCE(si.quality_name, p.name) AS description, si.billed_qty_mt AS qty, 'M.Ton' AS uom,
-              si.taxable_value_inr AS taxable_value, si.cgst_inr AS cgst, si.sgst_inr AS sgst, si.igst_inr AS igst,
-              COALESCE(si.tcs_amount, 0) AS tcs, si.total_invoice_inr AS net_value,
-              COALESCE(si.irn_no, '') AS irn_no, COALESCE(si.irn_status, 'Pending') AS irn_status,
-              COALESCE(si.is_misc, 0) AS is_misc, c.name AS party_name
-       FROM sales_invoices si
-       LEFT JOIN products p ON p.id = si.product_id
-       LEFT JOIN customers c ON c.id = si.customer_id
-       WHERE COALESCE(si.is_deleted, 0) = 0
-       ORDER BY si.invoice_date DESC`
-    )
-    .all() as Array<Record<string, unknown>>;
-
-  const filtered = invoices.filter((r) => {
-    const d = String(r.inv_date || '');
-    if (mode === 'invoice' && invDate && d !== invDate) return false;
-    if (mode === 'misc') {
-      if (fromDate && d < fromDate) return false;
-      if (toDate && d > toDate) return false;
-    }
-    return true;
   });
-  res.json({ rows: filtered });
 });
 
 mavericRouter.post('/irn/process', (req: VeloraRequest, res) => {
-  const user = req.user!;
-  const hasAnyIrnPerm =
-    user.is_admin ||
-    user.role_code === 'SUPER_ADMIN' ||
-    Boolean(user.permissions['MAVERIC_PROCESS_IRN']?.edit) ||
-    Boolean(user.permissions['MAVERIC_PROCESS_MISC_IRN']?.edit) ||
-    Boolean(user.permissions['MAVERIC_PROCESS_CDN_IRN']?.edit);
-  if (!hasAnyIrnPerm) {
-    res.status(403).json({ error: 'Permission denied for IRN processing.' });
-    return;
-  }
-
-  const db = getDb();
   const mode = String(req.body?.mode || 'invoice');
-  const ids = Array.isArray(req.body?.ids) ? (req.body.ids as string[]) : [];
-  let processed = 0;
-  runInTransaction(() => {
-    for (const id of ids) {
-      if (mode === 'cdn') {
-        const r = db
-          .prepare(`UPDATE credit_debit_notes SET status = 'IRN Processed' WHERE id = ?`)
-          .run(id);
-        processed += Number(r.changes);
-      } else {
-        const irnHash = crypto.createHash('sha256').update(`BJCL-${id}-${Date.now()}`).digest('hex');
-        const r = db
-          .prepare(`UPDATE sales_invoices SET irn_no = ?, irn_status = 'Processed', einvoice_status = 'Generated' WHERE id = ?`)
-          .run(irnHash, id);
-        processed += Number(r.changes);
-      }
+  const moduleCode = Object.hasOwn(IRN_MODULES, mode) ? IRN_MODULES[mode as keyof typeof IRN_MODULES] : undefined;
+  if (!moduleCode) return res.status(400).json({ error: 'Invalid IRN document type.' });
+
+  return requirePermission(moduleCode, 'edit')(req, res, () => {
+    const id = String(req.body?.id || '');
+    const irn = String(req.body?.irn_no || '').trim().toLowerCase();
+    if (!id || !/^[a-f0-9]{64}$/.test(irn)) {
+      return res.status(400).json({ error: 'Select a document and enter the 64-character IRN issued by the portal.' });
     }
+    const db = getDb();
+    const result = mode === 'cdn'
+      ? db.prepare(`UPDATE credit_debit_notes SET irn_no = ? WHERE id = ?`).run(irn, id)
+      : db.prepare(`UPDATE sales_invoices SET irn_no = ?, irn_status = 'Recorded', einvoice_status = 'Recorded'
+          WHERE id = ? AND COALESCE(is_deleted, 0) = 0 AND COALESCE(is_misc, 0) = ?`).run(irn, id, mode === 'misc' ? 1 : 0);
+    if (!result.changes) return res.status(404).json({ error: 'Document not found in this IRN register.' });
+    writeAuditLog({ userId: req.user!.id, username: req.user!.username, action: 'UPDATE', moduleCode,
+      recordId: id, newValue: irn, requestId: req.requestId });
+    res.json({ ok: true });
   });
-  res.json({ ok: true, processed });
 });
 
 // =========================================================================
@@ -1031,7 +1032,7 @@ mavericRouter.get('/print/tax-invoices', (req, res) => {
       `TAXABLE VALUE  : INR ${Number(inv.taxable_value_inr || 0).toFixed(2)}`,
       `CGST           : INR ${Number(inv.cgst_inr || 0).toFixed(2)}   SGST : INR ${Number(inv.sgst_inr || 0).toFixed(2)}   IGST : INR ${Number(inv.igst_inr || 0).toFixed(2)}`,
       `TOTAL AMOUNT   : INR ${Number(inv.total_invoice_inr || 0).toFixed(2)}`,
-      `WAYBILL NO     : ${String(inv.waybill_no || 'PENDING').padEnd(28)} IRN : ${String(inv.irn_no || 'PENDING')}`,
+      `WAYBILL NO     : ${String(inv.waybill_no || 'PENDING').padEnd(28)} IRN : ${String((inv.irn_status !== 'Processed' && inv.irn_no) || 'PENDING')}`,
       div,
       '',
     ].join('\n');

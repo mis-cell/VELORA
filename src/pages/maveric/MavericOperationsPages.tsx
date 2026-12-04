@@ -66,8 +66,9 @@ export function WayBillPage() {
 
   return (
     <MavericShellCard
-      title="WayBill Entry"
-      subtitle="Attach E-Way Bill / WayBill numbers against posted Tax Invoices (2026–2027)."
+      title="e-Way Bill Register"
+      rightSlot={<a className="rounded-lg border px-4 py-2 font-semibold" href="https://ewaybillgst.gov.in/" target="_blank" rel="noreferrer">Open GST e-Way Bill Portal</a>}
+      subtitle="Generate the e-Way Bill on the GST portal, then record its number against the matching tax invoice."
     >
       <form onSubmit={handleSave} className="space-y-4">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
@@ -83,6 +84,11 @@ export function WayBillPage() {
             <input
               className={monoInputCls}
               value={waybillNo}
+              aria-label="e-Way Bill number"
+              inputMode="numeric"
+              maxLength={12}
+              pattern="[0-9]{12}"
+              required
               onChange={(e) => setWaybillNo(e.target.value)}
               placeholder="Enter 12-digit E-Way Bill No."
             />
