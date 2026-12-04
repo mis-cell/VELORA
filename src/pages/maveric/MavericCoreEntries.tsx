@@ -1,4 +1,4 @@
-import { proformaGoodsFields, proformaDispatchFields, readProformaDetails, type ProformaDetails, type ProformaDetailField } from '../../shared/proformaDetails';
+import { proformaGoodsFields, invoiceDispatchFields, readProformaDetails, readInvoiceDispatchDetails, type InvoiceDispatchDetails, type ProformaDetails, type ProformaDetailField } from '../../shared/proformaDetails';
 import React, { useEffect, useState } from 'react';
 import { ChevronLeft, ChevronRight, Plus, Save, Trash2, XCircle } from 'lucide-react';
 import { apiDelete, apiGet, apiPost, apiPut } from '../../lib/api';
@@ -1477,7 +1477,7 @@ export function ProformaInvoicePage({ onNavigate }: MavericPageProps) {
     <div className="space-y-4">
       <MavericShellCard
         title="Proforma Invoice Cum Delivery Instruction (Lorry Pass)"
-        subtitle="Record the buyer, goods, charges and transport details for the lorry pass."
+        subtitle="Record the buyer, goods and charges for the lorry pass."
         rightSlot={
           <button
             type="button"
@@ -1839,13 +1839,6 @@ export function ProformaInvoicePage({ onNavigate }: MavericPageProps) {
             </FieldRow>
           </div>
 
-          <section className="proforma-section">
-            <h2>Transport &amp; Dispatch</h2>
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              {renderDetails(proformaDispatchFields)}
-            </div>
-          </section>
-
           <div className="pt-3 border-t border-[#EBDCE2] dark:border-[#2D293E] flex flex-wrap items-center justify-between gap-3">
             <label className="inline-flex items-center gap-2 text-xs font-semibold">
               <input
@@ -1973,6 +1966,8 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
 
   const blankForm = (docNo: string, channel = 'Local') => ({
     id: '',
+    dispatch_details: {} as InvoiceDispatchDetails,
+    remarks: '',
     sale_channel: channel,
     document_number: docNo,
     is_nafed: false,
@@ -2108,6 +2103,8 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
     setAbove50L(Boolean(r.is_above_50l));
     setForm({
       id: String(r.id || ''),
+      dispatch_details: readInvoiceDispatchDetails(r),
+      remarks: String(r.remarks || ''),
       sale_channel: mappedChannel,
       document_number: String(r.document_number || ''),
       is_nafed: Boolean(r.is_nafed),
@@ -2283,6 +2280,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
                         recalcInvoice(
                           {
                             ...p,
+                            dispatch_details: { ...readInvoiceDispatchDetails(readProformaDetails(r.details)), ...p.dispatch_details },
                             proforma_inv_no: String(r.prof_inv_no || ''),
                             proforma_inv_date: String(r.prof_inv_date || ''),
                             our_contract_no: String(r.our_contract_no || ''),
@@ -2709,6 +2707,41 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
             </div>
           </div>
 
+          <section className="proforma-section">
+            <h2>Transport &amp; Dispatch</h2>
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4">
+              {invoiceDispatchFields.map((field) => {
+                const value = form.dispatch_details[field.key] ?? '';
+                const onChange = (event: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
+                  const nextValue = event.target.value;
+                  setForm((current) => ({
+                    ...current,
+                    dispatch_details: { ...current.dispatch_details, [field.key]: nextValue },
+                  }));
+                };
+                return (
+                  <FieldRow key={field.key} label={field.label}>
+                    {'options' in field ? (
+                      <select aria-label={field.label} className={inputCls} value={value} onChange={onChange}>
+                        <option value="">Select</option>
+                        {field.options.map((option) => <option key={option}>{option}</option>)}
+                      </select>
+                    ) : (
+                      <input aria-label={field.label} className={monoInputCls} value={value}
+                        type={'type' in field ? field.type : 'text'}
+                        step={'type' in field && field.type === 'number' ? 'any' : undefined}
+                        onChange={onChange} />
+                    )}
+                  </FieldRow>
+                );
+              })}
+              <FieldRow label="Remarks" className="sm:col-span-2 xl:col-span-4">
+                <textarea aria-label="Remarks" className={inputCls} rows={3} value={form.remarks}
+                  onChange={(event) => setForm({ ...form, remarks: event.target.value })} />
+              </FieldRow>
+            </div>
+          </section>
+
           <div className="pt-3 border-t border-[#EBDCE2] dark:border-[#2D293E] flex flex-wrap items-center justify-between gap-3">
             <div className="text-xs text-[#6E5F73]">
               Total Invoice Value: <span className="font-mono font-bold text-[#1F1926] dark:text-white">{formatINR(form.total_invoice_inr)}</span>
@@ -2779,6 +2812,8 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
                 <th className="px-3 py-2 text-right">Net Wt (MT)</th>
                 <th className="px-3 py-2 text-right">Taxable</th>
                 <th className="px-3 py-2 text-right">Total Invoice</th>
+                {invoiceDispatchFields.map((field) => <th key={field.key} className="whitespace-nowrap px-3 py-2">{field.label}</th>)}
+                <th className="px-3 py-2">Remarks</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#F3E7EC] dark:divide-[#252134]">
@@ -2795,6 +2830,8 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
                   <td className="px-3 py-2 text-right font-mono tabular-nums">{Number(r.net_weight_mt || r.billed_qty_mt || 0).toFixed(3)}</td>
                   <td className="px-3 py-2 text-right font-mono tabular-nums">{formatINR(Number(r.taxable_value_inr || 0))}</td>
                   <td className="px-3 py-2 text-right font-mono tabular-nums font-semibold">{formatINR(Number(r.total_invoice_inr || 0))}</td>
+                  {invoiceDispatchFields.map(({ key }) => <td key={key} className="whitespace-nowrap px-3 py-2">{String(r[key] ?? '')}</td>)}
+                  <td className="min-w-48 whitespace-pre-line px-3 py-2">{String(r.remarks ?? '')}</td>
                 </tr>
               ))}
             </tbody>
