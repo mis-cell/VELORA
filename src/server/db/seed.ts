@@ -803,7 +803,7 @@ export function seedEnterpriseDatabase(): void {
           ('weighbridge_adapter_status', 'Manual Entry Mode', 'integrations', 'Serial/TCP weighbridge hardware adapter not connected', 'system'),
           ('smtp_delivery_status', 'Configuration Required', 'integrations', 'Configure SMTP_HOST, SMTP_USER and SMTP_PASSWORD for email delivery', 'system'),
           ('lockout_max_attempts', '5', 'security', 'Failed login attempts before automatic 15-minute account lock', 'system'),
-          ('session_timeout_hours', '12', 'security', 'Default interactive session lifetime in hours', 'system')`
+          ('session_timeout_minutes', '15', 'security', 'Default interactive session timeout in minutes', 'system')`
       ).run();
 
       tx.prepare(

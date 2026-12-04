@@ -5,6 +5,7 @@ import { getDb, runInTransaction } from '../db/connection.ts';
 import {
   checkLoginRateLimit,
   generateOpaqueToken,
+  getSessionTimeoutMs,
   getUserScopes,
   hashPassword,
   hashToken,
@@ -34,8 +35,8 @@ const loginSchema = z.object({
 function createUserSession(userId: string, rememberMe: boolean, ip: string | undefined, userAgent: string | undefined) {
   const db = getDb();
   const { rawToken, tokenHash } = generateOpaqueToken();
-  const hours = rememberMe ? 24 * 14 : 12;
-  const expiresAt = new Date(Date.now() + hours * 3600 * 1000).toISOString();
+  const timeoutMs = getSessionTimeoutMs();
+  const expiresAt = new Date(Date.now() + timeoutMs).toISOString();
   const sessionId = crypto.randomUUID();
   db.prepare(
     `INSERT INTO user_sessions (id, user_id, token_hash, ip_address, user_agent, remember_me, expires_at)

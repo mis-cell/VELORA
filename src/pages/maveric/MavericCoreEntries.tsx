@@ -2694,7 +2694,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
       <IntegratedEntryModal
         open={formMode !== null}
         title="Tax Invoice Entry"
-        subtitle="Exact MAVERIC Tax Invoice Entry sequence for Local, Government & Export invoices with F11 lookups and GST."
+        subtitle="Exact VELORA Tax Invoice Entry sequence for Local, Government & Export invoices with F11 lookups and GST."
         mode={formMode || 'create'}
         isDirty={isDirty}
         onClose={() => setFormMode(null)}

@@ -200,6 +200,67 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     void checkBootstrap();
   }, [checkBootstrap, notify]);
 
+  // Enforce 15-minute inactivity session timeout on the client
+  useEffect(() => {
+    if (!user) return;
+    const SESSION_TIMEOUT_MS = 15 * 60 * 1000;
+    let lastActivityAt = Date.now();
+    let timerId: number | null = null;
+
+    const expireSession = () => {
+      void apiPost('/auth/logout').catch(() => {
+        // Best-effort server revoke
+      });
+      setSessionToken(null);
+      setUser(null);
+      setLookups({});
+      notify('warning', 'Session expired after 15 minutes of inactivity. Please sign in again.');
+    };
+
+    const scheduleTimer = () => {
+      if (timerId !== null) window.clearTimeout(timerId);
+      const remaining = Math.max(0, SESSION_TIMEOUT_MS - (Date.now() - lastActivityAt));
+      timerId = window.setTimeout(expireSession, remaining);
+    };
+
+    const markActivity = () => {
+      const now = Date.now();
+      if (now - lastActivityAt >= SESSION_TIMEOUT_MS) {
+        expireSession();
+        return;
+      }
+      if (now - lastActivityAt >= 1000) {
+        lastActivityAt = now;
+        scheduleTimer();
+      }
+    };
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        if (Date.now() - lastActivityAt >= SESSION_TIMEOUT_MS) {
+          expireSession();
+        } else {
+          scheduleTimer();
+        }
+      }
+    };
+
+    scheduleTimer();
+    const events: Array<keyof WindowEventMap> = ['mousedown', 'keydown', 'touchstart', 'scroll', 'click'];
+    for (const evt of events) {
+      window.addEventListener(evt, markActivity, { passive: true });
+    }
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      if (timerId !== null) window.clearTimeout(timerId);
+      for (const evt of events) {
+        window.removeEventListener(evt, markActivity);
+      }
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [user, notify]);
+
   const refreshProfile = useCallback(async () => {
     const data = await apiGet<AuthResponse>('/auth/me');
     setUser(data.user);

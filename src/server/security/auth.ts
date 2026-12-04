@@ -27,6 +27,14 @@ export interface VeloraRequest extends Request {
   requestId?: string;
 }
 
+export const DEFAULT_SESSION_TIMEOUT_MINUTES = 15;
+
+export function getSessionTimeoutMs(): number {
+  const configured = Number(process.env.SESSION_TIMEOUT_MINUTES);
+  const minutes = Number.isFinite(configured) && configured > 0 ? configured : DEFAULT_SESSION_TIMEOUT_MINUTES;
+  return minutes * 60 * 1000;
+}
+
 // In-memory login rate limiter (per IP + username)
 const loginRateBucket = new Map<string, { count: number; resetAt: number }>();
 
@@ -269,7 +277,11 @@ export function requireAuth(req: VeloraRequest, res: Response, next: NextFunctio
   const scopes = getUserScopes(userId, isSuperAdmin);
   const permissions = resolveUserPermissions(userId, roleId, roleCode);
 
-  db.prepare(`UPDATE user_sessions SET last_seen_at = datetime('now') WHERE id = ?`).run(String(row.session_id));
+  const nextExpiresAt = new Date(Date.now() + getSessionTimeoutMs()).toISOString();
+  db.prepare(`UPDATE user_sessions SET last_seen_at = datetime('now'), expires_at = ? WHERE id = ?`).run(
+    nextExpiresAt,
+    String(row.session_id)
+  );
 
   req.user = {
     id: userId,
@@ -316,7 +328,7 @@ export function requirePermission(moduleCode: string, action: PermissionAction) 
         reason: `Missing permission ${moduleCode}:${action}`,
       });
       res.status(403).json({
-        error: `Access denied. You do not have '${action}' permission for module ${moduleCode}.`,
+        error: `Access denied. You do not have '${action}' permission for module ${moduleCode.replace(/^MAVERIC_/, 'VELORA_')}.`,
       });
       return;
     }

@@ -591,7 +591,7 @@ export function PcsoOrderEntryPage() {
       <IntegratedEntryModal
         open={formMode !== null}
         title="PCSO Order Entry"
-        subtitle="Exact MAVERIC PCSO Order Entry fields for Government B-Twill allocations, Indentor, Jute Linkage & Marka."
+        subtitle="Exact VELORA PCSO Order Entry fields for Government B-Twill allocations, Indentor, Jute Linkage & Marka."
         mode={formMode || 'create'}
         isDirty={isDirty}
         onClose={() => setFormMode(null)}

@@ -1107,7 +1107,7 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
                               <tr key={sub.code} className="hover:bg-[#FDF6F7]/70 dark:hover:bg-[#1D221F]/60">
                                 <td className="sticky left-0 z-10 bg-white dark:bg-[#1A1824] px-3 py-2 pl-7 border-r border-[#EBDCE2] dark:border-[#2D293E]">
                                   <div className="font-medium text-[#1F1926] dark:text-[#E7D7DF]">{sub.name}</div>
-                                  <div className="font-mono text-[9px] text-[#8E7E94]">{sub.code}</div>
+                                  <div className="font-mono text-[9px] text-[#8E7E94]">{sub.code.replace(/^MAVERIC_/, 'VELORA_')}</div>
                                 </td>
                                 <td className="px-2 py-2 text-center">
                                   <input
@@ -1338,7 +1338,7 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
                         <td className="px-3.5 py-2 font-medium">{String(log.username || 'system')}</td>
                         <td className="px-3.5 py-2 font-mono font-semibold text-[#E6324B] dark:text-[#38BDF8]">{String(log.action)}</td>
                         <td className="px-3.5 py-2 font-mono text-[11px]">
-                          {String(log.module_code || '—')} {log.document_number ? `· ${String(log.document_number)}` : ''}
+                          {String(log.module_code || '—').replace(/^MAVERIC_/, 'VELORA_')} {log.document_number ? `· ${String(log.document_number)}` : ''}
                         </td>
                         <td className={`px-3.5 py-2 font-semibold ${log.result === 'SUCCESS' ? 'text-emerald-700 dark:text-[#38BDF8]' : 'text-red-600'}`}>
                           {String(log.result)}
