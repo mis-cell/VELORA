@@ -38,13 +38,14 @@ function createUserSession(userId: string, rememberMe: boolean, ip: string | und
   const db = getDb();
   const { rawToken, tokenHash } = generateOpaqueToken();
   const timeoutMs = getSessionTimeoutMs();
-  const expiresAt = new Date(Date.now() + timeoutMs).toISOString();
+  const expiresAtMs = Date.now() + timeoutMs;
+  const expiresAt = new Date(expiresAtMs).toISOString();
   const sessionId = crypto.randomUUID();
   db.prepare(
     `INSERT INTO user_sessions (id, user_id, token_hash, ip_address, user_agent, remember_me, expires_at)
      VALUES (?, ?, ?, ?, ?, ?, ?)`
   ).run(sessionId, userId, tokenHash, ip ?? null, (userAgent || '').slice(0, 240), rememberMe ? 1 : 0, expiresAt);
-  return { rawToken, expiresAt, sessionId };
+  return { rawToken, expiresAt, expiresAtMs, timeoutMs, sessionId };
 }
 
 function buildAuthPayload(userRow: Record<string, unknown>) {
@@ -177,10 +178,13 @@ authRouter.post('/bootstrap-admin', (req: VeloraRequest, res) => {
       requestId: req.requestId,
     });
 
-    setSessionCookie(req, res, session.rawToken, getSessionTimeoutMs());
+    setSessionCookie(req, res, session.rawToken, session.timeoutMs);
     res.status(201).json({
       token: session.rawToken,
       expiresAt: session.expiresAt,
+      expiresAtMs: session.expiresAtMs,
+      serverTimeMs: Date.now(),
+      inactivityTimeoutSeconds: Math.floor(session.timeoutMs / 1000),
       ...buildAuthPayload(result.userRow),
     });
   } catch (err) {
@@ -310,10 +314,13 @@ authRouter.post('/login', (req: VeloraRequest, res) => {
     requestId: req.requestId,
   });
 
-  setSessionCookie(req, res, session.rawToken, getSessionTimeoutMs());
+  setSessionCookie(req, res, session.rawToken, session.timeoutMs);
   res.json({
     token: session.rawToken,
     expiresAt: session.expiresAt,
+    expiresAtMs: session.expiresAtMs,
+    serverTimeMs: Date.now(),
+    inactivityTimeoutSeconds: Math.floor(session.timeoutMs / 1000),
     ...buildAuthPayload(userRow),
   });
 });
@@ -331,7 +338,26 @@ authRouter.get('/me', requireAuth, (req: VeloraRequest, res) => {
     res.status(404).json({ error: 'User profile not found.' });
     return;
   }
-  res.json(buildAuthPayload(userRow));
+  const timeoutMs = getSessionTimeoutMs();
+  res.json({
+    expiresAt: req.user!.sessionExpiresAt,
+    expiresAtMs: req.user!.sessionExpiresAtMs,
+    serverTimeMs: Date.now(),
+    inactivityTimeoutSeconds: Math.floor(timeoutMs / 1000),
+    ...buildAuthPayload(userRow),
+  });
+});
+
+/** Explicit activity heartbeat & Continue Session extension (POST also triggers Postgres sync) */
+authRouter.post('/keepalive', requireAuth, (req: VeloraRequest, res) => {
+  const timeoutMs = getSessionTimeoutMs();
+  res.json({
+    ok: true,
+    expiresAt: req.user!.sessionExpiresAt,
+    expiresAtMs: req.user!.sessionExpiresAtMs,
+    serverTimeMs: Date.now(),
+    inactivityTimeoutSeconds: Math.floor(timeoutMs / 1000),
+  });
 });
 
 /** Logout current session */

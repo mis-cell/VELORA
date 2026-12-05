@@ -20,6 +20,8 @@ export interface AuthenticatedUser {
   allowedMillIds: string[];
   permissions: Record<string, Record<PermissionAction, boolean>>;
   sessionId: string;
+  sessionExpiresAt: string;
+  sessionExpiresAtMs: number;
 }
 
 export interface VeloraRequest extends Request {
@@ -37,12 +39,23 @@ export function getSessionTimeoutMs(): number {
 }
 
 function isHttpsRequest(req: Request): boolean {
+  if (String(process.env.COOKIE_SECURE || '').toLowerCase() === 'false') {
+    return false;
+  }
   if (req.secure) return true;
   const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
   if (proto === 'https') return true;
   const origin = String(req.headers.origin || '').trim().toLowerCase();
   const referer = String(req.headers.referer || '').trim().toLowerCase();
   return origin.startsWith('https://') || referer.startsWith('https://');
+}
+
+function isPassiveRequest(req: Request): boolean {
+  if (req.method.toUpperCase() !== 'GET') return false;
+  if (String(req.query?.passive || '') === '1') return true;
+  if (String(req.headers['x-velora-passive'] || '') === '1') return true;
+  const fullPath = `${req.baseUrl || ''}${req.path || ''}`;
+  return fullPath === '/api/v1/notifications';
 }
 
 export function setSessionCookie(req: Request, res: Response, rawToken: string, maxAgeMs = getSessionTimeoutMs()): void {
@@ -289,7 +302,7 @@ export function requireAuth(req: VeloraRequest, res: Response, next: NextFunctio
   }
 
   if (!rawToken) {
-    res.status(401).json({ error: 'Authentication required. Please sign in to VELORA.' });
+    res.status(401).json({ error: 'Authentication required. Please sign in to VELORA.', code: 'AUTH_REQUIRED' });
     return;
   }
 
@@ -337,19 +350,21 @@ export function requireAuth(req: VeloraRequest, res: Response, next: NextFunctio
 
   if (!row) {
     if (authViaCookie) clearSessionCookie(req, res);
-    res.status(401).json({ error: 'Session not found or expired.' });
+    res.status(401).json({ error: 'Session not found or expired.', code: 'SESSION_NOT_FOUND' });
     return;
   }
 
   if (row.revoked_at) {
     if (authViaCookie) clearSessionCookie(req, res);
-    res.status(401).json({ error: 'Session has been revoked by an administrator.' });
+    res.status(401).json({ error: 'Session has been revoked.', code: 'SESSION_REVOKED' });
     return;
   }
 
-  if (new Date(String(row.expires_at)).getTime() < Date.now()) {
+  const nowMs = Date.now();
+  const currentExpiresAtMs = new Date(String(row.expires_at)).getTime();
+  if (!Number.isFinite(currentExpiresAtMs) || currentExpiresAtMs <= nowMs) {
     if (authViaCookie) clearSessionCookie(req, res);
-    res.status(401).json({ error: 'Session expired. Please sign in again.' });
+    res.status(401).json({ error: 'Session expired due to inactivity. Please sign in again.', code: 'SESSION_EXPIRED' });
     return;
   }
 
@@ -358,7 +373,7 @@ export function requireAuth(req: VeloraRequest, res: Response, next: NextFunctio
     return;
   }
 
-  if (row.account_expires_at && new Date(String(row.account_expires_at)).getTime() < Date.now()) {
+  if (row.account_expires_at && new Date(String(row.account_expires_at)).getTime() < nowMs) {
     res.status(403).json({ error: 'User account has expired.' });
     return;
   }
@@ -370,14 +385,21 @@ export function requireAuth(req: VeloraRequest, res: Response, next: NextFunctio
   const scopes = getUserScopes(userId, isSuperAdmin);
   const permissions = resolveUserPermissions(userId, roleId, roleCode);
 
+  const passive = isPassiveRequest(req);
   const timeoutMs = getSessionTimeoutMs();
-  const nextExpiresAt = new Date(Date.now() + timeoutMs).toISOString();
-  db.prepare(`UPDATE user_sessions SET last_seen_at = datetime('now'), expires_at = ? WHERE id = ?`).run(
-    nextExpiresAt,
-    String(row.session_id)
-  );
-  if (authViaCookie) {
-    setSessionCookie(req, res, rawToken, timeoutMs);
+  let effectiveExpiresAt = String(row.expires_at);
+  let effectiveExpiresAtMs = currentExpiresAtMs;
+
+  if (!passive) {
+    effectiveExpiresAtMs = nowMs + timeoutMs;
+    effectiveExpiresAt = new Date(effectiveExpiresAtMs).toISOString();
+    db.prepare(`UPDATE user_sessions SET last_seen_at = datetime('now'), expires_at = ? WHERE id = ?`).run(
+      effectiveExpiresAt,
+      String(row.session_id)
+    );
+    if (authViaCookie) {
+      setSessionCookie(req, res, rawToken, timeoutMs);
+    }
   }
 
   req.user = {
@@ -397,6 +419,8 @@ export function requireAuth(req: VeloraRequest, res: Response, next: NextFunctio
     allowedMillIds: scopes.allowedMillIds,
     permissions,
     sessionId: String(row.session_id),
+    sessionExpiresAt: effectiveExpiresAt,
+    sessionExpiresAtMs: effectiveExpiresAtMs,
   };
 
   next();

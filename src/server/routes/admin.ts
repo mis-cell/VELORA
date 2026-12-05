@@ -51,8 +51,9 @@ adminRouter.get('/dashboard', (_req: VeloraRequest, res) => {
     )
     .get() as Record<string, number>;
 
+  const nowIso = new Date().toISOString();
   const activeSessions = (
-    db.prepare(`SELECT COUNT(*) AS cnt FROM user_sessions WHERE revoked_at IS NULL AND expires_at > datetime('now')`).get() as { cnt: number }
+    db.prepare(`SELECT COUNT(*) AS cnt FROM user_sessions WHERE revoked_at IS NULL AND expires_at > ?`).get(nowIso) as { cnt: number }
   ).cnt;
   const totalRoles = (db.prepare(`SELECT COUNT(*) AS cnt FROM roles`).get() as { cnt: number }).cnt;
   const pendingApprovals = (db.prepare(`SELECT COUNT(*) AS cnt FROM approval_requests WHERE status = 'Pending Approval'`).get() as { cnt: number }).cnt;
@@ -123,7 +124,7 @@ adminRouter.get('/users', requirePermission('ADMIN_USERS', 'view'), (_req, res) 
       (r) => r.mill_id
     );
     const activeSessions = (
-      db.prepare(`SELECT COUNT(*) AS cnt FROM user_sessions WHERE user_id = ? AND revoked_at IS NULL AND expires_at > datetime('now')`).get(String(u.id)) as {
+      db.prepare(`SELECT COUNT(*) AS cnt FROM user_sessions WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ?`).get(String(u.id), new Date().toISOString()) as {
         cnt: number;
       }
     ).cnt;

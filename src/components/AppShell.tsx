@@ -5,6 +5,7 @@ import {
   Briefcase,
   ChevronDown,
   ChevronRight,
+  Clock3,
   Database,
   Factory,
   FileSignature,
@@ -93,6 +94,8 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
     toggleTheme,
     can,
     logout,
+    sessionWarningSeconds,
+    extendSession,
     notify,
     toasts,
     dismissToast,
@@ -265,10 +268,13 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
     return () => clearTimeout(timer);
   }, [searchOpen, searchQuery]);
 
-  // Fetch notifications on route change
+  // Fetch notifications on route change (passive background request — never extends inactivity timeout)
   useEffect(() => {
     let active = true;
-    apiGet<{ notifications: NotificationItem[] }>('/notifications')
+    apiGet<{ notifications: NotificationItem[] }>('/notifications', undefined, {
+      passive: true,
+      skipActivityPing: true,
+    })
       .then((res) => {
         if (active) setNotifications(res.notifications || []);
       })
@@ -879,6 +885,53 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Session Inactivity Warning Dialog (Minute 14 -> 60-second countdown) */}
+      {sessionWarningSeconds !== null && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="velora-session-warning-title"
+          className="fixed inset-0 z-[60] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 no-print"
+        >
+          <div className="w-full max-w-md bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] rounded-2xl p-6 shadow-2xl">
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 flex items-center justify-center shrink-0">
+                <Clock3 className="w-5 h-5 text-amber-600 dark:text-amber-400" />
+              </div>
+              <div className="min-w-0">
+                <h3 id="velora-session-warning-title" className="text-base font-bold text-[#1F1926] dark:text-white">
+                  Session Expiring Soon
+                </h3>
+                <p className="mt-1.5 text-sm text-[#5A4C60] dark:text-[#C5B9CE]">
+                  Your session will expire in{' '}
+                  <span className="font-mono font-bold text-[#E6324B] dark:text-[#FB7185]">
+                    {sessionWarningSeconds}
+                  </span>{' '}
+                  {sessionWarningSeconds === 1 ? 'second' : 'seconds'} due to inactivity.
+                </p>
+              </div>
+            </div>
+            <div className="mt-6 flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => void logout()}
+                className="px-4 py-2 rounded-lg border border-[#E5D5DC] dark:border-[#352F47] text-xs font-semibold text-[#5A4C60] dark:text-[#D5CADC] hover:bg-rose-50 hover:text-[#C81E45] dark:hover:bg-rose-950/40"
+              >
+                Logout
+              </button>
+              <button
+                type="button"
+                autoFocus
+                onClick={() => void extendSession()}
+                className="px-4 py-2 rounded-lg bg-gradient-to-r from-[#E6324B] to-[#189AB4] hover:opacity-95 text-white text-xs font-semibold shadow-sm"
+              >
+                Continue Session
+              </button>
+            </div>
           </div>
         </div>
       )}

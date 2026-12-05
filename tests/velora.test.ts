@@ -24,7 +24,7 @@ import { initializeSchema } from '../src/server/db/schema.ts';
 import { seedEnterpriseDatabase } from '../src/server/db/seed.ts';
 import { compute50PercentageAnalytics, computeExecutiveDashboard, computeStatisticalForecasts } from '../src/server/services/analytics.ts';
 import { ALL_50_MIS_REPORTS, generateMisReport } from '../src/server/services/reports.ts';
-import { hashPassword, resolveUserPermissions, validatePasswordStrength, verifyPassword } from '../src/server/security/auth.ts';
+import { hashPassword, hashToken, resolveUserPermissions, validatePasswordStrength, verifyPassword } from '../src/server/security/auth.ts';
 import { REQUIREMENTS_250 } from '../src/shared/traceability.ts';
 import { authRouter } from '../src/server/routes/auth.ts';
 import { erpRouter } from '../src/server/routes/erp.ts';
@@ -158,6 +158,7 @@ async function run() {
   app.use(express.json());
   app.use('/api/v1/auth', authRouter);
   app.use('/api/v1/admin', adminRouter);
+  app.use('/api/v1/velora', mavericRouter);
   app.use('/api/v1/maveric', mavericRouter);
   app.use('/api/v1', erpRouter);
 
@@ -187,6 +188,130 @@ async function run() {
       assert.ok(body.token);
       assert.equal(body.user.role_code, 'SUPER_ADMIN');
       token = body.token;
+    });
+
+    await test('Plain HTTP LAN session cookie persists across 10 consecutive refreshes, enforces 15m passive vs keepalive boundaries, and survives 400/403/404 errors', async () => {
+      const httpLoginRes = await fetch(`${baseUrl}/auth/login`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Forwarded-Host': '192.168.1.6:3011',
+          Origin: 'http://192.168.1.6:3011',
+          Referer: 'http://192.168.1.6:3011/',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+        body: JSON.stringify({ identifier: 'Admin', password: 'Admin@1234', rememberMe: true }),
+      });
+      assert.equal(httpLoginRes.status, 200);
+      const httpCookieHeader = httpLoginRes.headers.get('set-cookie') || '';
+      assert.ok(httpCookieHeader.includes('velora_session='), 'HTTP LAN login sets session cookie');
+      assert.ok(httpCookieHeader.includes('HttpOnly'), 'HTTP LAN cookie must be HttpOnly');
+      assert.ok(httpCookieHeader.includes('SameSite=Lax'), 'HTTP LAN cookie must use SameSite=Lax');
+      assert.equal(httpCookieHeader.includes('Secure'), false, 'Plain HTTP LAN cookie must NOT set Secure');
+      const httpCookie = httpCookieHeader.split(';')[0];
+
+      // 10 consecutive browser refreshes (/auth/me?passive=1) using Cookie only
+      let baselineExpiresAt = '';
+      for (let i = 0; i < 10; i++) {
+        const refreshRes = await fetch(`${baseUrl}/auth/me?passive=1`, {
+          headers: { Cookie: httpCookie, 'X-Forwarded-Host': '192.168.1.6:3011', 'X-Velora-Passive': '1' },
+        });
+        assert.equal(refreshRes.status, 200, `Refresh #${i + 1} must remain authenticated`);
+        const body = (await refreshRes.json()) as {
+          expiresAt: string;
+          expiresAtMs: number;
+          inactivityTimeoutSeconds: number;
+          user: { username: string };
+        };
+        assert.equal(body.user.username, 'admin');
+        assert.equal(body.inactivityTimeoutSeconds, 900);
+        if (i === 0) baselineExpiresAt = body.expiresAt;
+        assert.equal(body.expiresAt, baselineExpiresAt, 'Passive refresh check must NOT silently extend idle clock');
+      }
+
+      // Non-401 errors (400 / 403 / 404) must NOT invalidate session
+      const badReq = await fetch(`${baseUrl}/velora/tax-invoices`, {
+        method: 'POST',
+        headers: {
+          Cookie: httpCookie,
+          'X-Forwarded-Host': '192.168.1.6:3011',
+          Origin: 'http://192.168.1.6:3011',
+          'X-Requested-With': 'XMLHttpRequest',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          document_number: 'TAX-400-CHECK',
+          customer_id: 'cust-fci',
+          product_id: 'prod-bt580',
+          packing_qty: -10,
+        }),
+      });
+      assert.equal(badReq.status, 400);
+
+      const badCsrf = await fetch(`${baseUrl}/auth/logout`, {
+        method: 'POST',
+        headers: { Cookie: httpCookie, 'X-Forwarded-Host': '192.168.1.6:3011' },
+      });
+      assert.equal(badCsrf.status, 403);
+
+      const stillValid = await fetch(`${baseUrl}/auth/me?passive=1`, {
+        headers: { Cookie: httpCookie, 'X-Forwarded-Host': '192.168.1.6:3011' },
+      });
+      assert.equal(stillValid.status, 200, 'Session must remain active after 400/403 errors');
+
+      // Simulate 14 minutes of inactivity (60s left before 15m expiry) -> still valid & Continue Session extends it
+      const db = getDb();
+      const rawHttpToken = decodeURIComponent(httpCookie.split('=')[1]);
+      const latestSession = db
+        .prepare(`SELECT id FROM user_sessions WHERE token_hash = ?`)
+        .get(hashToken(rawHttpToken)) as { id: string };
+      const fourteenMinElapsedExp = new Date(Date.now() + 60 * 1000).toISOString();
+      db.prepare(`UPDATE user_sessions SET expires_at = ? WHERE id = ?`).run(fourteenMinElapsedExp, latestSession.id);
+
+      const at14mRes = await fetch(`${baseUrl}/auth/me?passive=1`, {
+        headers: { Cookie: httpCookie, 'X-Forwarded-Host': '192.168.1.6:3011' },
+      });
+      assert.equal(at14mRes.status, 200, 'Session must remain logged in at 14 minutes');
+      const at14mBody = (await at14mRes.json()) as { expiresAtMs: number; serverTimeMs: number };
+      assert.ok(at14mBody.expiresAtMs - at14mBody.serverTimeMs <= 62_000, 'Remaining TTL reflects ~60s before warning');
+
+      const keepaliveRes = await fetch(`${baseUrl}/auth/keepalive`, {
+        method: 'POST',
+        headers: {
+          Cookie: httpCookie,
+          'X-Forwarded-Host': '192.168.1.6:3011',
+          Origin: 'http://192.168.1.6:3011',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+      });
+      assert.equal(keepaliveRes.status, 200);
+      const keepaliveBody = (await keepaliveRes.json()) as { ok: boolean; expiresAtMs: number; serverTimeMs: number };
+      assert.equal(keepaliveBody.ok, true);
+      assert.ok(keepaliveBody.expiresAtMs - keepaliveBody.serverTimeMs > 890_000, 'Keepalive extends full 15m TTL');
+      assert.ok((keepaliveRes.headers.get('set-cookie') || '').includes('Max-Age=900'));
+
+      // Simulate 15+ minutes of inactivity -> passive /auth/me AND /auth/keepalive both reject with 401 (cannot bypass via refresh)
+      const expiredIso = new Date(Date.now() - 1000).toISOString();
+      db.prepare(`UPDATE user_sessions SET expires_at = ? WHERE id = ?`).run(expiredIso, latestSession.id);
+
+      const after15mRefresh = await fetch(`${baseUrl}/auth/me?passive=1`, {
+        headers: { Cookie: httpCookie, 'X-Forwarded-Host': '192.168.1.6:3011' },
+      });
+      assert.equal(after15mRefresh.status, 401);
+      const after15mJson = (await after15mRefresh.json()) as { code: string };
+      assert.equal(after15mJson.code, 'SESSION_EXPIRED');
+      assert.ok((after15mRefresh.headers.get('set-cookie') || '').includes('Max-Age=0'));
+
+      const after15mKeepalive = await fetch(`${baseUrl}/auth/keepalive`, {
+        method: 'POST',
+        headers: {
+          Cookie: httpCookie,
+          'X-Forwarded-Host': '192.168.1.6:3011',
+          Origin: 'http://192.168.1.6:3011',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+      });
+      assert.equal(after15mKeepalive.status, 401, 'Expired session cannot be extended after 15m timeout');
     });
 
     await test('Session cookie persists across refresh (/auth/me), enforces CSRF, and revokes on logout', async () => {

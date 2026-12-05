@@ -1,5 +1,5 @@
-import React, { useMemo, useState } from 'react';
-import { ShieldAlert } from 'lucide-react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { RefreshCw, ShieldAlert } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { useGlobalFormNavigation } from './lib/useGlobalFormNavigation';
 import { LoginScreen } from './components/LoginScreen';
@@ -44,10 +44,82 @@ import {
   TaxInvoicePrintWinPage,
 } from './pages/maveric/MavericCompliancePrintPages';
 
+const ROUTE_STORAGE_KEY = 'velora_active_route_v1';
+
+function readInitialRoute(): string {
+  if (typeof window === 'undefined') return '/executive/dashboard';
+  const hashRoute = window.location.hash.replace(/^#/, '').trim();
+  if (hashRoute.startsWith('/') && getSubmoduleByRoute(hashRoute)) {
+    return hashRoute;
+  }
+  const pathRoute = window.location.pathname;
+  if (pathRoute && pathRoute !== '/' && getSubmoduleByRoute(pathRoute)) {
+    return pathRoute;
+  }
+  try {
+    const saved = sessionStorage.getItem(ROUTE_STORAGE_KEY);
+    if (saved && getSubmoduleByRoute(saved)) {
+      return saved;
+    }
+  } catch {
+    // ignore storage access issues
+  }
+  return '/executive/dashboard';
+}
+
 function VeloraWorkspace() {
   useGlobalFormNavigation();
-  const { loading, user, can } = useAuth();
-  const [route, setRoute] = useState<string>('/executive/dashboard');
+  const { authStatus, initError, retryAuth, user, can, markUserActivity } = useAuth();
+  const [route, setRouteState] = useState<string>(() => readInitialRoute());
+
+  const setRoute = useCallback(
+    (nextRoute: string) => {
+      setRouteState(nextRoute);
+      markUserActivity();
+      if (typeof window !== 'undefined') {
+        const targetHash = `#${nextRoute}`;
+        if (window.location.hash !== targetHash) {
+          window.history.pushState(null, '', targetHash);
+        }
+        try {
+          sessionStorage.setItem(ROUTE_STORAGE_KEY, nextRoute);
+        } catch {
+          // ignore
+        }
+      }
+    },
+    [markUserActivity]
+  );
+
+  useEffect(() => {
+    const onHashChange = () => {
+      const next = window.location.hash.replace(/^#/, '').trim();
+      if (next.startsWith('/') && getSubmoduleByRoute(next)) {
+        setRouteState(next);
+        try {
+          sessionStorage.setItem(ROUTE_STORAGE_KEY, next);
+        } catch {
+          // ignore
+        }
+      }
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
+  useEffect(() => {
+    if (authStatus === 'authenticated' && typeof window !== 'undefined') {
+      const targetHash = `#${route}`;
+      if (window.location.hash !== targetHash) {
+        window.history.replaceState(null, '', targetHash);
+      }
+      try {
+        sessionStorage.setItem(ROUTE_STORAGE_KEY, route);
+      } catch {
+        // ignore
+      }
+    }
+  }, [authStatus, route]);
 
   const firstAllowedRoute = useMemo(() => {
     if (!user) return '/executive/dashboard';
@@ -58,7 +130,7 @@ function VeloraWorkspace() {
     return hit?.route || '/executive/dashboard';
   }, [user, can]);
 
-  if (loading) {
+  if (authStatus === 'loading') {
     return (
       <div className="min-h-screen feather-canvas flex items-center justify-center">
         <div className="text-center flex flex-col items-center">
@@ -72,7 +144,27 @@ function VeloraWorkspace() {
     );
   }
 
-  if (!user) {
+  if (authStatus === 'unauthenticated' && initError) {
+    return (
+      <div className="min-h-screen feather-canvas flex items-center justify-center p-6">
+        <div className="max-w-md w-full bg-white/95 dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] rounded-2xl p-6 shadow-xl text-center">
+          <VeloraLogo size="md" surface="light" showWordmark={false} />
+          <h2 className="mt-4 text-base font-bold text-[#1F1926] dark:text-white">Server Connection Interrupted</h2>
+          <p className="mt-1.5 text-xs text-[#6E5F73] dark:text-[#A99BB0]">{initError}</p>
+          <button
+            type="button"
+            onClick={() => void retryAuth()}
+            className="mt-5 inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#E6324B] hover:bg-[#C81E45] text-white text-xs font-semibold"
+          >
+            <RefreshCw className="w-3.5 h-3.5" />
+            <span>Retry Connection</span>
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  if (authStatus === 'unauthenticated' || !user) {
     return <LoginScreen />;
   }
 

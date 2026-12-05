@@ -517,8 +517,59 @@ function createInitialState(): StaticState {
   };
 }
 
+const STATIC_SESSION_KEY = 'velora_static_session_v1';
+const STATIC_TIMEOUT_MS = 15 * 60 * 1000;
+
+interface StaticSessionRecord {
+  userId: string;
+  expiresAtMs: number;
+}
+
 let cachedState: StaticState | null = null;
 let activeUserId: string | null = null;
+
+function readStaticSession(): StaticSessionRecord | null {
+  try {
+    const raw = localStorage.getItem(STATIC_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<StaticSessionRecord>;
+    if (!parsed.userId || typeof parsed.expiresAtMs !== 'number') return null;
+    if (parsed.expiresAtMs <= Date.now()) {
+      localStorage.removeItem(STATIC_SESSION_KEY);
+      activeUserId = null;
+      return null;
+    }
+    activeUserId = parsed.userId;
+    return { userId: parsed.userId, expiresAtMs: parsed.expiresAtMs };
+  } catch {
+    return null;
+  }
+}
+
+function writeStaticSession(userId: string | null): StaticSessionRecord | null {
+  activeUserId = userId;
+  try {
+    if (!userId) {
+      localStorage.removeItem(STATIC_SESSION_KEY);
+      return null;
+    }
+    const next: StaticSessionRecord = {
+      userId,
+      expiresAtMs: Date.now() + STATIC_TIMEOUT_MS,
+    };
+    localStorage.setItem(STATIC_SESSION_KEY, JSON.stringify(next));
+    return next;
+  } catch {
+    return userId ? { userId, expiresAtMs: Date.now() + STATIC_TIMEOUT_MS } : null;
+  }
+}
+
+function createStaticAuthError(message: string, status: number, code?: string): Error & { status: number; code?: string } {
+  const err = new Error(message) as Error & { status: number; code?: string };
+  err.status = status;
+  err.code = code;
+  return err;
+}
 
 function loadState(): StaticState {
   if (cachedState) return cachedState;
@@ -759,11 +810,14 @@ function build50PercentageMetrics(st: StaticState) {
   };
 }
 
-function buildAuthResponse(st: StaticState, user: StaticUser) {
+function buildAuthResponse(st: StaticState, user: StaticUser, expiresAtMs = Date.now() + STATIC_TIMEOUT_MS) {
   const perms = user.role_code === 'SUPER_ADMIN' ? buildFullAdminPerms() : st.rolePermissions[user.role_id] || buildFullAdminPerms();
   return {
     token: `velora-static-${user.id}-${Date.now()}`,
-    expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
+    expiresAt: new Date(expiresAtMs).toISOString(),
+    expiresAtMs,
+    serverTimeMs: Date.now(),
+    inactivityTimeoutSeconds: Math.floor(STATIC_TIMEOUT_MS / 1000),
     user: {
       id: user.id,
       employee_code: user.employee_code,
@@ -800,7 +854,9 @@ export async function handleStaticApiRequest<T>(method: string, rawPath: string,
   const [pathOnly, queryStr] = rawPath.replace(/^\/api\/v1/, '').split('?');
   const qs = new URLSearchParams(queryStr || '');
   const payload = (body && typeof body === 'object' ? (body as Record<string, unknown>) : {}) as Record<string, unknown>;
-  const currentUser = st.users.find((u) => u.id === activeUserId) || st.users[0];
+  const isPassive = qs.get('passive') === '1' || pathOnly === '/notifications';
+  const storedSession = readStaticSession();
+  const currentUser = (storedSession && st.users.find((u) => u.id === storedSession.userId)) || st.users[0];
 
   // --- AUTH ---
   if (method === 'GET' && pathOnly === '/auth/bootstrap-status') {
@@ -818,24 +874,60 @@ export async function handleStaticApiRequest<T>(method: string, rawPath: string,
     const pw = String(payload.password || '');
     const u = st.users.find((x) => x.username.toLowerCase() === idf || x.email.toLowerCase() === idf);
     if (!u || u.password !== pw) {
-      throw new Error('Invalid username or password. Default Admin credentials: Admin / Admin@1234');
+      throw createStaticAuthError('Invalid username or password. Default Admin credentials: Admin / Admin@1234', 401);
     }
     if (u.status !== 'Active') {
-      throw new Error(`Account is currently ${u.status}. Contact Administrator.`);
+      throw createStaticAuthError(`Account is currently ${u.status}. Contact Administrator.`, 403);
     }
-    activeUserId = u.id;
+    const sess = writeStaticSession(u.id);
     u.last_login_at = new Date().toISOString();
     saveState(st);
-    return buildAuthResponse(st, u) as T;
+    return buildAuthResponse(st, u, sess?.expiresAtMs) as T;
   }
 
   if (method === 'GET' && pathOnly === '/auth/me') {
-    return buildAuthResponse(st, currentUser) as T;
+    if (!storedSession) {
+      throw createStaticAuthError('Session expired or not signed in.', 401, 'SESSION_EXPIRED');
+    }
+    const u = st.users.find((x) => x.id === storedSession.userId);
+    if (!u) {
+      writeStaticSession(null);
+      throw createStaticAuthError('Session not found.', 401, 'SESSION_NOT_FOUND');
+    }
+    const expiresAtMs = isPassive ? storedSession.expiresAtMs : (writeStaticSession(u.id)?.expiresAtMs ?? storedSession.expiresAtMs);
+    return buildAuthResponse(st, u, expiresAtMs) as T;
+  }
+
+  if (method === 'POST' && pathOnly === '/auth/keepalive') {
+    if (!storedSession) {
+      throw createStaticAuthError('Session expired. Please sign in again.', 401, 'SESSION_EXPIRED');
+    }
+    const next = writeStaticSession(storedSession.userId);
+    const expiresAtMs = next?.expiresAtMs ?? Date.now() + STATIC_TIMEOUT_MS;
+    return {
+      ok: true,
+      expiresAt: new Date(expiresAtMs).toISOString(),
+      expiresAtMs,
+      serverTimeMs: Date.now(),
+      inactivityTimeoutSeconds: Math.floor(STATIC_TIMEOUT_MS / 1000),
+    } as T;
   }
 
   if (method === 'POST' && pathOnly === '/auth/logout') {
-    activeUserId = null;
+    writeStaticSession(null);
     return { ok: true } as T;
+  }
+
+  if (
+    !pathOnly.startsWith('/auth/forgot-password') &&
+    !pathOnly.startsWith('/auth/bootstrap-status')
+  ) {
+    if (!storedSession) {
+      throw createStaticAuthError('Session expired. Please sign in again.', 401, 'SESSION_EXPIRED');
+    }
+    if (!isPassive) {
+      writeStaticSession(storedSession.userId);
+    }
   }
 
   if (method === 'POST' && pathOnly === '/auth/forgot-password') {

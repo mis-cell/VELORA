@@ -130,6 +130,11 @@ export function createVeloraApp() {
   app.use('/api/v1/maveric', mavericRouter);
   app.use('/api/v1', erpRouter);
 
+  // Unmatched API endpoints always return structured JSON 404 (never fall through to SPA HTML)
+  app.use('/api', (_req, res) => {
+    res.status(404).json({ error: 'API endpoint not found.' });
+  });
+
   // Centralised JSON error handler for API routes
   app.use('/api', (err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
     console.error('Velora API error:', err);
