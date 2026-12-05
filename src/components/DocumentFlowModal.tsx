@@ -49,7 +49,7 @@ export function DocumentFlowModal({ entityType, recordId, onClose, onNavigate }:
   }, [entityType, recordId]);
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
       <div className="w-full max-w-3xl bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#352F47] rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
         <div className="px-6 py-4 border-b border-[#EBDCE2] dark:border-[#2D293E] flex items-center justify-between">
           <div className="flex items-center gap-2.5">

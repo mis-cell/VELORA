@@ -789,7 +789,7 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
 
       {/* Global Search Modal */}
       {searchOpen && (
-        <div className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-start justify-center pt-20 px-4 no-print">
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-start justify-center pt-20 px-4 no-print">
           <div className="w-full max-w-xl bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] rounded-xl shadow-2xl overflow-hidden">
             <div className="flex items-center gap-3 px-4 py-3 border-b border-[#EBDCE2] dark:border-[#2D293E]">
               <Search className="w-4 h-4 text-[#E6324B]" />
@@ -835,13 +835,13 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
 
       {/* Change Password Modal */}
       {pwModalOpen && (
-        <div className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4 no-print">
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4 no-print">
           <div className="w-full max-w-md bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] rounded-xl p-6 shadow-xl">
             <h3 className="text-base font-bold text-[#1F1926] dark:text-white">Update Password</h3>
             <p className="mt-1 text-xs text-[#6E5F73] dark:text-[#A99BB0]">
               Minimum 8 characters including uppercase, lowercase, numeric, and symbol.
             </p>
-            <form onSubmit={handlePasswordChange} className="mt-4 space-y-3">
+            <form onSubmit={handlePasswordChange} data-enter-submit-allowed="true" className="mt-4 space-y-3">
               <div>
                 <label className="block text-xs font-semibold mb-1">Current Password</label>
                 <input

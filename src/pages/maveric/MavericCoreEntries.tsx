@@ -768,7 +768,7 @@ export function SalesAllocationPage({ onNavigate }: MavericPageProps) {
       </IntegratedEntryModal>
 
       {confirmDelete && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white dark:bg-[#1E1B2E] border border-stone-200 dark:border-stone-800 rounded-xl p-6 max-w-md w-full shadow-2xl">
             <h3 className="text-base font-bold text-stone-900 dark:text-white mb-2">Confirm Delete</h3>
             <p className="text-xs text-stone-600 dark:text-stone-400 mb-4">
@@ -1428,7 +1428,7 @@ export function SalesContractPage({ onNavigate }: MavericPageProps) {
       </IntegratedEntryModal>
 
       {confirmDelete && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white dark:bg-[#1E1B2E] border border-stone-200 dark:border-stone-800 rounded-xl p-6 max-w-md w-full shadow-2xl">
             <h3 className="text-base font-bold text-stone-900 dark:text-white mb-2">Confirm Delete</h3>
             <p className="text-xs text-stone-600 dark:text-stone-400 mb-4">
@@ -2264,7 +2264,7 @@ export function ProformaInvoicePage({ onNavigate }: MavericPageProps) {
       </IntegratedEntryModal>
 
       {confirmDelete && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white dark:bg-[#1E1B2E] border border-stone-200 dark:border-stone-800 rounded-xl p-6 max-w-md w-full shadow-2xl">
             <h3 className="text-base font-bold text-stone-900 dark:text-white mb-2">Confirm Delete</h3>
             <p className="text-xs text-stone-600 dark:text-stone-400 mb-4">
@@ -2332,6 +2332,53 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
   const [isDirty, setIsDirty] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<Record<string, unknown> | null>(null);
   const [lookupModal, setLookupModal] = useState<LookupSpec>(null);
+  const [savedOriginalUnits, setSavedOriginalUnits] = useState<{
+    packing_unit: string;
+    quantity_unit: string;
+    unit_name: string;
+  } | null>(null);
+
+  const activeMeasurementUnits = useMemo(() => {
+    const merged = [
+      ...(lookups?.unit_master || []),
+      ...(lookups?.units_of_measure || []),
+    ].filter((u) => u.status === 'Active' && (u.unit_type === 'Measurement' || !u.unit_type));
+    const byName = new Map<string, { name: string; sort_order: number }>();
+    for (const u of merged) {
+      const name = String(u.name || '').trim();
+      if (!name) continue;
+      const existing = byName.get(name.toLowerCase());
+      const sort = Number(u.sort_order ?? 99);
+      if (!existing || sort < existing.sort_order) {
+        byName.set(name.toLowerCase(), { name, sort_order: sort });
+      }
+    }
+    const list = Array.from(byName.values())
+      .sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name))
+      .map((x) => x.name);
+    return list.length > 0 ? list : [...PACKING_UNITS];
+  }, [lookups]);
+
+  const activePhysicalPackingUnits = useMemo(() => {
+    const merged = [
+      ...(lookups?.unit_master || []),
+      ...(lookups?.units_of_measure || []),
+    ].filter((u) => u.status === 'Active' && u.unit_type === 'Physical Packing');
+    const byName = new Map<string, { name: string; sort_order: number }>();
+    for (const u of merged) {
+      const name = String(u.name || '').trim();
+      if (!name) continue;
+      const existing = byName.get(name.toLowerCase());
+      const sort = Number(u.sort_order ?? 99);
+      if (!existing || sort < existing.sort_order) {
+        byName.set(name.toLowerCase(), { name, sort_order: sort });
+      }
+    }
+    const list = Array.from(byName.values())
+      .sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name))
+      .map((x) => x.name);
+    return list.length > 0 ? list : [...TAX_INVOICE_QUANTITY_UNITS];
+  }, [lookups]);
 
   const blankForm = (docNo: string, channel = 'Local') => ({
     id: '',
@@ -2376,6 +2423,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
     no_of_unit: 0,
     unit_name: 'Bales',
     quantity_myp: 0,
+    quantity_unit: 'Meter',
     net_weight_mt: 0,
     p_sht_unit: 'MT' as 'MT' | 'Kg',
     p_sht_input: 0,
@@ -2493,16 +2541,23 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
       savedDispatch.shipping_state_code = buyerStateCode;
     }
     const partyName = String(r.party_name || '');
-    const rawPackUnit = String(r.packing_unit || 'Meter');
-    const packingUnit = (PACKING_UNITS as readonly string[]).includes(rawPackUnit) ? rawPackUnit : 'Meter';
-    const rawQtyUnit = String(r.unit_name || 'Bales');
-    const unitName = (TAX_INVOICE_QUANTITY_UNITS as readonly string[]).includes(rawQtyUnit) ? rawQtyUnit : 'Bales';
+    const packingUnit = String(r.packing_unit || r.quantity_unit || 'Meter');
+    const quantityUnit = String(r.quantity_unit || packingUnit);
+    const unitName = String(r.unit_name || 'Bales');
+    const packingQty = Number(r.packing_qty || 0);
+    const noOfUnit = Number(r.no_of_unit || 0);
+    const quantityMyp = Number(r.quantity_myp || roundDecimal(packingQty * noOfUnit, 3));
     const pShtMt = Number(r.p_sht_mt || 0);
     const handlingType = String(r.handling_charge_type || '');
     const handlingVal = Object.hasOwn(HANDLING_TRANSPORT_RATES, handlingType)
       ? HANDLING_TRANSPORT_RATES[handlingType as keyof typeof HANDLING_TRANSPORT_RATES]
       : Number(r.handling_charge_val || 0);
 
+    setSavedOriginalUnits({
+      packing_unit: packingUnit,
+      quantity_unit: quantityUnit,
+      unit_name: unitName,
+    });
     setAbove50L(Boolean(r.is_above_50l));
     setIsDirty(false);
     setForm({
@@ -2543,11 +2598,12 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
       hsn_code: String(r.hsn_code || '63051040'),
       packing_code: String(r.packing_code || ''),
       packing_name: String(r.packing_name || ''),
-      packing_qty: Number(r.packing_qty || 0),
+      packing_qty: packingQty,
       packing_unit: packingUnit,
-      no_of_unit: Number(r.no_of_unit || 0),
+      no_of_unit: noOfUnit,
       unit_name: unitName,
-      quantity_myp: Number(r.quantity_myp || 0),
+      quantity_myp: quantityMyp,
+      quantity_unit: quantityUnit,
       net_weight_mt: Number(r.net_weight_mt || r.billed_qty_mt || 0),
       p_sht_unit: 'MT',
       p_sht_input: pShtMt,
@@ -2580,6 +2636,27 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
     });
   };
 
+  const measurementSelectOptions = useMemo(() => {
+    const opts = [...activeMeasurementUnits];
+    if (form.id && savedOriginalUnits) {
+      if (savedOriginalUnits.packing_unit && !opts.includes(savedOriginalUnits.packing_unit)) {
+        opts.push(savedOriginalUnits.packing_unit);
+      }
+      if (savedOriginalUnits.quantity_unit && !opts.includes(savedOriginalUnits.quantity_unit)) {
+        opts.push(savedOriginalUnits.quantity_unit);
+      }
+    }
+    return opts;
+  }, [activeMeasurementUnits, form.id, savedOriginalUnits]);
+
+  const physicalUnitSelectOptions = useMemo(() => {
+    const opts = [...activePhysicalPackingUnits];
+    if (form.id && savedOriginalUnits?.unit_name && !opts.includes(savedOriginalUnits.unit_name)) {
+      opts.push(savedOriginalUnits.unit_name);
+    }
+    return opts;
+  }, [activePhysicalPackingUnits, form.id, savedOriginalUnits]);
+
   const handleSaveAction = async (submitMode: 'save' | 'save_new' | 'save_close' | 'draft' = 'save') => {
     if (!form.party_name.trim() || !form.quality_name.trim()) {
       notify('error', 'Party Name and Quality Name are required.');
@@ -2590,19 +2667,27 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
       return;
     }
     if (!Number.isFinite(form.no_of_unit) || form.no_of_unit < 0) {
-      notify('error', 'Quantity must be a valid non-negative number.');
+      notify('error', 'No. of Unit must be a valid non-negative number.');
+      return;
+    }
+    if (!Number.isFinite(form.quantity_myp) || form.quantity_myp < 0) {
+      notify('error', 'Quantity (MYP) must be a valid non-negative number.');
       return;
     }
     if (!Number.isFinite(form.net_weight_mt) || form.net_weight_mt < 0 || !Number.isFinite(form.p_sht_mt) || form.p_sht_mt < 0) {
       notify('error', 'Net Weight and P/SHT must be valid non-negative weights.');
       return;
     }
-    if (!(PACKING_UNITS as readonly string[]).includes(form.packing_unit)) {
-      notify('error', 'Packing Unit must be Meter or Kg.');
+    if (!measurementSelectOptions.includes(form.packing_unit)) {
+      notify('error', `Packing Unit must be an active unit (${activeMeasurementUnits.join(', ')}).`);
       return;
     }
-    if (!(TAX_INVOICE_QUANTITY_UNITS as readonly string[]).includes(form.unit_name)) {
-      notify('error', 'Quantity Unit must be one of: Piece, Bales, Truss, Rolls.');
+    if (form.quantity_unit !== form.packing_unit) {
+      notify('error', 'Packing Unit and Quantity Unit must match.');
+      return;
+    }
+    if (!physicalUnitSelectOptions.includes(form.unit_name)) {
+      notify('error', `Unit must be an active packing unit (${activePhysicalPackingUnits.join(', ')}).`);
       return;
     }
     if (form.dispatch_details.colour_code && !(GOVERNMENT_COLOUR_CODES as readonly string[]).includes(form.dispatch_details.colour_code)) {
@@ -2612,6 +2697,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
 
     const payload = {
       ...form,
+      quantity_unit: form.packing_unit,
       shipping_party_name: form.party_name,
       gross_weight_mt: roundDecimal(Number(form.net_weight_mt || 0) + Number(form.p_sht_mt || 0), 3),
       branding_charge_ps: form.sale_channel === 'Government' ? 50 : Number(form.branding_charge_ps || 0),
@@ -2632,6 +2718,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
       if (submitMode === 'save_new') {
         const ch = form.sale_channel;
         const nextDoc = ch === 'Export' ? nextExportNo : nextLocalNo;
+        setSavedOriginalUnits(null);
         setForm(blankForm(nextDoc, ch));
         setIdx(-1);
       } else {
@@ -2697,8 +2784,10 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
     { key: 'quality_name', label: 'Quality' },
     { key: 'packing_qty', label: 'Packing', type: 'number' },
     { key: 'packing_unit', label: 'Packing Unit' },
-    { key: 'no_of_unit', label: 'Quantity', type: 'number' },
-    { key: 'unit_name', label: 'Quantity Unit' },
+    { key: 'no_of_unit', label: 'No. of Unit', type: 'number' },
+    { key: 'unit_name', label: 'Unit' },
+    { key: 'quantity_myp', label: 'Quantity', type: 'number' },
+    { key: 'quantity_unit', label: 'Quantity Unit' },
     { key: 'net_weight_mt', label: 'Net Wt (MT)', type: 'number', summable: true },
     { key: 'p_sht_mt', label: 'P/SHT (MT)', type: 'number' },
     { key: 'gross_weight_mt', label: 'Gross Wt (MT)', type: 'number', summable: true },
@@ -2730,6 +2819,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
         recordCount={rows.length}
         onNewEntry={() => {
           setIdx(-1);
+          setSavedOriginalUnits(null);
           setAbove50L(false);
           setForm(blankForm(nextLocalNo, 'Local'));
           setIsDirty(false);
@@ -2817,15 +2907,16 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
         onSave={() => handleSaveAction('save')}
         onSaveAndNew={() => handleSaveAction('save_new')}
         onReset={() => {
+          setSavedOriginalUnits(null);
           setForm(blankForm(nextLocalNo, 'Local'));
           setIsDirty(false);
         }}
         busy={busy}
         disabled={formMode === 'view'}
       >
-        <fieldset disabled={formMode === 'view'} className="space-y-4">
+        <fieldset disabled={formMode === 'view'} className="space-y-2.5">
           {/* Top Document & Reference Rows */}
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
             <FieldRow label="Sale Type" className="md:col-span-3">
               <select
                 className={inputCls}
@@ -2897,9 +2988,11 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
                       const buyerStateCode = String(cust?.gst_state_code || (cust?.gstin ? cust.gstin.slice(0, 2) : '') || '');
                       const partyName = String(r.party_name || '');
                       const rawQtyUnit = String(r.qty_uom || 'Bales');
-                      const mappedQtyUnit = (TAX_INVOICE_QUANTITY_UNITS as readonly string[]).includes(rawQtyUnit) ? rawQtyUnit : 'Bales';
-                      setForm((p) =>
-                        recalcInvoice(
+                      const mappedUnit = activePhysicalPackingUnits.includes(rawQtyUnit) ? rawQtyUnit : (activePhysicalPackingUnits[0] || 'Bales');
+                      const noOfUnitVal = Number(r.quantity || 0);
+                      setForm((p) => {
+                        const packQtyVal = Number(profDetails.packing_quantity || p.packing_qty || 0);
+                        return recalcInvoice(
                           {
                             ...p,
                             dispatch_details: {
@@ -2926,15 +3019,16 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
                             quality_name: String(r.quality_name || ''),
                             packing_code: String(r.packing_code || ''),
                             packing_name: String(r.packing_name || ''),
-                            packing_qty: Number(profDetails.packing_quantity || p.packing_qty || 0),
-                            no_of_unit: Number(r.quantity || 0),
-                            unit_name: mappedQtyUnit,
+                            packing_qty: packQtyVal,
+                            no_of_unit: noOfUnitVal,
+                            unit_name: mappedUnit,
+                            quantity_myp: roundDecimal(packQtyVal * noOfUnitVal, 3),
                             net_weight_mt: Number(r.net_weight_mt || 0),
                             rate_value: Number(r.rate || 0),
                           },
                           is50L
-                        )
-                      );
+                        );
+                      });
                     },
                   })
                 }
@@ -3008,9 +3102,9 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
           </div>
 
           {/* Core Side-by-Side Tax Invoice Pairs */}
-          <div className="border-t border-[#EBDCE2] dark:border-[#2D293E] pt-3 space-y-3">
+          <div className="border-t border-[#EBDCE2] dark:border-[#2D293E] pt-2.5 space-y-2.5">
             {/* Pair 1: Party Name | Shipping Party Name */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-2">
               <FieldRow label="Party Name" required>
                 <F11TriggerInput
                   value={form.party_name}
@@ -3076,7 +3170,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
             </div>
 
             {/* Party Address & GST/Broker details (Party Address editable without modifying Party Master) */}
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-2">
               <FieldRow label="Party Address (Invoice Level Editable)" className="md:col-span-6">
                 <textarea rows={2} className={inputCls} value={form.party_address} onChange={(e) => { setIsDirty(true); setForm({ ...form, party_address: e.target.value }); }} />
               </FieldRow>
@@ -3130,10 +3224,11 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
             </div>
           </div>
 
-          {/* Quality, Side-by-Side Packing, Quantity, Weights, Branding, Handling, Dispatch Pairs */}
-          <div className="border-t border-[#EBDCE2] dark:border-[#2D293E] pt-3 space-y-3">
-            <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-              <FieldRow label="Quality Name" required className="md:col-span-5">
+          {/* Compact Quality, Packing, 6-Field Unit Sync, Weight, Rate & Tax Section */}
+          <div className="border-t border-[#EBDCE2] dark:border-[#2D293E] pt-2.5 space-y-2.5">
+            {/* Quality Row: Quality Name | HSN Code | Packing Master */}
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
+              <FieldRow label="Quality Name" required className="md:col-span-6">
                 <F11TriggerInput
                   value={form.quality_name}
                   onChange={(v) => { setIsDirty(true); setForm({ ...form, quality_name: v }); }}
@@ -3163,7 +3258,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
                   }
                 />
               </FieldRow>
-              <FieldRow label="HSN Code" className="md:col-span-3">
+              <FieldRow label="HSN Code" className="md:col-span-2">
                 <input className={monoInputCls} value={form.hsn_code} onChange={(e) => { setIsDirty(true); setForm({ ...form, hsn_code: e.target.value }); }} />
               </FieldRow>
               <FieldRow label="Packing Master (F11)" className="md:col-span-4">
@@ -3186,9 +3281,9 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
               </FieldRow>
             </div>
 
-            {/* Pair 2: Packing | Packing Unit */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <FieldRow label="Packing">
+            {/* Row 2: Compact 6-Field Unit & Quantity Group */}
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-12 gap-2">
+              <FieldRow label="Packing" className="lg:col-span-2">
                 <input
                   type="number"
                   min={0}
@@ -3198,59 +3293,108 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
                   value={form.packing_qty}
                   onChange={(e) => {
                     const val = Number(e.target.value);
+                    const safePack = Number.isFinite(val) && val >= 0 ? val : 0;
                     setIsDirty(true);
-                    setForm({ ...form, packing_qty: Number.isFinite(val) && val >= 0 ? val : 0 });
+                    setForm((p) => ({
+                      ...p,
+                      packing_qty: safePack,
+                      quantity_myp: roundDecimal(safePack * Number(p.no_of_unit || 0), 3),
+                    }));
                   }}
                 />
               </FieldRow>
-              <FieldRow label="Packing Unit">
+              <FieldRow label="Packing Unit" className="lg:col-span-2">
                 <select
                   aria-label="Packing Unit"
                   className={inputCls}
                   value={form.packing_unit}
-                  onChange={(e) => { setIsDirty(true); setForm({ ...form, packing_unit: e.target.value }); }}
+                  onChange={(e) => {
+                    const unitVal = e.target.value;
+                    setIsDirty(true);
+                    setForm((p) => ({
+                      ...p,
+                      packing_unit: unitVal,
+                      quantity_unit: unitVal,
+                    }));
+                  }}
                 >
-                  {PACKING_UNITS.map((unit) => (
+                  {measurementSelectOptions.map((unit) => (
                     <option key={unit} value={unit}>{unit}</option>
                   ))}
                 </select>
               </FieldRow>
-            </div>
-
-            {/* Pair 3: Quantity | Quantity Unit */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <FieldRow label="Quantity">
+              <FieldRow label="No. of Unit" className="lg:col-span-2">
+                <input
+                  type="number"
+                  min={0}
+                  step="any"
+                  aria-label="No. of Unit"
+                  className={monoInputCls}
+                  value={form.no_of_unit}
+                  onChange={(e) => {
+                    const val = Number(e.target.value);
+                    const safeNo = Number.isFinite(val) && val >= 0 ? val : 0;
+                    setIsDirty(true);
+                    setForm((p) => ({
+                      ...p,
+                      no_of_unit: safeNo,
+                      quantity_myp: roundDecimal(Number(p.packing_qty || 0) * safeNo, 3),
+                    }));
+                  }}
+                />
+              </FieldRow>
+              <FieldRow label="Unit" className="lg:col-span-2">
+                <select
+                  aria-label="Unit"
+                  className={inputCls}
+                  value={form.unit_name}
+                  onChange={(e) => { setIsDirty(true); setForm((p) => ({ ...p, unit_name: e.target.value })); }}
+                >
+                  {physicalUnitSelectOptions.map((unit) => (
+                    <option key={unit} value={unit}>{unit}</option>
+                  ))}
+                </select>
+              </FieldRow>
+              <FieldRow label="Quantity (MYP)" className="lg:col-span-2">
                 <input
                   type="number"
                   min={0}
                   step="any"
                   aria-label="Quantity"
                   className={monoInputCls}
-                  value={form.no_of_unit}
+                  value={form.quantity_myp}
                   onChange={(e) => {
                     const val = Number(e.target.value);
                     setIsDirty(true);
-                    setForm({ ...form, no_of_unit: Number.isFinite(val) && val >= 0 ? val : 0 });
+                    setForm((p) => ({ ...p, quantity_myp: Number.isFinite(val) && val >= 0 ? val : 0 }));
                   }}
                 />
               </FieldRow>
-              <FieldRow label="Quantity Unit">
+              <FieldRow label="Quantity Unit" className="lg:col-span-2">
                 <select
                   aria-label="Quantity Unit"
                   className={inputCls}
-                  value={form.unit_name}
-                  onChange={(e) => { setIsDirty(true); setForm({ ...form, unit_name: e.target.value }); }}
+                  value={form.quantity_unit}
+                  onChange={(e) => {
+                    const unitVal = e.target.value;
+                    setIsDirty(true);
+                    setForm((p) => ({
+                      ...p,
+                      packing_unit: unitVal,
+                      quantity_unit: unitVal,
+                    }));
+                  }}
                 >
-                  {TAX_INVOICE_QUANTITY_UNITS.map((unit) => (
+                  {measurementSelectOptions.map((unit) => (
                     <option key={unit} value={unit}>{unit}</option>
                   ))}
                 </select>
               </FieldRow>
             </div>
 
-            {/* Pair 4: Net Weight (M.T.) | P/SHT (M.T. or Kg auto-converted) */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <FieldRow label="Net Weight (M.T.)">
+            {/* Row 3: Weights & Branding */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2">
+              <FieldRow label="Net Weight (M.T.)" className="lg:col-span-3">
                 <input
                   type="number"
                   min={0}
@@ -3265,7 +3409,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
                   }}
                 />
               </FieldRow>
-              <FieldRow label={`P/SHT (${form.p_sht_unit === 'Kg' ? `= ${form.p_sht_mt.toFixed(3)} M.T.` : 'M.T.'})`}>
+              <FieldRow label={`P/Sht in ${form.p_sht_unit === 'Kg' ? `Kg (= ${form.p_sht_mt.toFixed(3)} M.T)` : 'M.T'}`} className="lg:col-span-3">
                 <div className="flex gap-1.5">
                   <input
                     type="number"
@@ -3278,7 +3422,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
                   />
                   <select
                     aria-label="P/SHT Unit"
-                    className={`${inputCls} max-w-[82px] shrink-0`}
+                    className={`${inputCls} max-w-[74px] shrink-0`}
                     value={form.p_sht_unit}
                     onChange={(e) => updatePSht(form.p_sht_input, e.target.value as 'MT' | 'Kg')}
                   >
@@ -3287,11 +3431,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
                   </select>
                 </div>
               </FieldRow>
-            </div>
-
-            {/* Pair 5: Gross Weight (M.T.) (Read-Only) | Branding Price */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <FieldRow label="Gross Weight (M.T.) (Auto: Net Wt + P/SHT · Read-Only)">
+              <FieldRow label="Gross Weight (M.T.)" className="lg:col-span-3">
                 <input
                   type="number"
                   step="0.001"
@@ -3303,11 +3443,8 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
                 />
               </FieldRow>
               <FieldRow
-                label={
-                  form.sale_channel === 'Government'
-                    ? 'Branding Price (₹) (Gov Fixed · Read-Only)'
-                    : 'Branding Price (₹)'
-                }
+                label={form.sale_channel === 'Government' ? 'Branding Price (₹) · Gov Fixed' : 'Branding Price (₹)'}
+                className="lg:col-span-3"
               >
                 <input
                   type="number"
@@ -3327,41 +3464,179 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
               </FieldRow>
             </div>
 
-            {/* Pair 6: Transportation Type | Handling Charge */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <FieldRow label="Transportation Type">
-                <select
-                  aria-label="Transportation Type"
-                  className={inputCls}
-                  value={form.handling_charge_type}
-                  onChange={(e) => {
-                    const nextType = e.target.value;
-                    setIsDirty(true);
-                    setForm((p) => recalcInvoice({ ...p, handling_charge_type: nextType }));
-                  }}
-                >
-                  <option value="">--Select Transportation Type--</option>
-                  <option value="By Rail">By Rail (₹20.16)</option>
-                  <option value="By Container">By Container (₹21.54)</option>
-                  <option value="By Road">By Road (₹0.00 Free)</option>
-                </select>
-              </FieldRow>
-              <FieldRow label="Handling Charge (₹) (Auto · Read-Only)">
+            {/* Row 4: Rate, Type (%), Material Value & P/Sht Value */}
+            <div className="grid grid-cols-2 lg:grid-cols-12 gap-2">
+              <FieldRow label="Rate" className="lg:col-span-3">
                 <input
                   type="number"
                   step="0.01"
-                  readOnly
-                  tabIndex={-1}
-                  aria-label="Handling Charge"
-                  className={`${readOnlyMonoInputCls} font-semibold`}
-                  value={Number(form.handling_charge_val || 0).toFixed(2)}
+                  className={monoInputCls}
+                  value={form.rate_value}
+                  onChange={(e) => { setIsDirty(true); setForm((p) => recalcInvoice({ ...p, rate_value: Number(e.target.value) || 0 })); }}
+                />
+              </FieldRow>
+              <FieldRow label="Type (%)" className="lg:col-span-3">
+                <input
+                  type="number"
+                  step="0.01"
+                  className={monoInputCls}
+                  value={form.rate_type_pct}
+                  onChange={(e) => { setIsDirty(true); setForm((p) => recalcInvoice({ ...p, rate_type_pct: Number(e.target.value) || 100 })); }}
+                />
+              </FieldRow>
+              <FieldRow label="Material Value" className="lg:col-span-3">
+                <input
+                  type="number"
+                  step="0.01"
+                  className={monoInputCls}
+                  value={form.material_value}
+                  onChange={(e) => { setIsDirty(true); setForm({ ...form, material_value: Number(e.target.value) || 0 }); }}
+                />
+              </FieldRow>
+              <FieldRow label="P/Sht Value" className="lg:col-span-3">
+                <input
+                  type="number"
+                  step="0.01"
+                  className={monoInputCls}
+                  value={form.p_sht_value}
+                  onChange={(e) => { setIsDirty(true); setForm((p) => recalcInvoice({ ...p, p_sht_value: Number(e.target.value) || 0 })); }}
                 />
               </FieldRow>
             </div>
 
-            {/* Pair 7: C.N. Number | C.N. Date */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <FieldRow label="C.N. Number">
+            {/* Row 5: Handling Charge, Other Charges, Total Dollar, Conversion Rate */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2">
+              <FieldRow label="Handling Charge (Mode & Rate ₹)" className="lg:col-span-5">
+                <div className="flex gap-1.5">
+                  <select
+                    aria-label="Transportation Type"
+                    className={inputCls}
+                    value={form.handling_charge_type}
+                    onChange={(e) => {
+                      const nextType = e.target.value;
+                      setIsDirty(true);
+                      setForm((p) => recalcInvoice({ ...p, handling_charge_type: nextType }));
+                    }}
+                  >
+                    <option value="">--Select Transport Mode--</option>
+                    <option value="By Rail">By Rail (₹20.16)</option>
+                    <option value="By Container">By Container (₹21.54)</option>
+                    <option value="By Road">By Road (₹0.00 Free)</option>
+                  </select>
+                  <input
+                    type="number"
+                    step="0.01"
+                    readOnly
+                    tabIndex={-1}
+                    aria-label="Handling Charge"
+                    className={`${readOnlyMonoInputCls} font-semibold max-w-[96px] shrink-0 text-right`}
+                    value={Number(form.handling_charge_val || 0).toFixed(2)}
+                  />
+                </div>
+              </FieldRow>
+              <FieldRow label="Other Charges" className="lg:col-span-3">
+                <div className="flex gap-1.5">
+                  <select
+                    aria-label="Other Charges Sign"
+                    className={`${inputCls} max-w-[54px] shrink-0`}
+                    value={form.other_charges_sign}
+                    onChange={(e) => { setIsDirty(true); setForm((p) => recalcInvoice({ ...p, other_charges_sign: e.target.value })); }}
+                  >
+                    <option value="+">+</option>
+                    <option value="-">-</option>
+                  </select>
+                  <input
+                    type="number"
+                    step="0.01"
+                    aria-label="Other Charges Amount"
+                    className={monoInputCls}
+                    value={form.other_charges_val}
+                    onChange={(e) => { setIsDirty(true); setForm((p) => recalcInvoice({ ...p, other_charges_val: Number(e.target.value) || 0 })); }}
+                  />
+                </div>
+              </FieldRow>
+              <FieldRow label="Total Dollar" className="lg:col-span-2">
+                <input
+                  type="number"
+                  step="0.01"
+                  className={monoInputCls}
+                  value={form.total_dollar}
+                  onChange={(e) => { setIsDirty(true); setForm((p) => recalcInvoice({ ...p, total_dollar: Number(e.target.value) || 0 })); }}
+                />
+              </FieldRow>
+              <FieldRow label="Conversion Rate" className="lg:col-span-2">
+                <input
+                  type="number"
+                  step="0.01"
+                  className={monoInputCls}
+                  value={form.conversion_rate}
+                  onChange={(e) => { setIsDirty(true); setForm((p) => recalcInvoice({ ...p, conversion_rate: Number(e.target.value) || 1 })); }}
+                />
+              </FieldRow>
+            </div>
+
+            {/* Row 6: Discount, FOB Value, Taxable Amount, GST, TCS */}
+            <div className="grid grid-cols-2 lg:grid-cols-12 gap-2">
+              <FieldRow label="Discount" className="lg:col-span-2">
+                <input
+                  type="number"
+                  step="0.01"
+                  className={monoInputCls}
+                  value={form.discount_amount}
+                  onChange={(e) => { setIsDirty(true); setForm((p) => recalcInvoice({ ...p, discount_amount: Number(e.target.value) || 0 })); }}
+                />
+              </FieldRow>
+              <FieldRow label="FOB Value" className="lg:col-span-2">
+                <input type="number" step="0.01" className={monoInputCls} value={form.fob_value} onChange={(e) => { setIsDirty(true); setForm({ ...form, fob_value: Number(e.target.value) || 0 }); }} />
+              </FieldRow>
+              <FieldRow label="Taxable Amount (Rs.)" className="lg:col-span-3">
+                <input type="number" step="0.01" className={`${monoInputCls} font-bold text-[#189AB4]`} value={form.taxable_value_inr} onChange={(e) => { setIsDirty(true); setForm({ ...form, taxable_value_inr: Number(e.target.value) || 0 }); }} />
+              </FieldRow>
+              <FieldRow label="GST Percent" className="lg:col-span-2">
+                <select
+                  className={inputCls}
+                  value={form.gst_percent}
+                  onChange={(e) => { setIsDirty(true); setForm((p) => recalcInvoice({ ...p, gst_percent: Number(e.target.value) || 0 })); }}
+                >
+                  <option value={0}>0% (Export)</option>
+                  <option value={5}>5%</option>
+                  <option value={12}>12%</option>
+                  <option value={18}>18%</option>
+                </select>
+              </FieldRow>
+              <FieldRow label="TCS Amount" className="lg:col-span-3">
+                <input type="number" step="0.01" className={monoInputCls} value={form.tcs_amount} onChange={(e) => { setIsDirty(true); setForm({ ...form, tcs_amount: Number(e.target.value) || 0 }); }} />
+              </FieldRow>
+            </div>
+
+            {/* Row 7: GST Tax Split & Final Total */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2">
+              <FieldRow label="CGST (%) / Amt." className="lg:col-span-3">
+                <div className="flex gap-1.5">
+                  <input type="number" step="0.01" className={`${monoInputCls} max-w-[68px]`} value={form.cgst_pct} onChange={(e) => { setIsDirty(true); setForm({ ...form, cgst_pct: Number(e.target.value) || 0 }); }} />
+                  <input type="number" step="0.01" className={monoInputCls} value={form.cgst_inr} onChange={(e) => { setIsDirty(true); setForm({ ...form, cgst_inr: Number(e.target.value) || 0 }); }} />
+                </div>
+              </FieldRow>
+              <FieldRow label="SGST (%) / Amt." className="lg:col-span-3">
+                <div className="flex gap-1.5">
+                  <input type="number" step="0.01" className={`${monoInputCls} max-w-[68px]`} value={form.sgst_pct} onChange={(e) => { setIsDirty(true); setForm({ ...form, sgst_pct: Number(e.target.value) || 0 }); }} />
+                  <input type="number" step="0.01" className={monoInputCls} value={form.sgst_inr} onChange={(e) => { setIsDirty(true); setForm({ ...form, sgst_inr: Number(e.target.value) || 0 }); }} />
+                </div>
+              </FieldRow>
+              <FieldRow label="IGST (%) / Amt." className="lg:col-span-3">
+                <div className="flex gap-1.5">
+                  <input type="number" step="0.01" className={`${monoInputCls} max-w-[68px]`} value={form.igst_pct} onChange={(e) => { setIsDirty(true); setForm({ ...form, igst_pct: Number(e.target.value) || 0 }); }} />
+                  <input type="number" step="0.01" className={monoInputCls} value={form.igst_inr} onChange={(e) => { setIsDirty(true); setForm({ ...form, igst_inr: Number(e.target.value) || 0 }); }} />
+                </div>
+              </FieldRow>
+              <FieldRow label="Total Invoice Amount (Rs.)" className="lg:col-span-3">
+                <input type="number" step="0.01" className={`${monoInputCls} font-bold text-[#E6324B]`} value={form.total_invoice_inr} onChange={(e) => { setIsDirty(true); setForm({ ...form, total_invoice_inr: Number(e.target.value) || 0 }); }} />
+              </FieldRow>
+            </div>
+
+            {/* Row 8: C.N., AR3/AR4, Buyer/Shipping State Codes, Colour Code, Allocation Number */}
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2 pt-1">
+              <FieldRow label="C.N. Number" className="lg:col-span-3">
                 <input
                   aria-label="C.N. Number"
                   className={monoInputCls}
@@ -3375,7 +3650,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
                   }}
                 />
               </FieldRow>
-              <FieldRow label="C.N. Date">
+              <FieldRow label="C.N. Date" className="lg:col-span-3">
                 <input
                   type="date"
                   aria-label="C.N. Date"
@@ -3390,11 +3665,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
                   }}
                 />
               </FieldRow>
-            </div>
-
-            {/* Pair 8: AR3/AR4 Number | AR3/AR4 Date */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <FieldRow label="AR3/AR4 Number">
+              <FieldRow label="AR3/AR4 Number" className="lg:col-span-3">
                 <input
                   aria-label="AR3/AR4 Number"
                   className={monoInputCls}
@@ -3408,7 +3679,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
                   }}
                 />
               </FieldRow>
-              <FieldRow label="AR3/AR4 Date">
+              <FieldRow label="AR3/AR4 Date" className="lg:col-span-3">
                 <input
                   type="date"
                   aria-label="AR3/AR4 Date"
@@ -3423,11 +3694,8 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
                   }}
                 />
               </FieldRow>
-            </div>
 
-            {/* Pair 9: Buyer State Code | Shipping State Code */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <FieldRow label="Buyer State Code">
+              <FieldRow label="Buyer State Code" className="lg:col-span-3">
                 <select
                   aria-label="Buyer State Code"
                   className={inputCls}
@@ -3449,7 +3717,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
                     });
                   }}
                 >
-                  <option value="">--Select Buyer State Code--</option>
+                  <option value="">--Select Buyer State--</option>
                   {GST_STATE_CODES.map((st) => (
                     <option key={st.code} value={st.code}>
                       {st.code} — {st.name}
@@ -3457,7 +3725,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
                   ))}
                 </select>
               </FieldRow>
-              <FieldRow label="Shipping State Code">
+              <FieldRow label="Shipping State Code" className="lg:col-span-3">
                 <select
                   aria-label="Shipping State Code"
                   className={inputCls}
@@ -3471,7 +3739,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
                     }));
                   }}
                 >
-                  <option value="">--Select Shipping State Code--</option>
+                  <option value="">--Select Shipping State--</option>
                   {GST_STATE_CODES.map((st) => (
                     <option key={st.code} value={st.code}>
                       {st.code} — {st.name}
@@ -3479,11 +3747,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
                   ))}
                 </select>
               </FieldRow>
-            </div>
-
-            {/* Pair 10: Colour Code / PCSO | Allocation Number */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              <FieldRow label="Colour Code / PCSO">
+              <FieldRow label="Colour Code / PCSO" className="lg:col-span-3">
                 <select
                   aria-label="Colour Code / PCSO"
                   className={inputCls}
@@ -3503,13 +3767,13 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
                   ))}
                 </select>
               </FieldRow>
-              <FieldRow label="Allocation Number (Head Office)">
+              <FieldRow label="Allocation Number (Head Office)" className="lg:col-span-3">
                 <input
                   type="text"
                   aria-label="Allocation Number"
                   className={monoInputCls}
                   value={form.allocation_no}
-                  placeholder="Enter exact Head Office Allocation No."
+                  placeholder="Head Office Allocation No."
                   onChange={(e) => {
                     setIsDirty(true);
                     setForm({ ...form, allocation_no: e.target.value });
@@ -3517,136 +3781,8 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
                 />
               </FieldRow>
             </div>
-          </div>
 
-          {/* Pricing, GST & Financial Totals */}
-          <div className="border-t border-[#EBDCE2] dark:border-[#2D293E] pt-3 grid grid-cols-1 md:grid-cols-12 gap-3">
-            <FieldRow label="Quantity (MYP)" className="md:col-span-3">
-              <input type="number" step="0.001" className={monoInputCls} value={form.quantity_myp} onChange={(e) => { setIsDirty(true); setForm({ ...form, quantity_myp: Number(e.target.value) || 0 }); }} />
-            </FieldRow>
-            <FieldRow label="P/Sht Value" className="md:col-span-3">
-              <input
-                type="number"
-                step="0.01"
-                className={monoInputCls}
-                value={form.p_sht_value}
-                onChange={(e) => { setIsDirty(true); setForm((p) => recalcInvoice({ ...p, p_sht_value: Number(e.target.value) || 0 })); }}
-              />
-            </FieldRow>
-            <FieldRow label="Rate" className="md:col-span-2">
-              <input
-                type="number"
-                step="0.01"
-                className={monoInputCls}
-                value={form.rate_value}
-                onChange={(e) => { setIsDirty(true); setForm((p) => recalcInvoice({ ...p, rate_value: Number(e.target.value) || 0 })); }}
-              />
-            </FieldRow>
-            <FieldRow label="Type (%)" className="md:col-span-2">
-              <input
-                type="number"
-                step="0.01"
-                className={monoInputCls}
-                value={form.rate_type_pct}
-                onChange={(e) => { setIsDirty(true); setForm((p) => recalcInvoice({ ...p, rate_type_pct: Number(e.target.value) || 100 })); }}
-              />
-            </FieldRow>
-            <FieldRow label="Material Value" className="md:col-span-2">
-              <input type="number" step="0.01" className={monoInputCls} value={form.material_value} onChange={(e) => { setIsDirty(true); setForm({ ...form, material_value: Number(e.target.value) || 0 }); }} />
-            </FieldRow>
-
-            <FieldRow label="Other Charges" className="md:col-span-3">
-              <div className="flex gap-1.5">
-                <select
-                  className={`${inputCls} max-w-[60px]`}
-                  value={form.other_charges_sign}
-                  onChange={(e) => { setIsDirty(true); setForm((p) => recalcInvoice({ ...p, other_charges_sign: e.target.value })); }}
-                >
-                  <option value="+">+</option>
-                  <option value="-">-</option>
-                </select>
-                <input
-                  type="number"
-                  step="0.01"
-                  className={monoInputCls}
-                  value={form.other_charges_val}
-                  onChange={(e) => { setIsDirty(true); setForm((p) => recalcInvoice({ ...p, other_charges_val: Number(e.target.value) || 0 })); }}
-                />
-              </div>
-            </FieldRow>
-            <FieldRow label="Total Dollar" className="md:col-span-3">
-              <input
-                type="number"
-                step="0.01"
-                className={monoInputCls}
-                value={form.total_dollar}
-                onChange={(e) => { setIsDirty(true); setForm((p) => recalcInvoice({ ...p, total_dollar: Number(e.target.value) || 0 })); }}
-              />
-            </FieldRow>
-            <FieldRow label="Conversion Rate" className="md:col-span-3">
-              <input
-                type="number"
-                step="0.01"
-                className={monoInputCls}
-                value={form.conversion_rate}
-                onChange={(e) => { setIsDirty(true); setForm((p) => recalcInvoice({ ...p, conversion_rate: Number(e.target.value) || 1 })); }}
-              />
-            </FieldRow>
-            <FieldRow label="Discount" className="md:col-span-3">
-              <input
-                type="number"
-                step="0.01"
-                className={monoInputCls}
-                value={form.discount_amount}
-                onChange={(e) => { setIsDirty(true); setForm((p) => recalcInvoice({ ...p, discount_amount: Number(e.target.value) || 0 })); }}
-              />
-            </FieldRow>
-
-            <FieldRow label="FOB Value" className="md:col-span-3">
-              <input type="number" step="0.01" className={monoInputCls} value={form.fob_value} onChange={(e) => { setIsDirty(true); setForm({ ...form, fob_value: Number(e.target.value) || 0 }); }} />
-            </FieldRow>
-            <FieldRow label="Taxable Amount (Rs.)" className="md:col-span-3">
-              <input type="number" step="0.01" className={`${monoInputCls} font-bold text-[#189AB4]`} value={form.taxable_value_inr} onChange={(e) => { setIsDirty(true); setForm({ ...form, taxable_value_inr: Number(e.target.value) || 0 }); }} />
-            </FieldRow>
-            <FieldRow label="GST Percent" className="md:col-span-3">
-              <select
-                className={inputCls}
-                value={form.gst_percent}
-                onChange={(e) => { setIsDirty(true); setForm((p) => recalcInvoice({ ...p, gst_percent: Number(e.target.value) || 0 })); }}
-              >
-                <option value={0}>0% (Export / Exempt)</option>
-                <option value={5}>5%</option>
-                <option value={12}>12%</option>
-                <option value={18}>18%</option>
-              </select>
-            </FieldRow>
-            <FieldRow label="TCS Amount" className="md:col-span-3">
-              <input type="number" step="0.01" className={monoInputCls} value={form.tcs_amount} onChange={(e) => { setIsDirty(true); setForm({ ...form, tcs_amount: Number(e.target.value) || 0 }); }} />
-            </FieldRow>
-
-            <FieldRow label="CGST (%) / Amt." className="md:col-span-3">
-              <div className="flex gap-1.5">
-                <input type="number" step="0.01" className={`${monoInputCls} max-w-[72px]`} value={form.cgst_pct} onChange={(e) => { setIsDirty(true); setForm({ ...form, cgst_pct: Number(e.target.value) || 0 }); }} />
-                <input type="number" step="0.01" className={monoInputCls} value={form.cgst_inr} onChange={(e) => { setIsDirty(true); setForm({ ...form, cgst_inr: Number(e.target.value) || 0 }); }} />
-              </div>
-            </FieldRow>
-            <FieldRow label="SGST (%) / Amt." className="md:col-span-3">
-              <div className="flex gap-1.5">
-                <input type="number" step="0.01" className={`${monoInputCls} max-w-[72px]`} value={form.sgst_pct} onChange={(e) => { setIsDirty(true); setForm({ ...form, sgst_pct: Number(e.target.value) || 0 }); }} />
-                <input type="number" step="0.01" className={monoInputCls} value={form.sgst_inr} onChange={(e) => { setIsDirty(true); setForm({ ...form, sgst_inr: Number(e.target.value) || 0 }); }} />
-              </div>
-            </FieldRow>
-            <FieldRow label="IGST (%) / Amt." className="md:col-span-3">
-              <div className="flex gap-1.5">
-                <input type="number" step="0.01" className={`${monoInputCls} max-w-[72px]`} value={form.igst_pct} onChange={(e) => { setIsDirty(true); setForm({ ...form, igst_pct: Number(e.target.value) || 0 }); }} />
-                <input type="number" step="0.01" className={monoInputCls} value={form.igst_inr} onChange={(e) => { setIsDirty(true); setForm({ ...form, igst_inr: Number(e.target.value) || 0 }); }} />
-              </div>
-            </FieldRow>
-            <FieldRow label="Total Invoice Amount (Rs.)" className="md:col-span-3">
-              <input type="number" step="0.01" className={`${monoInputCls} font-bold text-[#E6324B]`} value={form.total_invoice_inr} onChange={(e) => { setIsDirty(true); setForm({ ...form, total_invoice_inr: Number(e.target.value) || 0 }); }} />
-            </FieldRow>
-
-            <div className="md:col-span-12 flex items-center pt-1">
+            <div className="flex items-center pt-0.5">
               <label className="inline-flex items-center gap-2 text-xs font-semibold">
                 <input type="checkbox" checked={form.is_misc} onChange={(e) => { setIsDirty(true); setForm({ ...form, is_misc: e.target.checked }); }} />
                 Misc. Sales Invoice (for Process Misc IRN)
@@ -3733,7 +3869,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
       </IntegratedEntryModal>
 
       {confirmDelete && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white dark:bg-[#1E1B2E] border border-stone-200 dark:border-stone-800 rounded-xl p-6 max-w-md w-full shadow-2xl">
             <h3 className="text-base font-bold text-stone-900 dark:text-white mb-2">Confirm Delete</h3>
             <p className="text-xs text-stone-600 dark:text-stone-400 mb-4">

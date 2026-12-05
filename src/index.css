@@ -157,3 +157,29 @@
   font-size: 1rem;
   font-weight: 750;
 }
+
+/* Global removal of browser-native numeric input spinner arrows */
+input[type="number"]::-webkit-outer-spin-button,
+input[type="number"]::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+input[type="number"] {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+/* Crisp visual highlight for Enter / Shift+Enter keyboard navigation */
+@media screen {
+  .feather-canvas :where(input:not([type="checkbox"], [type="radio"], [type="hidden"]), select, textarea):focus {
+    outline: 2px solid var(--focus-colour, #00647c);
+    outline-offset: 0px;
+    border-color: var(--focus-colour, #00647c);
+  }
+
+  .feather-canvas :where(input[readonly], input:disabled, select:disabled, textarea:disabled):focus {
+    outline: none;
+  }
+}
+

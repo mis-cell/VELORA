@@ -875,6 +875,11 @@ export function TaxInvoicePrintWinPage() {
               selectedCopies.map((copyLabel) => {
                 const packingQty = Number(inv.packing_qty || 0);
                 const packingUnit = String(inv.packing_unit || 'Meter');
+                const quantityUnit = String(inv.quantity_unit || packingUnit || 'Meter');
+                const quantityVal =
+                  Number(inv.quantity_myp || 0) > 0
+                    ? Number(inv.quantity_myp)
+                    : Math.round(packingQty * Number(inv.no_of_unit || 0) * 1000) / 1000;
                 const packingDisplay =
                   packingQty > 0
                     ? `${packingQty} ${packingUnit}${inv.packing_name ? ` (${String(inv.packing_name)})` : ''}`
@@ -937,9 +942,9 @@ export function TaxInvoicePrintWinPage() {
                         </span>
                       </div>
                       <div>
-                        <span className="text-[#6E5F73] block">Packing &amp; Quantity</span>
+                        <span className="text-[#6E5F73] block">Packing · No. of Unit · Quantity</span>
                         <span className="font-semibold">
-                          {packingDisplay} · {Number(inv.no_of_unit || 0)} {String(inv.unit_name || 'Bales')}
+                          {packingDisplay} · {Number(inv.no_of_unit || 0)} {String(inv.unit_name || 'Bales')} · Qty: {quantityVal} {quantityUnit}
                         </span>
                       </div>
                       <div>

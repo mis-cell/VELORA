@@ -1302,7 +1302,68 @@ CREATE TABLE IF NOT EXISTS public."sales_invoices" (
   "shipping_state_code" TEXT,
   "colour_code" TEXT,
   "removal_at" TEXT,
-  "remarks" TEXT
+  "remarks" TEXT,
+  "is_nafed" BIGINT DEFAULT 0,
+  "lorry_pass_no" TEXT,
+  "lorry_pass_date" TEXT,
+  "proforma_inv_no" TEXT,
+  "proforma_inv_date" TEXT,
+  "our_bill" TEXT,
+  "party_contract_no" TEXT,
+  "party_contract_date" TEXT,
+  "our_contract_no" TEXT,
+  "our_contract_date" TEXT,
+  "pcso_no" TEXT,
+  "order_qlty" TEXT,
+  "pcso_date" TEXT,
+  "party_name" TEXT,
+  "party_gstin" TEXT,
+  "party_state_code" TEXT,
+  "party_address" TEXT,
+  "party_city" TEXT,
+  "party_state" TEXT,
+  "shipping_party_name" TEXT,
+  "shipping_address" TEXT,
+  "broker_name" TEXT,
+  "broker_gstin" TEXT,
+  "broker_state_code" TEXT,
+  "quality_name" TEXT,
+  "packing_code" TEXT,
+  "packing_name" TEXT,
+  "packing_qty" DOUBLE PRECISION DEFAULT 0,
+  "packing_unit" TEXT DEFAULT 'Meter',
+  "allocation_no" TEXT,
+  "no_of_unit" DOUBLE PRECISION DEFAULT 0,
+  "unit_name" TEXT DEFAULT 'Bales',
+  "quantity_myp" DOUBLE PRECISION DEFAULT 0,
+  "quantity_unit" TEXT DEFAULT 'Meter',
+  "net_weight_mt" DOUBLE PRECISION DEFAULT 0,
+  "p_sht_mt" DOUBLE PRECISION DEFAULT 0,
+  "gross_weight_mt" DOUBLE PRECISION DEFAULT 0,
+  "p_sht_value" DOUBLE PRECISION DEFAULT 0,
+  "rate_value" DOUBLE PRECISION DEFAULT 0,
+  "rate_type_pct" DOUBLE PRECISION DEFAULT 100,
+  "material_value" DOUBLE PRECISION DEFAULT 0,
+  "handling_charge_type" TEXT,
+  "handling_charge_val" DOUBLE PRECISION DEFAULT 0,
+  "other_charges_sign" TEXT DEFAULT '+',
+  "other_charges_val" DOUBLE PRECISION DEFAULT 0,
+  "total_dollar" DOUBLE PRECISION DEFAULT 0,
+  "conversion_rate" DOUBLE PRECISION DEFAULT 1,
+  "branding_charge_ps" DOUBLE PRECISION DEFAULT 0,
+  "discount_amount" DOUBLE PRECISION DEFAULT 0,
+  "fob_value" DOUBLE PRECISION DEFAULT 0,
+  "cgst_pct" DOUBLE PRECISION DEFAULT 0,
+  "sgst_pct" DOUBLE PRECISION DEFAULT 0,
+  "igst_pct" DOUBLE PRECISION DEFAULT 0,
+  "tcs_amount" DOUBLE PRECISION DEFAULT 0,
+  "waybill_no" TEXT,
+  "irn_no" TEXT,
+  "irn_status" TEXT DEFAULT 'Pending',
+  "delete_reason" TEXT,
+  "is_deleted" BIGINT DEFAULT 0,
+  "last_mod_date" TEXT,
+  "is_misc" BIGINT DEFAULT 0
 );
 
 -- Table: public.sales_orders (29 columns)
@@ -1474,15 +1535,33 @@ CREATE TABLE IF NOT EXISTS public."transporters" (
   "created_at" TEXT
 );
 
--- Table: public.units_of_measure (7 columns)
+-- Table: public.unit_master (10 columns)
+CREATE TABLE IF NOT EXISTS public."unit_master" (
+  "id" TEXT PRIMARY KEY,
+  "code" TEXT,
+  "name" TEXT,
+  "unit_type" TEXT DEFAULT 'Measurement',
+  "category" TEXT DEFAULT 'Count',
+  "base_factor_kg" DOUBLE PRECISION,
+  "sort_order" BIGINT DEFAULT 100,
+  "status" TEXT DEFAULT 'Active',
+  "created_at" TEXT,
+  "updated_at" TEXT
+);
+
+-- Table: public.units_of_measure (11 columns)
 CREATE TABLE IF NOT EXISTS public."units_of_measure" (
   "id" TEXT PRIMARY KEY,
   "code" TEXT,
   "name" TEXT,
+  "unit_type" TEXT DEFAULT 'Measurement',
   "category" TEXT,
   "base_factor_kg" DOUBLE PRECISION,
   "is_product_specific" BIGINT,
-  "status" TEXT
+  "sort_order" BIGINT DEFAULT 100,
+  "status" TEXT,
+  "created_at" TEXT,
+  "updated_at" TEXT
 );
 
 -- Table: public.user_company_access (2 columns)

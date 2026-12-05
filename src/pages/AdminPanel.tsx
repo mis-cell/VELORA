@@ -1458,7 +1458,7 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
 
       {/* Create / Edit User Modal — Single-Mill Bally Jute Company Limited */}
       {userModal.open && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
           <div className="w-full max-w-xl bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#352F47] rounded-xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
             <div className="px-5 py-3.5 border-b border-[#EBDCE2] dark:border-[#2D293E] flex items-center justify-between">
               <h3 className="text-sm font-bold">{userModal.editing ? `Edit User: ${userModal.editing.username}` : 'Create Mill User — Bally Jute Co. Ltd.'}</h3>
@@ -1574,7 +1574,7 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
 
       {/* Reset Password Modal */}
       {resetTarget && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
           <div className="w-full max-w-sm bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#352F47] rounded-xl p-5 shadow-xl text-xs">
             <h3 className="text-sm font-bold">Reset Password: {resetTarget.username}</h3>
             <p className="mt-1 text-[#6E5F73]">All active sessions for this user will be immediately revoked.</p>
@@ -1602,7 +1602,7 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
 
       {/* Copy Permissions Modal */}
       {copyTarget && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
           <div className="w-full max-w-sm bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#352F47] rounded-xl p-5 shadow-xl text-xs">
             <h3 className="text-sm font-bold">Copy Permissions to {copyTarget.username}</h3>
             <form onSubmit={submitCopyPermissions} className="mt-4 space-y-3">
@@ -1636,7 +1636,7 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
 
       {/* New Role Modal */}
       {newRoleModal && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
           <div className="w-full max-w-md bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#352F47] rounded-xl p-5 shadow-xl text-xs">
             <h3 className="text-sm font-bold">Create Custom Enterprise Role</h3>
             <form onSubmit={createRole} className="mt-4 space-y-3">

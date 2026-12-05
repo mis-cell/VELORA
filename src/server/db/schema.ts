@@ -265,10 +265,27 @@ export function initializeSchema(): void {
       id TEXT PRIMARY KEY,
       code TEXT NOT NULL UNIQUE,
       name TEXT NOT NULL,
+      unit_type TEXT NOT NULL DEFAULT 'Measurement' CHECK (unit_type IN ('Measurement', 'Physical Packing')),
       category TEXT NOT NULL CHECK (category IN ('Weight', 'Count', 'Length', 'Packaging')),
       base_factor_kg REAL,
       is_product_specific INTEGER NOT NULL DEFAULT 0,
-      status TEXT NOT NULL DEFAULT 'Active'
+      sort_order INTEGER NOT NULL DEFAULT 100,
+      status TEXT NOT NULL DEFAULT 'Active',
+      created_at TEXT DEFAULT (datetime('now')),
+      updated_at TEXT DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS unit_master (
+      id TEXT PRIMARY KEY,
+      code TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      unit_type TEXT NOT NULL DEFAULT 'Measurement' CHECK (unit_type IN ('Measurement', 'Physical Packing')),
+      category TEXT NOT NULL DEFAULT 'Count' CHECK (category IN ('Weight', 'Count', 'Length', 'Packaging')),
+      base_factor_kg REAL,
+      sort_order INTEGER NOT NULL DEFAULT 100,
+      status TEXT NOT NULL DEFAULT 'Active' CHECK (status IN ('Active', 'Inactive')),
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
     );
 
     CREATE TABLE IF NOT EXISTS packaging_types (
@@ -1829,6 +1846,15 @@ export function initializeSchema(): void {
   ensureColumn('sales_invoices', 'no_of_unit', `REAL NOT NULL DEFAULT 0`);
   ensureColumn('sales_invoices', 'unit_name', `TEXT DEFAULT 'Bales'`);
   ensureColumn('sales_invoices', 'quantity_myp', `REAL NOT NULL DEFAULT 0`);
+  ensureColumn('sales_invoices', 'quantity_unit', `TEXT DEFAULT 'Meter'`);
+  ensureColumn('units_of_measure', 'unit_type', `TEXT NOT NULL DEFAULT 'Measurement'`);
+  ensureColumn('units_of_measure', 'sort_order', `INTEGER NOT NULL DEFAULT 100`);
+  ensureColumn('units_of_measure', 'created_at', `TEXT`);
+  ensureColumn('units_of_measure', 'updated_at', `TEXT`);
+  ensureColumn('unit_master', 'unit_type', `TEXT NOT NULL DEFAULT 'Measurement'`);
+  ensureColumn('unit_master', 'sort_order', `INTEGER NOT NULL DEFAULT 100`);
+  ensureColumn('unit_master', 'created_at', `TEXT`);
+  ensureColumn('unit_master', 'updated_at', `TEXT`);
   ensureColumn('sales_invoices', 'net_weight_mt', `REAL NOT NULL DEFAULT 0`);
   ensureColumn('sales_invoices', 'p_sht_mt', `REAL NOT NULL DEFAULT 0`);
   ensureColumn('sales_invoices', 'gross_weight_mt', `REAL NOT NULL DEFAULT 0`);
@@ -1871,5 +1897,20 @@ export function initializeSchema(): void {
   ensureColumn('government_orders', 'extension_date', `TEXT`);
   ensureColumn('government_orders', 'mill_name', `TEXT DEFAULT 'BALLY JUTE COMPANY LTD.'`);
   ensureColumn('government_orders', 'colour_code', `TEXT`);
+
+  // Case-insensitive unique constraints on unit_master and units_of_measure
+  db.exec(`
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_unit_master_code_ci ON unit_master (LOWER(code));
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_unit_master_name_ci ON unit_master (LOWER(name));
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_uom_code_ci ON units_of_measure (LOWER(code));
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_uom_name_ci ON units_of_measure (LOWER(name));
+  `);
+
+  // Backfill quantity_unit on existing sales_invoices so historical records preserve their packing unit
+  db.exec(`
+    UPDATE sales_invoices
+    SET quantity_unit = COALESCE(NULLIF(quantity_unit, ''), NULLIF(packing_unit, ''), 'Meter')
+    WHERE quantity_unit IS NULL OR quantity_unit = '';
+  `);
 }
 

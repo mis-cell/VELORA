@@ -318,6 +318,16 @@ async function run() {
       });
       assert.equal(badUnit.status, 400);
 
+      const mismatchUnit = await mavericRequest('/tax-invoices', 'POST', {
+        document_number: 'TAX-MISMATCH-UNIT',
+        customer_id: 'cust-fci',
+        product_id: 'prod-bt580',
+        packing_qty: 100,
+        packing_unit: 'Kg',
+        quantity_unit: 'Meter',
+      });
+      assert.equal(mismatchUnit.status, 400);
+
       const badColour = await mavericRequest('/tax-invoices', 'POST', {
         document_number: 'TAX-BAD-COLOUR',
         customer_id: 'cust-fci',
@@ -339,6 +349,7 @@ async function run() {
         packing_unit: 'Kg',
         no_of_unit: 40,
         unit_name: 'Truss',
+        quantity_unit: 'Kg',
         net_weight_mt: 10.0,
         p_sht_mt: 0.25,
         gross_weight_mt: 999,
@@ -373,6 +384,8 @@ async function run() {
       assert.equal(created.packing_unit, 'Kg');
       assert.equal(created.no_of_unit, 40);
       assert.equal(created.unit_name, 'Truss');
+      assert.equal(created.quantity_myp, 4800);
+      assert.equal(created.quantity_unit, 'Kg');
       assert.equal(created.gross_weight_mt, 10.25);
       assert.equal(created.branding_charge_ps, 50);
       assert.equal(created.taxable_value_inr, 100020.16);
@@ -396,6 +409,7 @@ async function run() {
         ...govPayload,
         handling_charge_type: 'By Container',
         packing_unit: 'Meter',
+        quantity_unit: 'Meter',
         unit_name: 'Rolls',
         p_sht_mt: 0.375,
         dispatch_details: {
@@ -409,6 +423,7 @@ async function run() {
       assert.equal(updated.handling_charge_val, 21.54);
       assert.equal(updated.gross_weight_mt, 10.375);
       assert.equal(updated.packing_unit, 'Meter');
+      assert.equal(updated.quantity_unit, 'Meter');
       assert.equal(updated.unit_name, 'Rolls');
       assert.equal(updated.shipping_state_code, '27');
       assert.equal(updated.party_state_code, '19');
@@ -423,10 +438,113 @@ async function run() {
       assert.match(printBody.txtContent, /Black Red/);
       assert.match(printBody.txtContent, /120 Meter/);
       assert.match(printBody.txtContent, /40 Rolls/);
+      assert.match(printBody.txtContent, /4800 Meter/);
       assert.match(printBody.txtContent, /10\.375/);
       assert.match(printBody.txtContent, /By Container/);
       assert.match(printBody.txtContent, /INR 21\.54/);
       assert.match(printBody.txtContent, /INR 50\.00/);
+    });
+
+    await test('Unit Master & UOM Master seed core units, prevent duplicates/referenced deletes, and preserve historical inactive units', async () => {
+      const unitListRes = await fetch(`${baseUrl}/entities/unit_master`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      assert.equal(unitListRes.status, 200);
+      const unitList = (await unitListRes.json()) as { rows: Array<{ id: string; code: string; name: string; unit_type: string; status: string }> };
+      for (const reqUnit of ['Pieces', 'Yards', 'Kg', 'Meter', 'Piece', 'Bales', 'Truss', 'Rolls']) {
+        assert.ok(unitList.rows.some((u) => u.name === reqUnit && u.status === 'Active'), `Missing seeded active unit ${reqUnit}`);
+      }
+
+      // Case-insensitive duplicate check returns 409
+      const dupRes = await fetch(`${baseUrl}/entities/unit_master`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          code: 'pcs',
+          name: 'Custom Duplicate',
+          unit_type: 'Measurement',
+          category: 'Count',
+          sort_order: 20,
+          status: 'Active',
+        }),
+      });
+      assert.equal(dupRes.status, 409);
+
+      // Create new Measurement unit, use it in Tax Invoice, then deactivate it
+      const newUnitRes = await fetch(`${baseUrl}/entities/unit_master`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          code: 'LMTR',
+          name: 'Linear Meter',
+          unit_type: 'Measurement',
+          category: 'Length',
+          sort_order: 15,
+          status: 'Active',
+        }),
+      });
+      assert.equal(newUnitRes.status, 201);
+      const newUnit = (await newUnitRes.json()) as { id: string; name: string };
+
+      const invUsingNewUnitRes = await mavericRequest('/tax-invoices', 'POST', {
+        document_number: 'GH/26-27/9902',
+        customer_id: 'cust-fci',
+        product_id: 'prod-bt580',
+        packing_qty: 200,
+        packing_unit: 'Linear Meter',
+        no_of_unit: 10,
+        unit_name: 'Bales',
+        quantity_unit: 'Linear Meter',
+      });
+      assert.equal(invUsingNewUnitRes.status, 201, await invUsingNewUnitRes.clone().text());
+      const invUsingNewUnit = (await invUsingNewUnitRes.json()) as { id: string };
+
+      // Deactivate Linear Meter
+      const deactivateRes = await fetch(`${baseUrl}/entities/unit_master/${newUnit.id}`, {
+        method: 'PUT',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          code: 'LMTR',
+          name: 'Linear Meter',
+          unit_type: 'Measurement',
+          category: 'Length',
+          sort_order: 15,
+          status: 'Inactive',
+        }),
+      });
+      assert.equal(deactivateRes.status, 200);
+
+      // New transactions cannot select inactive unit
+      const blockedNewInv = await mavericRequest('/tax-invoices', 'POST', {
+        document_number: 'GH/26-27/9903',
+        customer_id: 'cust-fci',
+        product_id: 'prod-bt580',
+        packing_qty: 200,
+        packing_unit: 'Linear Meter',
+        no_of_unit: 10,
+        unit_name: 'Bales',
+        quantity_unit: 'Linear Meter',
+      });
+      assert.equal(blockedNewInv.status, 400);
+
+      // Historical invoice keeps displaying and can still be saved with its unchanged historical unit
+      const histEditRes = await mavericRequest(`/tax-invoices/${invUsingNewUnit.id}`, 'PUT', {
+        customer_id: 'cust-fci',
+        product_id: 'prod-bt580',
+        packing_qty: 200,
+        packing_unit: 'Linear Meter',
+        no_of_unit: 12,
+        unit_name: 'Bales',
+        quantity_unit: 'Linear Meter',
+      });
+      assert.equal(histEditRes.status, 200, await histEditRes.clone().text());
+
+      // Referenced unit cannot be hard-deleted (returns 409)
+      const delRefRes = await fetch(`${baseUrl}/entities/unit_master/${newUnit.id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      assert.equal(delRefRes.status, 409);
     });
 
     await test('GST registers require portal-issued reference formats and store them on tax invoices', async () => {

@@ -56,6 +56,8 @@ erpRouter.get('/lookups', (req: VeloraRequest, res) => {
     products: db.prepare(`SELECT id, company_id, code, name, category, hsn_code, gst_rate_pct, standard_rate_inr, secondary_uom, kg_per_secondary_unit FROM products WHERE company_id IN (${cIn}) ORDER BY name`).all(...cIds),
     product_grades: db.prepare(`SELECT id, code, name, category FROM product_grades ORDER BY name`).all(),
     product_specifications: db.prepare(`SELECT id, code, name, category FROM product_specifications ORDER BY name`).all(),
+    unit_master: db.prepare(`SELECT id, code, name, unit_type, category, base_factor_kg, sort_order, status FROM unit_master ORDER BY sort_order ASC, name ASC`).all(),
+    units_of_measure: db.prepare(`SELECT id, code, name, unit_type, category, base_factor_kg, sort_order, status FROM units_of_measure ORDER BY sort_order ASC, name ASC`).all(),
     payment_terms: db.prepare(`SELECT id, code, name, credit_days FROM payment_terms ORDER BY name`).all(),
     commercial_terms: db.prepare(`SELECT id, code, name, incoterm FROM commercial_terms ORDER BY name`).all(),
     sales_contracts: db.prepare(`SELECT id, company_id, mill_id, document_number, customer_id, product_id, pending_qty_mt, rate_per_mt, status FROM sales_contracts WHERE company_id IN (${cIn}) ORDER BY contract_date DESC`).all(...cIds),
@@ -904,7 +906,10 @@ erpRouter.get('/entities/:entityKey', (req: VeloraRequest, res) => {
     params.push(String(req.query.status));
   }
 
-  const rows = db.prepare(`SELECT * FROM "${cfg.table}" WHERE ${where.join(' AND ')} ORDER BY rowid DESC LIMIT 500`).all(...params);
+  const orderBy = cfg.key === 'unit_master' || cfg.key === 'units_of_measure'
+    ? 'sort_order ASC, name ASC'
+    : 'rowid DESC';
+  const rows = db.prepare(`SELECT * FROM "${cfg.table}" WHERE ${where.join(' AND ')} ORDER BY ${orderBy} LIMIT 500`).all(...params);
   res.json({ rows, total: rows.length });
 });
 
@@ -949,6 +954,34 @@ erpRouter.post('/entities/:entityKey', (req: VeloraRequest, res) => {
   // Domain-specific business logic rules before insert
   try {
     runInTransaction((tx) => {
+      if (cfg.key === 'unit_master' || cfg.key === 'units_of_measure') {
+        const code = String(payload.code || '').trim();
+        const name = String(payload.name || '').trim();
+        if (!code || !name) {
+          throw new Error('Unit Code and Unit Name are required.');
+        }
+        payload.code = code;
+        payload.name = name;
+        payload.unit_type = String(payload.unit_type || 'Measurement');
+        payload.status = String(payload.status || 'Active');
+        payload.sort_order = Number.isFinite(Number(payload.sort_order)) ? Number(payload.sort_order) : 100;
+        payload.created_at = new Date().toISOString();
+        payload.updated_at = payload.created_at;
+
+        const dupCode = tx
+          .prepare(`SELECT id FROM "${cfg.table}" WHERE LOWER(TRIM(code)) = LOWER(?) LIMIT 1`)
+          .get(code) as { id: string } | undefined;
+        if (dupCode) {
+          throw new Error(`UNIQUE_UNIT: Unit code "${code}" already exists.`);
+        }
+        const dupName = tx
+          .prepare(`SELECT id FROM "${cfg.table}" WHERE LOWER(TRIM(name)) = LOWER(?) LIMIT 1`)
+          .get(name) as { id: string } | undefined;
+        if (dupName) {
+          throw new Error(`UNIQUE_UNIT: Unit name "${name}" already exists.`);
+        }
+      }
+
       if (cfg.key === 'sales_contracts') {
         const qty = Number(payload.original_qty_mt) || 0;
         const rate = Number(payload.rate_per_mt) || 0;
@@ -1284,6 +1317,10 @@ erpRouter.post('/entities/:entityKey', (req: VeloraRequest, res) => {
     res.status(201).json(created);
   } catch (err: unknown) {
     const msg = err instanceof Error ? err.message : 'Unable to save record.';
+    if (msg.startsWith('UNIQUE_UNIT:')) {
+      res.status(409).json({ error: msg.replace('UNIQUE_UNIT:', '').trim() });
+      return;
+    }
     if (msg.includes('UNIQUE')) {
       res.status(409).json({ error: `Duplicate record prevented: unique code or document number already exists.` });
       return;
@@ -1334,6 +1371,31 @@ erpRouter.put('/entities/:entityKey/:id', (req: VeloraRequest, res) => {
 
   try {
     runInTransaction((tx) => {
+      if (cfg.key === 'unit_master' || cfg.key === 'units_of_measure') {
+        const nextCode = String(body.code ?? existing.code ?? '').trim();
+        const nextName = String(body.name ?? existing.name ?? '').trim();
+        if (!nextCode || !nextName) {
+          throw new Error('Unit Code and Unit Name are required.');
+        }
+        if (body.code !== undefined) body.code = nextCode;
+        if (body.name !== undefined) body.name = nextName;
+        body.updated_at = new Date().toISOString();
+        if (!keys.includes('updated_at') && colSet.has('updated_at')) keys.push('updated_at');
+
+        const dupCode = tx
+          .prepare(`SELECT id FROM "${cfg.table}" WHERE LOWER(TRIM(code)) = LOWER(?) AND id != ? LIMIT 1`)
+          .get(nextCode, req.params.id) as { id: string } | undefined;
+        if (dupCode) {
+          throw new Error(`UNIQUE_UNIT: Unit code "${nextCode}" already exists.`);
+        }
+        const dupName = tx
+          .prepare(`SELECT id FROM "${cfg.table}" WHERE LOWER(TRIM(name)) = LOWER(?) AND id != ? LIMIT 1`)
+          .get(nextName, req.params.id) as { id: string } | undefined;
+        if (dupName) {
+          throw new Error(`UNIQUE_UNIT: Unit name "${nextName}" already exists.`);
+        }
+      }
+
       // If cancelling a stock reservation, release locked batch stock back to available
       if (cfg.key === 'stock_reservations' && existing.status === 'Active' && (body.status === 'Released' || body.status === 'Cancelled')) {
         tx.prepare(
@@ -1369,7 +1431,12 @@ erpRouter.put('/entities/:entityKey/:id', (req: VeloraRequest, res) => {
     const updated = db.prepare(`SELECT * FROM "${cfg.table}" WHERE id = ?`).get(req.params.id);
     res.json(updated);
   } catch (err: unknown) {
-    res.status(400).json({ error: err instanceof Error ? err.message : 'Update failed.' });
+    const msg = err instanceof Error ? err.message : 'Update failed.';
+    if (msg.startsWith('UNIQUE_UNIT:') || msg.includes('UNIQUE')) {
+      res.status(409).json({ error: msg.replace('UNIQUE_UNIT:', '').trim() });
+      return;
+    }
+    res.status(400).json({ error: msg });
   }
 });
 
@@ -1397,6 +1464,46 @@ erpRouter.delete('/entities/:entityKey/:id', (req: VeloraRequest, res) => {
   if (cfg.key === 'sales_invoices' && Number(existing.is_posted) === 1) {
     res.status(400).json({ error: 'Posted financial invoices cannot be deleted. Use Credit Note or Cancellation workflow.' });
     return;
+  }
+
+  if (cfg.key === 'unit_master' || cfg.key === 'units_of_measure') {
+    const code = String(existing.code || '').trim().toLowerCase();
+    const name = String(existing.name || '').trim().toLowerCase();
+    const checks: Array<{ sql: string; params: SQLInputValue[] }> = [
+      {
+        sql: `SELECT COUNT(*) AS cnt FROM sales_invoices WHERE LOWER(COALESCE(packing_unit,'')) IN (?, ?) OR LOWER(COALESCE(unit_name,'')) IN (?, ?) OR LOWER(COALESCE(quantity_unit,'')) IN (?, ?)`,
+        params: [code, name, code, name, code, name],
+      },
+      {
+        sql: `SELECT COUNT(*) AS cnt FROM proforma_invoices WHERE LOWER(COALESCE(qty_uom,'')) IN (?, ?) OR LOWER(COALESCE(rate_per_uom,'')) IN (?, ?)`,
+        params: [code, name, code, name],
+      },
+      {
+        sql: `SELECT COUNT(*) AS cnt FROM sales_allocations WHERE LOWER(COALESCE(quantity_uom,'')) IN (?, ?) OR LOWER(COALESCE(converted_uom,'')) IN (?, ?)`,
+        params: [code, name, code, name],
+      },
+      {
+        sql: `SELECT COUNT(*) AS cnt FROM sales_contracts WHERE LOWER(COALESCE(uom,'')) IN (?, ?) OR LOWER(COALESCE(allocation_uom,'')) IN (?, ?)`,
+        params: [code, name, code, name],
+      },
+      {
+        sql: `SELECT COUNT(*) AS cnt FROM products WHERE LOWER(COALESCE(primary_uom,'')) IN (?, ?) OR LOWER(COALESCE(secondary_uom,'')) IN (?, ?)`,
+        params: [code, name, code, name],
+      },
+      {
+        sql: `SELECT COUNT(*) AS cnt FROM pack_stock_entries WHERE LOWER(COALESCE(unit_uom,'')) IN (?, ?) OR LOWER(COALESCE(qty_myp_uom,'')) IN (?, ?)`,
+        params: [code, name, code, name],
+      },
+    ];
+    for (const c of checks) {
+      const row = db.prepare(c.sql).get(...c.params) as { cnt: number };
+      if (row && row.cnt > 0) {
+        res.status(409).json({
+          error: `Unit "${String(existing.name || existing.code)}" is referenced by existing records and cannot be deleted. Deactivate it instead.`,
+        });
+        return;
+      }
+    }
   }
 
   try {

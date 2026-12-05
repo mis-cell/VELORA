@@ -101,8 +101,8 @@ function syncModulesAndDefaultPermissions(): void {
       const cnt = (hasModRp.get(sub.code) as { cnt: number }).cnt;
       if (cnt > 0) continue;
       for (const act of allActions) insertRp.run(crypto.randomUUID(), 'role-admin', sub.code, act);
-      if (sub.parentCode === 'MAVERIC') {
-        for (const rId of ['role-director', 'role-md', 'role-gm', 'role-sales-mgr', 'role-dispatch-mgr', 'role-acc-mgr', 'role-export-mgr']) {
+      if (sub.parentCode === 'MAVERIC' || sub.parentCode === 'MASTER') {
+        for (const rId of ['role-director', 'role-md', 'role-gm', 'role-sales-mgr', 'role-dispatch-mgr', 'role-acc-mgr', 'role-export-mgr', 'role-inv-mgr']) {
           for (const act of mgrActions) insertRp.run(crypto.randomUUID(), rId, sub.code, act);
         }
         for (const rId of ['role-sales-exec', 'role-contract-exec', 'role-acc-exec']) {
@@ -187,19 +187,22 @@ export function seedEnterpriseDatabase(): void {
           ('ter-na', 'comp-bjcl', 'TER-NA', 'North America & MENA Export', 'Export Global', 'New Jersey', 'United States', 'Vikramjit Das')`
       ).run();
 
-      // 5. UOMs, Packaging, Grades, Specs
+      // 5. UOMs, Unit Master, Packaging, Grades, Specs
       tx.prepare(
-        `INSERT INTO units_of_measure (id, code, name, category, base_factor_kg, is_product_specific)
+        `INSERT INTO units_of_measure (id, code, name, unit_type, category, base_factor_kg, is_product_specific, sort_order, status)
          VALUES
-          ('uom-mt', 'MT', 'Metric Tonne', 'Weight', 1000, 0),
-          ('uom-kg', 'KG', 'Kilogram', 'Weight', 1, 0),
-          ('uom-qtl', 'QTL', 'Quintal', 'Weight', 100, 0),
-          ('uom-bale', 'BALE', 'Jute Bale (500 Bags / Std)', 'Packaging', NULL, 1),
-          ('uom-roll', 'ROLL', 'Hessian Roll / Hydraulic Bale', 'Packaging', NULL, 1),
-          ('uom-pcs', 'PCS', 'Pieces / Bags', 'Count', NULL, 1),
-          ('uom-mtr', 'MTR', 'Metre / Yard', 'Length', NULL, 1),
-          ('uom-bdl', 'BDL', 'Bundle / Truss', 'Packaging', NULL, 1),
-          ('uom-cone', 'CONE', 'Precision Yarn Cone', 'Packaging', NULL, 1)`
+          ('uom-pcs', 'PCS', 'Pieces', 'Measurement', 'Count', NULL, 1, 1, 'Active'),
+          ('uom-yds', 'YDS', 'Yards', 'Measurement', 'Length', NULL, 1, 2, 'Active'),
+          ('uom-kg', 'KG', 'Kg', 'Measurement', 'Weight', 1, 0, 3, 'Active'),
+          ('uom-mtr', 'MTR', 'Meter', 'Measurement', 'Length', NULL, 1, 4, 'Active'),
+          ('uom-mt', 'MT', 'Metric Tonne', 'Measurement', 'Weight', 1000, 0, 5, 'Active'),
+          ('uom-qtl', 'QTL', 'Quintal', 'Measurement', 'Weight', 100, 0, 6, 'Active'),
+          ('uom-pkpcs', 'PK-PCS', 'Piece', 'Physical Packing', 'Packaging', NULL, 1, 10, 'Active'),
+          ('uom-bale', 'BALE', 'Bales', 'Physical Packing', 'Packaging', NULL, 1, 11, 'Active'),
+          ('uom-truss', 'TRUSS', 'Truss', 'Physical Packing', 'Packaging', NULL, 1, 12, 'Active'),
+          ('uom-roll', 'ROLL', 'Rolls', 'Physical Packing', 'Packaging', NULL, 1, 13, 'Active'),
+          ('uom-bdl', 'BDL', 'Bundle', 'Physical Packing', 'Packaging', NULL, 1, 14, 'Active'),
+          ('uom-cone', 'CONE', 'Precision Yarn Cone', 'Physical Packing', 'Packaging', NULL, 1, 15, 'Active')`
       ).run();
 
       tx.prepare(
@@ -952,6 +955,52 @@ export function seedEnterpriseDatabase(): void {
            185, 'Bales', 54.48, 0.83, 53.65, 'M.Ton'),
           ('pkst-2', 'comp-bjcl', '2026-11-30', 'Hessian', 'prod-hes10', 'Hessian Cloth 10oz / 40" Export Prime', 'PK-HES2000', 'Hessian 2000-Yard Hydraulic Bale',
            92, 'Rolls', 48.62, 0.78, 47.84, 'M.Ton')`
+      ).run();
+    });
+  }
+
+  // Idempotent Unit Master seed (only when empty so user edits/deactivations persist across restarts)
+  const unitMasterCount = (db.prepare(`SELECT COUNT(*) AS cnt FROM unit_master`).get() as { cnt: number }).cnt;
+  if (unitMasterCount === 0) {
+    runInTransaction((tx) => {
+      tx.prepare(
+        `INSERT OR IGNORE INTO unit_master (id, code, name, unit_type, category, base_factor_kg, sort_order, status)
+         VALUES
+          ('um-pcs', 'PCS', 'Pieces', 'Measurement', 'Count', NULL, 1, 'Active'),
+          ('um-yds', 'YDS', 'Yards', 'Measurement', 'Length', NULL, 2, 'Active'),
+          ('um-kg', 'KG', 'Kg', 'Measurement', 'Weight', 1, 3, 'Active'),
+          ('um-mtr', 'MTR', 'Meter', 'Measurement', 'Length', NULL, 4, 'Active'),
+          ('um-mt', 'MT', 'Metric Tonne', 'Measurement', 'Weight', 1000, 5, 'Active'),
+          ('um-qtl', 'QTL', 'Quintal', 'Measurement', 'Weight', 100, 6, 'Active'),
+          ('um-piece', 'PIECE', 'Piece', 'Physical Packing', 'Packaging', NULL, 10, 'Active'),
+          ('um-bales', 'BALES', 'Bales', 'Physical Packing', 'Packaging', NULL, 11, 'Active'),
+          ('um-truss', 'TRUSS', 'Truss', 'Physical Packing', 'Packaging', NULL, 12, 'Active'),
+          ('um-rolls', 'ROLLS', 'Rolls', 'Physical Packing', 'Packaging', NULL, 13, 'Active')`
+      ).run();
+    });
+  }
+
+  // One-time UOM Master v2 reconciliation for pre-existing databases (preserves subsequent user edits/deactivations)
+  const uomV2Setting = db
+    .prepare(`SELECT value FROM application_settings WHERE key = 'uom_v2_reconciled'`)
+    .get() as { value: string } | undefined;
+  if (!uomV2Setting) {
+    runInTransaction((tx) => {
+      tx.prepare(`UPDATE units_of_measure SET name = 'Pieces', unit_type = 'Measurement', sort_order = 1 WHERE id = 'uom-pcs' AND name IN ('Pieces / Bags', 'Pieces')`).run();
+      tx.prepare(`UPDATE units_of_measure SET name = 'Kg', unit_type = 'Measurement', sort_order = 3 WHERE id = 'uom-kg' AND name IN ('Kilogram', 'Kg')`).run();
+      tx.prepare(`UPDATE units_of_measure SET name = 'Meter', unit_type = 'Measurement', sort_order = 4 WHERE id = 'uom-mtr' AND name IN ('Metre / Yard', 'Meter')`).run();
+      tx.prepare(`UPDATE units_of_measure SET unit_type = 'Measurement', sort_order = 5 WHERE id = 'uom-mt'`).run();
+      tx.prepare(`UPDATE units_of_measure SET unit_type = 'Measurement', sort_order = 6 WHERE id = 'uom-qtl'`).run();
+      tx.prepare(`UPDATE units_of_measure SET name = 'Bales', unit_type = 'Physical Packing', sort_order = 11 WHERE id = 'uom-bale' AND name LIKE '%Bale%'`).run();
+      tx.prepare(`UPDATE units_of_measure SET name = 'Rolls', unit_type = 'Physical Packing', sort_order = 13 WHERE id = 'uom-roll' AND name LIKE '%Roll%'`).run();
+      tx.prepare(`UPDATE units_of_measure SET name = 'Bundle', unit_type = 'Physical Packing', sort_order = 14 WHERE id = 'uom-bdl' AND name LIKE '%Bundle%'`).run();
+      tx.prepare(`UPDATE units_of_measure SET unit_type = 'Physical Packing', sort_order = 15 WHERE id = 'uom-cone'`).run();
+      tx.prepare(`INSERT OR IGNORE INTO units_of_measure (id, code, name, unit_type, category, base_factor_kg, is_product_specific, sort_order, status) VALUES ('uom-yds', 'YDS', 'Yards', 'Measurement', 'Length', NULL, 1, 2, 'Active')`).run();
+      tx.prepare(`INSERT OR IGNORE INTO units_of_measure (id, code, name, unit_type, category, base_factor_kg, is_product_specific, sort_order, status) VALUES ('uom-pkpcs', 'PK-PCS', 'Piece', 'Physical Packing', 'Packaging', NULL, 1, 10, 'Active')`).run();
+      tx.prepare(`INSERT OR IGNORE INTO units_of_measure (id, code, name, unit_type, category, base_factor_kg, is_product_specific, sort_order, status) VALUES ('uom-truss', 'TRUSS', 'Truss', 'Physical Packing', 'Packaging', NULL, 1, 12, 'Active')`).run();
+      tx.prepare(
+        `INSERT OR REPLACE INTO application_settings (key, value, category, description, updated_by)
+         VALUES ('uom_v2_reconciled', '1', 'system', 'Units & UOM Master v2 reconciled with Pieces, Yards, Kg, Meter', 'system')`
       ).run();
     });
   }

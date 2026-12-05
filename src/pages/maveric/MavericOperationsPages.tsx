@@ -791,7 +791,7 @@ export function PcsoOrderEntryPage() {
       </IntegratedEntryModal>
 
       {confirmDelete && (
-        <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="bg-white dark:bg-[#1E1B2E] border border-stone-200 dark:border-stone-800 rounded-xl p-6 max-w-md w-full shadow-2xl">
             <h3 className="text-base font-bold text-stone-900 dark:text-white mb-2">Confirm Delete</h3>
             <p className="text-xs text-stone-600 dark:text-stone-400 mb-4">

@@ -41,7 +41,7 @@ export const invoiceDispatchFields = [
   { key: 'removal_at', label: 'Removal Date & Time', type: 'datetime-local' },
 ] as const;
 
-export const PACKING_UNITS = ['Meter', 'Kg'] as const;
+export const PACKING_UNITS = ['Pieces', 'Yards', 'Kg', 'Meter'] as const;
 export const TAX_INVOICE_QUANTITY_UNITS = ['Piece', 'Bales', 'Truss', 'Rolls'] as const;
 export const GOVERNMENT_COLOUR_CODES = ['Red', 'Black', 'Blue', 'Blue Red', 'Blue Black', 'Black Red'] as const;
 export const HANDLING_TRANSPORT_RATES: Record<'By Rail' | 'By Container' | 'By Road', number> = {

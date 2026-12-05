@@ -137,6 +137,7 @@ export function LoginScreen() {
                   type={showPassword ? 'text' : 'password'}
                   autoComplete="current-password"
                   required
+                  data-enter-submit-allowed="true"
                   placeholder="Enter your password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
@@ -182,7 +183,7 @@ export function LoginScreen() {
 
       {/* Forgot Password Dialog */}
       {showForgot && (
-        <div className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4">
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4">
           <div className="w-full max-w-md bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] rounded-xl p-6 shadow-xl">
             <div className="flex items-center gap-2 text-[#1F1926] dark:text-white font-semibold text-base">
               <KeyRound className="w-4 h-4 text-[#E6324B]" />
@@ -191,7 +192,7 @@ export function LoginScreen() {
             <p className="mt-1.5 text-xs text-[#6E5F73] dark:text-[#A99BB0]">
               Enter your registered username or email to initiate a password reset request.
             </p>
-            <form onSubmit={handleForgotSubmit} className="mt-4 space-y-3">
+            <form onSubmit={handleForgotSubmit} data-enter-submit-allowed="true" className="mt-4 space-y-3">
               <input
                 type="text"
                 required

@@ -216,7 +216,7 @@ export function EntityDrawerForm({ config, mode, initialData, onClose, onSubmit 
   const hasStatusField = config.fields.some((f) => f.key === 'status');
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/60 no-print">
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex justify-end bg-black/60 no-print">
       <div className="w-full max-w-2xl bg-white dark:bg-[#1A1824] h-full shadow-2xl border-l border-[#EBDCE2] dark:border-[#2D293E] flex flex-col">
         {/* Header */}
         <div className="px-6 py-4 border-b border-[#EBDCE2] dark:border-[#2D293E] flex items-center justify-between shrink-0">

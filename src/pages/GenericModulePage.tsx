@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { ArrowRightLeft, Eye, GitBranch, Info, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ArrowRightLeft, Eye, GitBranch, Info, Pencil, Power, Trash2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { apiDelete, apiGet, apiPost, apiPut } from '../lib/api';
 import { ENTITY_CONFIGS } from '../shared/entities';
@@ -162,8 +162,22 @@ export function GenericModulePage({ entityKey, onNavigate }: GenericModulePagePr
       notify('success', `${config.singular} deleted.`);
       setConfirmDelete(null);
       await load();
+      await refreshLookups();
     } catch (err) {
       notify('error', err instanceof Error ? err.message : 'Unable to delete record.');
+    }
+  };
+
+  const handleToggleUnitStatus = async (row: Record<string, unknown>) => {
+    if (!row.id) return;
+    const nextStatus = String(row.status || 'Active') === 'Active' ? 'Inactive' : 'Active';
+    try {
+      await apiPut(`/entities/${config.key}/${String(row.id)}`, { status: nextStatus });
+      notify('success', `${String(row.name || row.code)} marked ${nextStatus}.`);
+      await load();
+      await refreshLookups();
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Unable to update status.');
     }
   };
 
@@ -256,6 +270,20 @@ export function GenericModulePage({ entityKey, onNavigate }: GenericModulePagePr
             >
               <Eye className="w-3.5 h-3.5" />
             </button>
+            {canEdit && (config.key === 'unit_master' || config.key === 'units_of_measure') && (
+              <button
+                type="button"
+                onClick={() => void handleToggleUnitStatus(row)}
+                className={`p-1.5 rounded ${
+                  String(row.status || 'Active') === 'Active'
+                    ? 'text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/40'
+                    : 'text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40'
+                }`}
+                title={String(row.status || 'Active') === 'Active' ? 'Deactivate Unit' : 'Activate Unit'}
+              >
+                <Power className="w-3.5 h-3.5" />
+              </button>
+            )}
             {canEdit && (
               <button
                 type="button"
@@ -300,7 +328,7 @@ export function GenericModulePage({ entityKey, onNavigate }: GenericModulePagePr
       )}
 
       {confirmDelete && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
           <div className="w-full max-w-sm bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#352F47] rounded-xl p-5 shadow-xl">
             <h3 className="text-sm font-bold text-[#1F1926] dark:text-white">Confirm Delete {config.singular}</h3>
             <p className="mt-1.5 text-xs text-[#6E5F73]">

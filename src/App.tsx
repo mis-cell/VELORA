@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { ShieldAlert } from 'lucide-react';
 import { AuthProvider, useAuth } from './context/AuthContext';
+import { useGlobalFormNavigation } from './lib/useGlobalFormNavigation';
 import { LoginScreen } from './components/LoginScreen';
 import { AppShell } from './components/AppShell';
 import { VeloraLogo } from './components/VeloraLogo';
@@ -44,6 +45,7 @@ import {
 } from './pages/maveric/MavericCompliancePrintPages';
 
 function VeloraWorkspace() {
+  useGlobalFormNavigation();
   const { loading, user, can } = useAuth();
   const [route, setRoute] = useState<string>('/executive/dashboard');
 

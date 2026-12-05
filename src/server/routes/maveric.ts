@@ -115,6 +115,8 @@ mavericRouter.get('/lookups', (_req: VeloraRequest, res) => {
       .all(),
     iw_entries: db.prepare(`SELECT * FROM iw_entries ORDER BY inv_date DESC`).all(),
     arns: db.prepare(`SELECT * FROM export_arn_entries ORDER BY effective_date DESC`).all(),
+    unit_master: db.prepare(`SELECT id, code, name, unit_type, category, base_factor_kg, sort_order, status FROM unit_master ORDER BY sort_order ASC, name ASC`).all(),
+    units_of_measure: db.prepare(`SELECT id, code, name, unit_type, category, base_factor_kg, sort_order, status FROM units_of_measure ORDER BY sort_order ASC, name ASC`).all(),
   });
 });
 
@@ -438,6 +440,7 @@ mavericRouter.get('/tax-invoices', requirePermission('MAVERIC_TAX_INVOICE', 'vie
   const rows = db
     .prepare(
       `SELECT si.*,
+              COALESCE(NULLIF(si.quantity_unit, ''), NULLIF(si.packing_unit, ''), 'Meter') AS quantity_unit,
               COALESCE(NULLIF(si.party_name, ''), cust.name) AS party_name,
               COALESCE(NULLIF(si.shipping_party_name, ''), NULLIF(si.party_name, ''), cust.name) AS shipping_party_name,
               cust.is_above_50l, cust.tds_tcs_flag, prod.name AS prod_name
@@ -469,6 +472,8 @@ type TaxInvoiceValidationResult =
       packingUnit: string;
       noOfUnit: number;
       unitName: string;
+      quantityMyp: number;
+      quantityUnit: string;
       netWt: number;
       pShtMt: number;
       grossWt: number;
@@ -477,34 +482,119 @@ type TaxInvoiceValidationResult =
       brandingCharge: number;
     };
 
+function resolveActiveUnits(db: ReturnType<typeof getDb>) {
+  const umRows = db
+    .prepare(`SELECT code, name, unit_type, status FROM unit_master WHERE status = 'Active'`)
+    .all() as Array<{ code: string; name: string; unit_type: string; status: string }>;
+  const uomRows = db
+    .prepare(`SELECT code, name, unit_type, status FROM units_of_measure WHERE status = 'Active'`)
+    .all() as Array<{ code: string; name: string; unit_type: string; status: string }>;
+
+  const measurementMap = new Map<string, string>();
+  const physicalMap = new Map<string, string>();
+
+  for (const r of [...umRows, ...uomRows]) {
+    const name = String(r.name || '').trim();
+    if (!name) continue;
+    if (r.unit_type === 'Physical Packing') {
+      if (!physicalMap.has(name.toLowerCase())) physicalMap.set(name.toLowerCase(), name);
+    } else {
+      if (!measurementMap.has(name.toLowerCase())) measurementMap.set(name.toLowerCase(), name);
+    }
+  }
+  for (const u of PACKING_UNITS) {
+    if (!measurementMap.has(u.toLowerCase())) {
+      const inactiveMatch = db
+        .prepare(`SELECT status FROM unit_master WHERE LOWER(name) = LOWER(?) LIMIT 1`)
+        .get(u) as { status: string } | undefined;
+      if (!inactiveMatch) measurementMap.set(u.toLowerCase(), u);
+    }
+  }
+  for (const u of TAX_INVOICE_QUANTITY_UNITS) {
+    if (!physicalMap.has(u.toLowerCase())) {
+      const inactiveMatch = db
+        .prepare(`SELECT status FROM unit_master WHERE LOWER(name) = LOWER(?) LIMIT 1`)
+        .get(u) as { status: string } | undefined;
+      if (!inactiveMatch) physicalMap.set(u.toLowerCase(), u);
+    }
+  }
+  return { measurementMap, physicalMap };
+}
+
 function validateTaxInvoiceFields(
+  db: ReturnType<typeof getDb>,
   b: Record<string, unknown>,
   dispatch: Record<string, string | undefined>,
-  saleChannel: string
+  saleChannel: string,
+  existing?: { packing_unit?: string | null; unit_name?: string | null; quantity_unit?: string | null }
 ): TaxInvoiceValidationResult {
+  const { measurementMap, physicalMap } = resolveActiveUnits(db);
+
   const packingQty = b.packing_qty !== undefined && b.packing_qty !== null && b.packing_qty !== '' ? Number(b.packing_qty) : 0;
   if (!Number.isFinite(packingQty) || packingQty < 0) {
     return { ok: false, error: 'Packing must be a valid non-negative number.' };
   }
 
-  const rawPackingUnit = b.packing_unit !== undefined && b.packing_unit !== null && String(b.packing_unit).trim() !== ''
+  const hasPackingUnit = b.packing_unit !== undefined && b.packing_unit !== null && String(b.packing_unit).trim() !== '';
+  const hasQuantityUnit = b.quantity_unit !== undefined && b.quantity_unit !== null && String(b.quantity_unit).trim() !== '';
+
+  if (hasPackingUnit && hasQuantityUnit) {
+    const pStr = String(b.packing_unit).trim();
+    const qStr = String(b.quantity_unit).trim();
+    if (pStr.toLowerCase() !== qStr.toLowerCase()) {
+      return { ok: false, error: 'Packing Unit and Quantity Unit must always stay synchronized.' };
+    }
+  }
+
+  const chosenMeasurementRaw = hasPackingUnit
     ? String(b.packing_unit).trim()
-    : 'Meter';
-  if (!(PACKING_UNITS as readonly string[]).includes(rawPackingUnit)) {
-    return { ok: false, error: 'Packing Unit must be Meter or Kg.' };
+    : hasQuantityUnit
+    ? String(b.quantity_unit).trim()
+    : existing?.packing_unit?.trim() || 'Meter';
+
+  const canonicalMeasurement =
+    measurementMap.get(chosenMeasurementRaw.toLowerCase()) ??
+    (existing?.packing_unit && chosenMeasurementRaw.toLowerCase() === existing.packing_unit.trim().toLowerCase()
+      ? existing.packing_unit.trim()
+      : existing?.quantity_unit && chosenMeasurementRaw.toLowerCase() === existing.quantity_unit.trim().toLowerCase()
+      ? existing.quantity_unit.trim()
+      : undefined);
+
+  if (!canonicalMeasurement) {
+    return {
+      ok: false,
+      error: `Selected Packing/Quantity Unit "${chosenMeasurementRaw}" is not an active Measurement UOM in Unit/UOM Master.`,
+    };
   }
 
   const noOfUnit = b.no_of_unit !== undefined && b.no_of_unit !== null && b.no_of_unit !== '' ? Number(b.no_of_unit) : 0;
   if (!Number.isFinite(noOfUnit) || noOfUnit < 0) {
-    return { ok: false, error: 'Quantity must be a valid non-negative number.' };
+    return { ok: false, error: 'No. of Unit must be a valid non-negative number.' };
   }
 
   const rawUnitName = b.unit_name !== undefined && b.unit_name !== null && String(b.unit_name).trim() !== ''
     ? String(b.unit_name).trim()
-    : 'Bales';
-  if (!(TAX_INVOICE_QUANTITY_UNITS as readonly string[]).includes(rawUnitName)) {
-    return { ok: false, error: 'Quantity Unit must be one of: Piece, Bales, Truss, Rolls.' };
+    : existing?.unit_name?.trim() || 'Bales';
+  const canonicalPhysical =
+    physicalMap.get(rawUnitName.toLowerCase()) ??
+    (existing?.unit_name && rawUnitName.toLowerCase() === existing.unit_name.trim().toLowerCase()
+      ? existing.unit_name.trim()
+      : undefined);
+  if (!canonicalPhysical) {
+    return {
+      ok: false,
+      error: `Selected Unit "${rawUnitName}" is not an active Physical Packing Unit (e.g., Piece, Bales, Truss, Rolls).`,
+    };
   }
+
+  const calculatedQty = roundDecimal(packingQty * noOfUnit, 3);
+  const rawQuantityMyp = b.quantity_myp !== undefined && b.quantity_myp !== null && b.quantity_myp !== ''
+    ? Number(b.quantity_myp)
+    : calculatedQty;
+  if (!Number.isFinite(rawQuantityMyp) || rawQuantityMyp < 0) {
+    return { ok: false, error: 'Quantity must be a valid non-negative number.' };
+  }
+  const quantityMyp = rawQuantityMyp === 0 && calculatedQty > 0 ? calculatedQty : rawQuantityMyp;
 
   const netWt = b.net_weight_mt !== undefined || b.billed_qty_mt !== undefined
     ? Number(b.net_weight_mt ?? b.billed_qty_mt ?? 0)
@@ -533,9 +623,11 @@ function validateTaxInvoiceFields(
   return {
     ok: true,
     packingQty,
-    packingUnit: rawPackingUnit,
+    packingUnit: canonicalMeasurement,
     noOfUnit,
-    unitName: rawUnitName,
+    unitName: canonicalPhysical,
+    quantityMyp,
+    quantityUnit: canonicalMeasurement,
     netWt,
     pShtMt,
     grossWt,
@@ -552,7 +644,7 @@ mavericRouter.post('/tax-invoices', requirePermission('MAVERIC_TAX_INVOICE', 'ad
   const rawSaleType = String(b.sale_channel || 'Local');
   const saleChannel = rawSaleType === 'Local' ? 'Domestic' : ['Domestic', 'Export', 'Government'].includes(rawSaleType) ? rawSaleType : 'Domestic';
 
-  const validated = validateTaxInvoiceFields(b, dispatch, saleChannel);
+  const validated = validateTaxInvoiceFields(db, b, dispatch, saleChannel);
   if (!validated.ok) {
     res.status(400).json({ error: validated.error });
     return;
@@ -602,7 +694,7 @@ mavericRouter.post('/tax-invoices', requirePermission('MAVERIC_TAX_INVOICE', 'ad
         pcso_no, order_qlty, pcso_date, party_name, party_gstin, party_state_code, party_address, party_city, party_state,
         shipping_party_name, shipping_address, broker_name, broker_gstin, broker_state_code,
         quality_name, packing_code, packing_name, packing_qty, packing_unit, allocation_no,
-        no_of_unit, unit_name, quantity_myp,
+        no_of_unit, unit_name, quantity_myp, quantity_unit,
         net_weight_mt, p_sht_mt, gross_weight_mt, p_sht_value, rate_value, rate_type_pct, material_value,
         handling_charge_type, handling_charge_val, other_charges_sign, other_charges_val,
         total_dollar, conversion_rate, branding_charge_ps, discount_amount, fob_value,
@@ -610,7 +702,7 @@ mavericRouter.post('/tax-invoices', requirePermission('MAVERIC_TAX_INVOICE', 'ad
         ${invoiceDispatchFields.map(({ key }) => key).join(', ')}
       ) VALUES (
         ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Posted', ?,
-        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
         ${invoiceDispatchFields.map(() => '?').join(', ')}
       )`
     ).run(
@@ -624,7 +716,7 @@ mavericRouter.post('/tax-invoices', requirePermission('MAVERIC_TAX_INVOICE', 'ad
       optStr(b.party_address), optStr(b.party_city), optStr(b.party_state), shippingPartyName, optStr(b.shipping_address),
       optStr(b.broker_name), optStr(b.broker_gstin), optStr(b.broker_state_code), optStr(b.quality_name),
       optStr(b.packing_code), optStr(b.packing_name), validated.packingQty, validated.packingUnit, allocationNo,
-      validated.noOfUnit, validated.unitName, Number(b.quantity_myp) || 0,
+      validated.noOfUnit, validated.unitName, validated.quantityMyp, validated.quantityUnit,
       netWt, validated.pShtMt, validated.grossWt, Number(b.p_sht_value) || 0,
       Number(b.rate_value) || 0, Number(b.rate_type_pct) || 100, matVal,
       validated.handlingType, validated.handlingVal, String(b.other_charges_sign || '+'), Number(b.other_charges_val) || 0,
@@ -649,9 +741,9 @@ mavericRouter.post('/tax-invoices', requirePermission('MAVERIC_TAX_INVOICE', 'ad
 mavericRouter.put('/tax-invoices/:id', requirePermission('MAVERIC_TAX_INVOICE', 'edit'), (req: VeloraRequest, res) => {
   const db = getDb();
   const existing = db
-    .prepare(`SELECT id, sale_channel, customer_id, party_name, allocation_no FROM sales_invoices WHERE id = ?`)
+    .prepare(`SELECT id, sale_channel, customer_id, party_name, allocation_no, packing_unit, unit_name, quantity_unit FROM sales_invoices WHERE id = ?`)
     .get(req.params.id) as
-    | { id: string; sale_channel: string; customer_id: string; party_name: string | null; allocation_no: string | null }
+    | { id: string; sale_channel: string; customer_id: string; party_name: string | null; allocation_no: string | null; packing_unit: string | null; unit_name: string | null; quantity_unit: string | null }
     | undefined;
   if (!existing) {
     res.status(404).json({ error: 'Tax Invoice not found.' });
@@ -663,7 +755,7 @@ mavericRouter.put('/tax-invoices/:id', requirePermission('MAVERIC_TAX_INVOICE', 
   const rawSaleType = b.sale_channel ? String(b.sale_channel) : existing.sale_channel;
   const saleChannel = rawSaleType === 'Local' ? 'Domestic' : ['Domestic', 'Export', 'Government'].includes(rawSaleType) ? rawSaleType : existing.sale_channel;
 
-  const validated = validateTaxInvoiceFields(b, dispatch, saleChannel);
+  const validated = validateTaxInvoiceFields(db, b, dispatch, saleChannel, existing);
   if (!validated.ok) {
     res.status(400).json({ error: validated.error });
     return;
@@ -700,7 +792,7 @@ mavericRouter.put('/tax-invoices/:id', requirePermission('MAVERIC_TAX_INVOICE', 
       shipping_party_name = ?, shipping_address = ?, broker_name = ?, broker_gstin = ?, broker_state_code = ?,
       product_id = COALESCE(?, product_id), quality_name = ?, hsn_code = ?, packing_code = ?, packing_name = ?,
       packing_qty = ?, packing_unit = ?, allocation_no = ?,
-      no_of_unit = ?, unit_name = ?, quantity_myp = ?, billed_qty_mt = ?, net_weight_mt = ?, p_sht_mt = ?,
+      no_of_unit = ?, unit_name = ?, quantity_myp = ?, quantity_unit = ?, billed_qty_mt = ?, net_weight_mt = ?, p_sht_mt = ?,
       gross_weight_mt = ?, p_sht_value = ?, rate_per_mt = ?, rate_value = ?, rate_type_pct = ?,
       gross_value_inr = ?, material_value = ?, handling_charge_type = ?, handling_charge_val = ?,
       other_charges_sign = ?, other_charges_val = ?, total_dollar = ?, conversion_rate = ?,
@@ -717,7 +809,7 @@ mavericRouter.put('/tax-invoices/:id', requirePermission('MAVERIC_TAX_INVOICE', 
     shippingPartyName, optStr(b.shipping_address), optStr(b.broker_name), optStr(b.broker_gstin), optStr(b.broker_state_code),
     optStr(b.product_id), optStr(b.quality_name), String(b.hsn_code || '63051040'), optStr(b.packing_code), optStr(b.packing_name),
     validated.packingQty, validated.packingUnit, allocationNo,
-    validated.noOfUnit, validated.unitName, Number(b.quantity_myp) || 0, netWt, netWt, validated.pShtMt,
+    validated.noOfUnit, validated.unitName, validated.quantityMyp, validated.quantityUnit, netWt, netWt, validated.pShtMt,
     validated.grossWt, Number(b.p_sht_value) || 0, Number(b.rate_value) || 0, Number(b.rate_value) || 0, Number(b.rate_type_pct) || 100,
     matVal, matVal, validated.handlingType, validated.handlingVal,
     String(b.other_charges_sign || '+'), Number(b.other_charges_val) || 0, Number(b.total_dollar) || 0, Number(b.conversion_rate) || 1,
@@ -1170,6 +1262,7 @@ mavericRouter.get('/print/tax-invoices', (req, res) => {
   const allInvoices = db
     .prepare(
       `SELECT si.*,
+              COALESCE(NULLIF(si.quantity_unit, ''), NULLIF(si.packing_unit, ''), 'Meter') AS quantity_unit,
               COALESCE(NULLIF(si.party_name, ''), c.name) AS party_name,
               COALESCE(NULLIF(si.shipping_party_name, ''), NULLIF(si.party_name, ''), c.name) AS shipping_party_name,
               c.gstin AS cust_gstin, c.address AS cust_address, c.city AS cust_city, c.state AS cust_state,
@@ -1185,8 +1278,13 @@ mavericRouter.get('/print/tax-invoices', (req, res) => {
   const selected = parseInvoiceRangeExpression(rangeExpr, allInvoices);
   const txtLines = selected.map((inv) => {
     const div = '='.repeat(86);
+    const packingUnit = String(inv.packing_unit || 'Meter');
+    const quantityUnit = String(inv.quantity_unit || packingUnit || 'Meter');
+    const quantityVal = Number(inv.quantity_myp || 0) > 0
+      ? Number(inv.quantity_myp)
+      : roundDecimal(Number(inv.packing_qty || 0) * Number(inv.no_of_unit || 0), 3);
     const packingDisplay = Number(inv.packing_qty || 0) > 0
-      ? `${Number(inv.packing_qty)} ${String(inv.packing_unit || 'Meter')}${inv.packing_name ? ` (${String(inv.packing_name)})` : ''}`
+      ? `${Number(inv.packing_qty)} ${packingUnit}${inv.packing_name ? ` (${String(inv.packing_name)})` : ''}`
       : String(inv.packing_name || '—');
     return [
       div,
@@ -1204,7 +1302,8 @@ mavericRouter.get('/print/tax-invoices', (req, res) => {
       `PARTY GSTIN    : ${String(inv.party_gstin || inv.cust_gstin || 'UNREGISTERED').padEnd(28)} STATE : ${String(inv.party_state || inv.cust_state || '')}`,
       `C.N. NO / DATE : ${String(inv.consignment_no || '—')} (${String(inv.consignment_date || '—')})  |  AR3/AR4 : ${String(inv.ar_no || '—')} (${String(inv.ar_date || '—')})`,
       `QUALITY / HSN  : ${String(inv.quality_name || inv.prod_name || '')} (HSN ${String(inv.hsn_code || inv.prod_hsn || '63051040')})`,
-      `PACKING        : ${packingDisplay.padEnd(28)} QUANTITY : ${Number(inv.no_of_unit || 0)} ${String(inv.unit_name || 'Bales')}`,
+      `PACKING        : ${packingDisplay.padEnd(28)} NO. OF UNIT : ${Number(inv.no_of_unit || 0)} ${String(inv.unit_name || 'Bales')}`,
+      `QUANTITY (MYP) : ${`${quantityVal} ${quantityUnit}`.padEnd(28)}`,
       '-'.repeat(86),
       `NET WT (MT)    : ${Number(inv.net_weight_mt || inv.billed_qty_mt || 0).toFixed(3)}   P/SHT (MT) : ${Number(inv.p_sht_mt || 0).toFixed(3)}   GROSS WT (MT) : ${Number(inv.gross_weight_mt || 0).toFixed(3)}`,
       `TRANSPORT TYPE : ${String(inv.handling_charge_type || '—').padEnd(18)} HANDLING CHG : INR ${Number(inv.handling_charge_val || 0).toFixed(2)}   BRANDING PRICE : INR ${Number(inv.branding_charge_ps || 0).toFixed(2)}`,

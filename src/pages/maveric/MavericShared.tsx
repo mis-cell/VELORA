@@ -53,6 +53,26 @@ export interface MavericLookups {
   tax_invoices: Array<Record<string, unknown>>;
   iw_entries: Array<Record<string, unknown>>;
   arns: Array<Record<string, unknown>>;
+  unit_master: Array<{
+    id: string;
+    code: string;
+    name: string;
+    unit_type: 'Measurement' | 'Physical Packing';
+    category: string;
+    base_factor_kg: number | null;
+    sort_order: number;
+    status: 'Active' | 'Inactive';
+  }>;
+  units_of_measure: Array<{
+    id: string;
+    code: string;
+    name: string;
+    unit_type: 'Measurement' | 'Physical Packing';
+    category: string;
+    base_factor_kg: number | null;
+    sort_order: number;
+    status: 'Active' | 'Inactive';
+  }>;
 }
 
 export function useMavericLookups() {
@@ -108,7 +128,7 @@ export function F11LookupModal({ open, title, rows, columns, onSelect, onClose }
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-[60] bg-black/55 backdrop-blur-xs flex items-center justify-center p-4 no-print">
+    <div role="dialog" aria-modal="true" className="fixed inset-0 z-[60] bg-black/55 backdrop-blur-xs flex items-center justify-center p-4 no-print">
       <div className="w-full max-w-3xl bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[82vh]">
         <div className="h-[3px] w-full feather-accent-bar shrink-0" />
         <div className="px-4 py-3 border-b border-[#EBDCE2] dark:border-[#2D293E] flex items-center justify-between gap-3">
@@ -299,7 +319,7 @@ export function FieldRow({
 }) {
   return (
     <div className={`flex flex-col gap-1 ${className}`}>
-      <label className="text-sm font-semibold text-[#2d2035] dark:text-[#f2e8fa]">
+      <label className="text-xs font-semibold text-[#2d2035] dark:text-[#f2e8fa] leading-tight">
         {label}
         {required && <span className="text-[#E6324B] ml-0.5">*</span>}
       </label>
