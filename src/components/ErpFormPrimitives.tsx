@@ -1,0 +1,238 @@
+import React from 'react';
+
+export type SectionTone = 'coral' | 'ocean' | 'rose' | 'lavender' | 'slate';
+
+const TONE_CLASS: Record<SectionTone, string> = {
+  coral: 'velora-section--coral',
+  ocean: 'velora-section--ocean',
+  rose: 'velora-section--rose',
+  lavender: 'velora-section--lavender',
+  slate: 'velora-section--slate',
+};
+
+const STEP_BADGE_CLASS: Record<SectionTone, string> = {
+  coral: 'bg-[#E6324B] text-white',
+  ocean: 'bg-[#167FA8] text-white',
+  rose: 'bg-[#ED356D] text-white',
+  lavender: 'bg-[#967FAE] text-white',
+  slate: 'bg-[#434E67] text-white dark:bg-[#4A4263]',
+};
+
+export interface ERPFormSectionProps {
+  id?: string;
+  stepNumber?: number | string;
+  title: string;
+  subtitle?: string;
+  tone?: SectionTone;
+  icon?: React.ReactNode;
+  badge?: React.ReactNode;
+  rightSlot?: React.ReactNode;
+  className?: string;
+  bodyClassName?: string;
+  children: React.ReactNode;
+}
+
+export function ERPFormSection({
+  id,
+  stepNumber,
+  title,
+  subtitle,
+  tone = 'coral',
+  icon,
+  badge,
+  rightSlot,
+  className = '',
+  bodyClassName = '',
+  children,
+}: ERPFormSectionProps) {
+  return (
+    <section
+      id={id}
+      className={`velora-section ${TONE_CLASS[tone]} scroll-mt-14 ${className}`}
+    >
+      <div className="velora-section-header">
+        <div className="flex items-center gap-2 min-w-0">
+          {stepNumber !== undefined && (
+            <span
+              className={`inline-flex items-center justify-center w-5 h-5 rounded-[4px] text-[10px] font-mono font-bold shrink-0 ${STEP_BADGE_CLASS[tone]}`}
+            >
+              {stepNumber}
+            </span>
+          )}
+          {icon && <span className="shrink-0 opacity-90">{icon}</span>}
+          <div className="min-w-0 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <h3 className="text-[13px] font-bold tracking-tight truncate">{title}</h3>
+            {subtitle && (
+              <span className="text-[11px] font-normal text-[var(--velora-ink-muted)] truncate">
+                {subtitle}
+              </span>
+            )}
+          </div>
+          {badge}
+        </div>
+        {rightSlot && <div className="flex items-center gap-2 shrink-0">{rightSlot}</div>}
+      </div>
+      <div className={`velora-section-body ${bodyClassName}`}>{children}</div>
+    </section>
+  );
+}
+
+export interface ERPSectionNavItem {
+  id: string;
+  label: string;
+  step?: number;
+}
+
+export function ERPSectionNav({
+  items,
+  activeId,
+}: {
+  items: ERPSectionNavItem[];
+  activeId?: string;
+}) {
+  const scrollTo = (id: string) => {
+    const el = document.getElementById(id);
+    if (el) {
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
+  return (
+    <nav
+      aria-label="Form sections"
+      className="sticky top-0 z-10 -mx-1 px-2 py-1.5 rounded-md border border-[var(--velora-border)] bg-[var(--velora-surface)]/95 backdrop-blur-sm flex items-center gap-1.5 overflow-x-auto nav-scroll-clean shadow-2xs"
+    >
+      <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[var(--velora-ink-muted)] px-1 shrink-0">
+        Sections
+      </span>
+      {items.map((item) => {
+        const isActive = activeId === item.id;
+        return (
+          <button
+            key={item.id}
+            type="button"
+            onClick={() => scrollTo(item.id)}
+            className={`inline-flex items-center gap-1.5 px-2 py-1 rounded text-[11px] font-semibold whitespace-nowrap transition-colors shrink-0 ${
+              isActive
+                ? 'bg-[#E6324B] text-white'
+                : 'bg-[var(--velora-surface-tint)] text-[var(--velora-ink-secondary)] hover:bg-[var(--velora-cyan-tint)] hover:text-[var(--velora-ocean)] border border-[var(--velora-border)]'
+            }`}
+          >
+            {item.step !== undefined && (
+              <span className="font-mono text-[10px] opacity-80">{item.step}.</span>
+            )}
+            <span>{item.label}</span>
+          </button>
+        );
+      })}
+    </nav>
+  );
+}
+
+export interface FinancialSummaryRow {
+  label: string;
+  value: string;
+  emphasis?: 'ocean' | 'coral' | 'muted';
+}
+
+export function ERPFinancialSummary({
+  title = 'Financial Summary',
+  rows,
+  totalLabel = 'Grand Total',
+  totalValue,
+  footnote,
+  rightActions,
+}: {
+  title?: string;
+  rows: FinancialSummaryRow[];
+  totalLabel?: string;
+  totalValue: string;
+  footnote?: string;
+  rightActions?: React.ReactNode;
+}) {
+  return (
+    <div className="velora-summary-card">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-2 mb-2 border-b border-[var(--velora-border)]">
+        <span className="text-xs font-bold uppercase tracking-wider text-[var(--velora-ink)]">
+          {title}
+        </span>
+        {rightActions}
+      </div>
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5">
+        {rows.map((r) => (
+          <div
+            key={r.label}
+            className="px-2.5 py-1.5 rounded border border-[var(--velora-border)] bg-[var(--velora-surface)]/90"
+          >
+            <div className="text-[10px] font-semibold text-[var(--velora-ink-muted)] truncate">
+              {r.label}
+            </div>
+            <div
+              className={`text-xs font-mono font-bold tabular-nums mt-0.5 truncate ${
+                r.emphasis === 'coral'
+                  ? 'text-[var(--velora-coral)]'
+                  : r.emphasis === 'ocean'
+                  ? 'text-[var(--velora-ocean)]'
+                  : r.emphasis === 'muted'
+                  ? 'text-[var(--velora-ink-secondary)]'
+                  : 'text-[var(--velora-ink)]'
+              }`}
+            >
+              {r.value}
+            </div>
+          </div>
+        ))}
+        <div className="px-2.5 py-1.5 rounded border border-[#E6324B]/40 bg-gradient-to-r from-[#FFF0F3] to-[#EAF9FC] dark:from-[#2C1826] dark:to-[#132A35] col-span-2 sm:col-span-1">
+          <div className="text-[10px] font-bold uppercase tracking-wider text-[#C81E45] dark:text-[#FF94A4]">
+            {totalLabel}
+          </div>
+          <div className="text-sm font-mono font-extrabold tabular-nums text-[var(--velora-ink-strong)] mt-0.5">
+            {totalValue}
+          </div>
+        </div>
+      </div>
+      {footnote && (
+        <div className="mt-2 text-[11px] text-[var(--velora-ink-muted)]">{footnote}</div>
+      )}
+    </div>
+  );
+}
+
+export type ErpBadgeTone =
+  | 'coral'
+  | 'ocean'
+  | 'rose'
+  | 'lavender'
+  | 'success'
+  | 'warning'
+  | 'danger'
+  | 'neutral';
+
+const BADGE_CLASSES: Record<ErpBadgeTone, string> = {
+  coral: 'bg-[#FFF0F3] text-[#C81E45] border-[#E6324B]/30 dark:bg-[#2E1723] dark:text-[#FF8DA0]',
+  ocean: 'bg-[#EAF9FC] text-[#0D5775] border-[#167FA8]/30 dark:bg-[#132C37] dark:text-[#7AD6EC]',
+  rose: 'bg-[#FFF0F6] text-[#9F1B4A] border-[#ED356D]/30 dark:bg-[#2B1726] dark:text-[#FF8EB2]',
+  lavender: 'bg-[#F6F2FA] text-[#4D3B66] border-[#967FAE]/35 dark:bg-[#241E33] dark:text-[#D2C2EB]',
+  success: 'bg-teal-50 text-teal-800 border-teal-200 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-800',
+  warning: 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800',
+  danger: 'bg-rose-50 text-rose-800 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800',
+  neutral: 'bg-[var(--velora-surface-tint)] text-[var(--velora-ink-secondary)] border-[var(--velora-border)]',
+};
+
+export function ErpBadge({
+  tone = 'neutral',
+  children,
+  className = '',
+}: {
+  tone?: ErpBadgeTone;
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <span
+      className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[4px] border text-[10px] font-bold uppercase tracking-wider whitespace-nowrap ${BADGE_CLASSES[tone]} ${className}`}
+    >
+      {children}
+    </span>
+  );
+}

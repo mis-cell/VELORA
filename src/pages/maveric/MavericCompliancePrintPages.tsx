@@ -1,9 +1,10 @@
 import { proformaDetailFields, readProformaDetails } from '../../shared/proformaDetails';
 import React, { useEffect, useState } from 'react';
-import { Download, FileText, Printer, Trash2 } from 'lucide-react';
+import { Download, FileText, Printer, Trash2, Search, ShieldAlert, CheckCircle2 } from 'lucide-react';
 import { apiGet, apiPost } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { formatINR } from '../../shared/formatters';
+import { ERPFormSection, ErpBadge } from '../../components/ErpFormPrimitives';
 import {
   FieldRow,
   MavericShellCard,
@@ -41,24 +42,33 @@ export function ProformaPrintPage() {
           <button
             type="button"
             onClick={() => window.print()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#E6324B] hover:bg-[#C81E45] text-white text-xs font-semibold no-print"
+            className="velora-btn-primary h-8 px-3.5 text-xs no-print"
           >
             <Printer className="w-3.5 h-3.5" /> Print Lorry Pass
           </button>
         )
       }
     >
-      <div className="space-y-4">
-        <div className="max-w-md no-print">
-          <FieldRow label="Select Proforma Invoice">
-            <select className={inputCls} value={selectedId} onChange={(e) => setSelectedId(e.target.value)}>
-              {rows.map((r) => (
-                <option key={String(r.id)} value={String(r.id)}>
-                  {String(r.prof_inv_no)} · {String(r.party_name)} ({toDisplayDate(String(r.prof_inv_date))})
-                </option>
-              ))}
-            </select>
-          </FieldRow>
+      <div className="space-y-3">
+        <div className="no-print">
+          <ERPFormSection
+            stepNumber={1}
+            title="Select Proforma Invoice for Lorry Pass Print"
+            tone="ocean"
+            icon={<Printer className="w-3.5 h-3.5 text-[var(--velora-ocean)]" />}
+          >
+            <div className="max-w-lg">
+              <FieldRow label="Proforma Invoice">
+                <select className={inputCls} value={selectedId} onChange={(e) => setSelectedId(e.target.value)}>
+                  {rows.map((r) => (
+                    <option key={String(r.id)} value={String(r.id)}>
+                      {String(r.prof_inv_no)} · {String(r.party_name)} ({toDisplayDate(String(r.prof_inv_date))})
+                    </option>
+                  ))}
+                </select>
+              </FieldRow>
+            </div>
+          </ERPFormSection>
         </div>
 
         {selected && (
@@ -182,64 +192,73 @@ export function TaxInvoicePrintTxtPage() {
       title="Tax Invoice Print"
       subtitle="Generate formatted dot-matrix / plain .TXT Tax Invoice output for Local, Government or Export invoices."
     >
-      <form onSubmit={handleSubmit} className="space-y-4">
-        <div className="max-w-xl mx-auto space-y-4 py-2">
-          <div className="flex items-center justify-center gap-8 text-xs font-semibold">
-            {(['Local', 'Government', 'Export'] as const).map((t) => (
-              <label key={t} className="inline-flex items-center gap-2 cursor-pointer">
-                <input type="radio" name="txtSaleType" checked={saleType === t} onChange={() => setSaleType(t)} />
-                {t}
-              </label>
-            ))}
-          </div>
+      <form onSubmit={handleSubmit} className="space-y-3">
+        <ERPFormSection
+          stepNumber={1}
+          title="Dot-Matrix / Plain .TXT Output Parameters"
+          subtitle="Select sales channel, invoice range, and output filename"
+          tone="coral"
+          icon={<FileText className="w-3.5 h-3.5 text-[var(--velora-coral)]" />}
+        >
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+            <div className="md:col-span-12 flex flex-wrap items-center gap-5 text-xs font-semibold">
+              <span className="velora-label !mb-0">Sale Type:</span>
+              {(['Local', 'Government', 'Export'] as const).map((t) => (
+                <label key={t} className="inline-flex items-center gap-1.5 cursor-pointer">
+                  <input type="radio" name="txtSaleType" checked={saleType === t} onChange={() => setSaleType(t)} className="accent-[#E6324B]" />
+                  {t}
+                </label>
+              ))}
+            </div>
 
-          <div className="grid grid-cols-12 items-center gap-3">
-            <label className="col-span-3 text-xs font-semibold">Invoice No</label>
-            <div className="col-span-9">
+            <FieldRow label="Invoice No Range (e.g 1,2,5,10-12)" className="md:col-span-5">
               <input className={monoInputCls} value={invoiceRange} onChange={(e) => setInvoiceRange(e.target.value)} placeholder="Leave blank for all, or e.g 1,2,5,10-12" />
-              <div className="text-[11px] text-[#6E5F73] mt-1">e.g 1,2,5,10-12</div>
-            </div>
-          </div>
+            </FieldRow>
 
-          <div className="grid grid-cols-12 items-center gap-3">
-            <label className="col-span-3 text-xs font-semibold">File Name</label>
-            <div className="col-span-9 flex items-center gap-2">
-              <select className={`${monoInputCls} max-w-[85px]`} value={drivePrefix} onChange={(e) => setDrivePrefix(e.target.value)}>
-                <option value="C:\">C:\</option>
-                <option value="D:\">D:\</option>
-              </select>
-              <input className={monoInputCls} value={fileName} onChange={(e) => setFileName(e.target.value)} />
-              <span className="font-mono text-xs font-bold">.TXT</span>
-            </div>
-          </div>
+            <FieldRow label="Output File Name (.TXT)" className="md:col-span-4">
+              <div className="flex items-center gap-1.5">
+                <select className={`${monoInputCls} max-w-[78px]`} value={drivePrefix} onChange={(e) => setDrivePrefix(e.target.value)}>
+                  <option value="C:\">C:\</option>
+                  <option value="D:\">D:\</option>
+                </select>
+                <input className={monoInputCls} value={fileName} onChange={(e) => setFileName(e.target.value)} />
+                <span className="font-mono text-[11px] font-bold text-[var(--velora-ink-muted)]">.TXT</span>
+              </div>
+            </FieldRow>
 
-          <div className="flex items-center justify-center gap-4 pt-1">
-            <select className={`${inputCls} max-w-[140px]`} value={actionMode} onChange={(e) => setActionMode(e.target.value as 'View' | 'Download')}>
-              <option value="View">View</option>
-              <option value="Download">Download</option>
-            </select>
-            <button type="submit" className="px-6 py-1.5 rounded-lg bg-[#E6324B] hover:bg-[#C81E45] text-white text-xs font-semibold">
-              Submit
-            </button>
+            <FieldRow label="Action" className="md:col-span-3">
+              <div className="flex items-center gap-2">
+                <select className={inputCls} value={actionMode} onChange={(e) => setActionMode(e.target.value as 'View' | 'Download')}>
+                  <option value="View">View</option>
+                  <option value="Download">Download</option>
+                </select>
+                <button type="submit" className="velora-btn-primary h-8 px-4 text-xs shrink-0">
+                  Submit
+                </button>
+              </div>
+            </FieldRow>
           </div>
-        </div>
+        </ERPFormSection>
 
         {count !== null && (
-          <div className="space-y-2">
-            <div className="flex items-center justify-between text-xs font-semibold">
-              <span>{fileName}.TXT Preview ({count} invoice(s))</span>
+          <ERPFormSection
+            stepNumber={2}
+            title={`${fileName}.TXT Output Preview (${count} invoice(s))`}
+            tone="ocean"
+            rightSlot={
               <button
                 type="button"
                 onClick={() => downloadTextFile(`${fileName || 'TAXINV1126'}.TXT`, txtPreview)}
-                className="inline-flex items-center gap-1 text-[#189AB4] hover:underline"
+                className="velora-btn-secondary h-7 px-3 text-[11px]"
               >
-                <Download className="w-3.5 h-3.5" /> Download .TXT
+                <Download className="w-3 h-3" /> Download .TXT
               </button>
-            </div>
-            <pre className="p-4 rounded-xl bg-[#14121C] text-[#E6F4F1] font-mono text-[11px] overflow-x-auto max-h-[420px]">
+            }
+          >
+            <pre className="p-3.5 rounded-md bg-[#12101B] text-[#E6F4F1] font-mono text-[11px] overflow-x-auto max-h-[420px]">
               {txtPreview || 'No invoices matched the specified range.'}
             </pre>
-          </div>
+          </ERPFormSection>
         )}
       </form>
     </MavericShellCard>
@@ -295,45 +314,54 @@ export function TaxInvoiceDeletePage() {
       title="Tax Invoice Delete"
       subtitle="Select Tax Invoice from left register, review Tax Invoice Details, and enter mandatory 200-char audit remarks."
     >
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <div className="lg:col-span-4 space-y-2">
-          <div className="text-xs font-bold">Tax Invoice List for Delete</div>
-          <div className="border border-[#EBDCE2] dark:border-[#2D293E] rounded-lg overflow-hidden max-h-[420px] overflow-y-auto">
-            <table className="w-full text-xs text-left">
-              <thead className="sticky top-0 bg-[#FAF4F6] dark:bg-[#232032]">
-                <tr>
-                  <th className="px-2.5 py-2">Tax Inv No</th>
-                  <th className="px-2.5 py-2">Date</th>
-                  <th className="px-2.5 py-2">Last Mod Date</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#F3E7EC] dark:divide-[#252134]">
-                {rows.map((r) => (
-                  <tr
-                    key={String(r.id)}
-                    onClick={() => setSelectedId(String(r.id))}
-                    className={`cursor-pointer ${
-                      String(r.id) === selectedId
-                        ? 'bg-[#189AB4] text-white'
-                        : 'hover:bg-[#FFF0F3] dark:hover:bg-[#261E2E]'
-                    }`}
-                  >
-                    <td className="px-2.5 py-1.5 font-mono font-semibold">{String(r.document_number)}</td>
-                    <td className="px-2.5 py-1.5 font-mono">{toDisplayDate(String(r.invoice_date))}</td>
-                    <td className="px-2.5 py-1.5 font-mono text-[11px]">{String(r.last_mod_date || r.invoice_date)}</td>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div className="lg:col-span-4">
+          <ERPFormSection
+            stepNumber={1}
+            title="Tax Invoice Register"
+            subtitle="Select invoice to audit-delete"
+            tone="ocean"
+          >
+            <div className="border border-[var(--velora-border)] rounded-md overflow-hidden max-h-[420px] overflow-y-auto">
+              <table className="w-full text-xs text-left">
+                <thead className="sticky top-0 bg-[var(--velora-surface-tint)] text-[var(--velora-ink-secondary)]">
+                  <tr>
+                    <th className="px-2.5 py-2">Tax Inv No</th>
+                    <th className="px-2.5 py-2">Date</th>
+                    <th className="px-2.5 py-2">Last Mod Date</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-[var(--velora-border)]">
+                  {rows.map((r) => (
+                    <tr
+                      key={String(r.id)}
+                      onClick={() => setSelectedId(String(r.id))}
+                      className={`cursor-pointer ${
+                        String(r.id) === selectedId
+                          ? 'bg-[#167FA8] text-white'
+                          : 'hover:bg-[var(--velora-rose-tint)]'
+                      }`}
+                    >
+                      <td className="px-2.5 py-1.5 font-mono font-semibold">{String(r.document_number)}</td>
+                      <td className="px-2.5 py-1.5 font-mono">{toDisplayDate(String(r.invoice_date))}</td>
+                      <td className="px-2.5 py-1.5 font-mono text-[11px]">{String(r.last_mod_date || r.invoice_date)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </ERPFormSection>
         </div>
 
-        <div className="lg:col-span-8 space-y-4">
-          <div className="space-y-2">
-            <div className="text-xs font-bold">Tax Invoice Details</div>
-            <div className="border border-[#EBDCE2] dark:border-[#2D293E] rounded-lg overflow-x-auto">
+        <div className="lg:col-span-8 space-y-3">
+          <ERPFormSection
+            stepNumber={2}
+            title="Selected Tax Invoice Snapshot"
+            tone="slate"
+          >
+            <div className="border border-[var(--velora-border)] rounded-md overflow-x-auto">
               <table className="w-full text-xs text-left">
-                <thead className="bg-[#FAF4F6] dark:bg-[#232032]">
+                <thead className="bg-[var(--velora-surface-tint)] text-[var(--velora-ink-secondary)]">
                   <tr>
                     <th className="px-2.5 py-2">Tax Inv No</th>
                     <th className="px-2.5 py-2">Buyer</th>
@@ -348,51 +376,58 @@ export function TaxInvoiceDeletePage() {
                 <tbody>
                   {selected ? (
                     <tr>
-                      <td className="px-2.5 py-2 font-mono font-semibold">{String(selected.document_number)}</td>
+                      <td className="px-2.5 py-2 font-mono font-semibold text-[var(--velora-coral)]">{String(selected.document_number)}</td>
                       <td className="px-2.5 py-2">{String(selected.party_name || '')}</td>
-                      <td className="px-2.5 py-2 text-right font-mono">{Number(selected.gross_weight_mt || 0).toFixed(3)}</td>
-                      <td className="px-2.5 py-2 text-right font-mono">{Number(selected.net_weight_mt || selected.billed_qty_mt || 0).toFixed(3)}</td>
-                      <td className="px-2.5 py-2 text-right font-mono">{formatINR(Number(selected.taxable_value_inr || 0))}</td>
-                      <td className="px-2.5 py-2 text-right font-mono font-bold">{formatINR(Number(selected.total_invoice_inr || 0))}</td>
+                      <td className="px-2.5 py-2 text-right font-mono tabular-nums">{Number(selected.gross_weight_mt || 0).toFixed(3)}</td>
+                      <td className="px-2.5 py-2 text-right font-mono tabular-nums">{Number(selected.net_weight_mt || selected.billed_qty_mt || 0).toFixed(3)}</td>
+                      <td className="px-2.5 py-2 text-right font-mono tabular-nums">{formatINR(Number(selected.taxable_value_inr || 0))}</td>
+                      <td className="px-2.5 py-2 text-right font-mono font-bold tabular-nums">{formatINR(Number(selected.total_invoice_inr || 0))}</td>
                       <td className="px-2.5 py-2 font-mono">{String(selected.proforma_inv_no || '—')}</td>
                       <td className="px-2.5 py-2 font-mono">{toDisplayDate(String(selected.proforma_inv_date || '')) || '—'}</td>
                     </tr>
                   ) : (
                     <tr>
-                      <td colSpan={8} className="px-4 py-6 text-center text-[#6E5F73]">Select a Tax Invoice from the list.</td>
+                      <td colSpan={8} className="px-4 py-6 text-center text-[var(--velora-ink-muted)]">Select a Tax Invoice from the list.</td>
                     </tr>
                   )}
                 </tbody>
               </table>
             </div>
-          </div>
+          </ERPFormSection>
 
-          <div className="space-y-2">
-            <FieldRow label="Remarks" required>
-              <textarea
-                rows={4}
-                maxLength={200}
-                className={inputCls}
-                value={remarks}
-                onChange={(e) => setRemarks(e.target.value.slice(0, 200))}
-                placeholder="Enter deletion reason for audit log..."
-              />
-            </FieldRow>
-            <div className="text-xs font-semibold text-[#5A4C60] dark:text-[#C5B9CE]">
-              Character Inserted : {remarks.length} of 200
+          <ERPFormSection
+            stepNumber={3}
+            title="Mandatory Audit Deletion Reason"
+            subtitle="Up to 200 characters stored permanently in deletion audit log"
+            tone="coral"
+            icon={<ShieldAlert className="w-3.5 h-3.5 text-[var(--velora-coral)]" />}
+            rightSlot={
+              <button
+                type="button"
+                disabled={busy || !selected}
+                onClick={() => void handleDelete()}
+                className="velora-btn-primary h-8 px-4 text-xs disabled:opacity-45"
+              >
+                <Trash2 className="w-3.5 h-3.5" /> Delete Invoice
+              </button>
+            }
+          >
+            <div className="space-y-1.5">
+              <FieldRow label="Remarks" required>
+                <textarea
+                  rows={3}
+                  maxLength={200}
+                  className={`${inputCls} !h-auto py-1.5`}
+                  value={remarks}
+                  onChange={(e) => setRemarks(e.target.value.slice(0, 200))}
+                  placeholder="Enter deletion reason for audit log..."
+                />
+              </FieldRow>
+              <div className="text-[11px] font-mono font-semibold text-[var(--velora-ink-muted)]">
+                Character Inserted : {remarks.length} of 200
+              </div>
             </div>
-          </div>
-
-          <div className="flex justify-center">
-            <button
-              type="button"
-              disabled={busy || !selected}
-              onClick={() => void handleDelete()}
-              className="inline-flex items-center gap-1.5 px-6 py-2 rounded-lg bg-[#E6324B] hover:bg-[#C81E45] text-white text-xs font-semibold disabled:opacity-45"
-            >
-              <Trash2 className="w-3.5 h-3.5" /> Delete
-            </button>
-          </div>
+          </ERPFormSection>
         </div>
       </div>
     </MavericShellCard>
@@ -482,121 +517,141 @@ export function ProcessIrnPage({ mode }: { mode: 'invoice' | 'misc' | 'cdn' }) {
       title={titleMap[mode]}
       subtitle="Generate the IRN on the Invoice Registration Portal, then record it against the matching document."
     >
-      <div className="space-y-4">
-        {mode === 'invoice' ? (
-          <div className="flex flex-wrap items-end justify-center gap-3">
-            <FieldRow label="Tax Invoice Date (DD/MM/YYYY)" className="w-56">
-              <input
-                type="date"
-                className={monoInputCls}
-                value={invDate}
-                onChange={(e) => setInvDate(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    e.preventDefault();
-                    void load();
-                  }
-                }}
-              />
-            </FieldRow>
-            <button type="button" onClick={() => void load()} className="px-4 py-1.5 rounded-lg bg-[#189AB4] text-white text-xs font-semibold">
-              Load Invoices
-            </button>
-          </div>
-        ) : (
-          <div className="flex flex-wrap items-end justify-center gap-3">
-            <FieldRow label="From Date (DD/MM/YYYY)" className="w-52">
-              <input type="date" className={monoInputCls} value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
-            </FieldRow>
-            <FieldRow label="To Date (DD/MM/YYYY)" className="w-52">
-              <input type="date" className={monoInputCls} value={toDate} onChange={(e) => setToDate(e.target.value)} />
-            </FieldRow>
-            <button type="button" onClick={() => void load()} className="px-4 py-1.5 rounded-lg bg-[#189AB4] text-white text-xs font-semibold">
-              Search
-            </button>
-          </div>
-        )}
+      <div className="space-y-3">
+        <ERPFormSection
+          stepNumber={1}
+          title="Filter Documents & Portal IRN Registration"
+          subtitle="Load pending e-Invoice documents and record 64-character IRP hash"
+          tone="coral"
+          icon={<Search className="w-3.5 h-3.5 text-[var(--velora-coral)]" />}
+          rightSlot={
+            <a href="https://einvoice.gst.gov.in/" target="_blank" rel="noreferrer" className="velora-btn-outline h-8 px-3 text-xs">
+              Open GST e-Invoice Portal
+            </a>
+          }
+        >
+          <div className="space-y-3">
+            {mode === 'invoice' ? (
+              <div className="flex flex-wrap items-end gap-2.5">
+                <FieldRow label="Tax Invoice Date (DD/MM/YYYY)" className="w-52">
+                  <input
+                    type="date"
+                    className={monoInputCls}
+                    value={invDate}
+                    onChange={(e) => setInvDate(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') {
+                        e.preventDefault();
+                        void load();
+                      }
+                    }}
+                  />
+                </FieldRow>
+                <button type="button" onClick={() => void load()} className="velora-btn-secondary h-8 px-4 text-xs">
+                  Load Invoices
+                </button>
+              </div>
+            ) : (
+              <div className="flex flex-wrap items-end gap-2.5">
+                <FieldRow label="From Date (DD/MM/YYYY)" className="w-48">
+                  <input type="date" className={monoInputCls} value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
+                </FieldRow>
+                <FieldRow label="To Date (DD/MM/YYYY)" className="w-48">
+                  <input type="date" className={monoInputCls} value={toDate} onChange={(e) => setToDate(e.target.value)} />
+                </FieldRow>
+                <button type="button" onClick={() => void load()} className="velora-btn-secondary h-8 px-4 text-xs">
+                  Search
+                </button>
+              </div>
+            )}
 
-        <form onSubmit={handleRecord} className="flex flex-wrap items-end gap-3">
-          <FieldRow label="Document" className="min-w-48">
-            <select aria-label="Document" className={inputCls} value={selectedId} required onChange={(e) => {
-              const id = e.target.value;
-              setSelectedId(id);
-              setIrn(String(rows.find((row) => String(row.id) === id)?.irn_no || ''));
-            }}>
-              <option value="">Select document</option>
-              {rows.map((row) => <option key={String(row.id)} value={String(row.id)}>{String(row.invoice_no)}</option>)}
-            </select>
-          </FieldRow>
-          <FieldRow label="Portal-issued IRN" className="w-full max-w-lg">
-            <input aria-label="Portal-issued IRN" className={monoInputCls} value={irn} required maxLength={64}
-              onChange={(e) => setIrn(e.target.value)} spellCheck={false} />
-          </FieldRow>
-          <button type="submit" disabled={busy || !selectedId} className="rounded-lg bg-[#a51647] px-4 py-2 font-semibold text-white disabled:opacity-50">
-            Record IRN
-          </button>
-          <a href="https://einvoice.gst.gov.in/" target="_blank" rel="noreferrer" className="rounded-lg border px-4 py-2 font-semibold">
-            Open GST e-Invoice Portal
-          </a>
-        </form>
-
-        <div className="border border-[#EBDCE2] dark:border-[#2D293E] rounded-lg overflow-x-auto">
-          <table className="w-full text-xs text-left">
-            <thead className="bg-[#FAF4F6] dark:bg-[#232032] text-[#5A4C60] dark:text-[#C5B9CE]">
-              <tr>
-                <th className="px-2.5 py-2">Invoice No</th>
-                <th className="px-2.5 py-2">Date</th>
-                <th className="px-2.5 py-2">Desc</th>
-                <th className="px-2.5 py-2 text-right">Qty</th>
-                <th className="px-2.5 py-2">UOM</th>
-                <th className="px-2.5 py-2 text-right">Taxable Value</th>
-                <th className="px-2.5 py-2 text-right">CGST</th>
-                <th className="px-2.5 py-2 text-right">SGST</th>
-                <th className="px-2.5 py-2 text-right">IGST</th>
-                <th className="px-2.5 py-2 text-right">TCS</th>
-                <th className="px-2.5 py-2 text-right">Net Value</th>
-                <th className="px-2.5 py-2">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#F3E7EC] dark:divide-[#252134]">
-              {rows.map((r) => {
-                const id = String(r.id);
-                return (
-                  <tr key={id}>
-                    <td className="px-2.5 py-2 font-mono font-semibold text-[#189AB4]">{String(r.invoice_no)}</td>
-                    <td className="px-2.5 py-2 font-mono">{toDisplayDate(String(r.inv_date))}</td>
-                    <td className="px-2.5 py-2 truncate max-w-[200px]">{String(r.description || '')}</td>
-                    <td className="px-2.5 py-2 text-right font-mono">{Number(r.qty || 0)}</td>
-                    <td className="px-2.5 py-2">{String(r.uom || '')}</td>
-                    <td className="px-2.5 py-2 text-right font-mono">{Number(r.taxable_value || 0).toFixed(2)}</td>
-                    <td className="px-2.5 py-2 text-right font-mono">{Number(r.cgst || 0).toFixed(2)}</td>
-                    <td className="px-2.5 py-2 text-right font-mono">{Number(r.sgst || 0).toFixed(2)}</td>
-                    <td className="px-2.5 py-2 text-right font-mono">{Number(r.igst || 0).toFixed(2)}</td>
-                    <td className="px-2.5 py-2 text-right font-mono">{Number(r.tcs || 0).toFixed(2)}</td>
-                    <td className="px-2.5 py-2 text-right font-mono font-semibold">{Number(r.net_value || 0).toFixed(2)}</td>
-                    <td className="px-2.5 py-2 font-semibold">{String(r.irn_status || r.status || 'Pending')}</td>
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
-          <span className="text-xs font-semibold">File Name</span>
-          <div className="flex items-center gap-1.5">
-            <span className="font-mono text-xs px-2 py-1.5 rounded border border-[#DFCED6] dark:border-[#352F47]">C:\</span>
-            <input className={`${monoInputCls} w-44`} value={fileName} onChange={(e) => setFileName(e.target.value)} />
-            <span className="font-mono text-xs">.xls</span>
+            <form onSubmit={handleRecord} className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end pt-2 border-t border-[var(--velora-border)]">
+              <FieldRow label="Document" required className="md:col-span-4">
+                <select aria-label="Document" className={inputCls} value={selectedId} required onChange={(e) => {
+                  const id = e.target.value;
+                  setSelectedId(id);
+                  setIrn(String(rows.find((row) => String(row.id) === id)?.irn_no || ''));
+                }}>
+                  <option value="">Select document</option>
+                  {rows.map((row) => <option key={String(row.id)} value={String(row.id)}>{String(row.invoice_no)}</option>)}
+                </select>
+              </FieldRow>
+              <FieldRow label="Portal-issued IRN (64-char hex)" required className="md:col-span-6">
+                <input aria-label="Portal-issued IRN" className={monoInputCls} value={irn} required maxLength={64}
+                  onChange={(e) => setIrn(e.target.value)} spellCheck={false} placeholder="Enter 64-character hex IRN from GST IRP..." />
+              </FieldRow>
+              <div className="md:col-span-2">
+                <button type="submit" disabled={busy || !selectedId} className="velora-btn-primary w-full h-8 text-xs disabled:opacity-50">
+                  <CheckCircle2 className="w-3.5 h-3.5" /> Record IRN
+                </button>
+              </div>
+            </form>
           </div>
-          <button
-            type="button"
-            onClick={handleDownload}
-            className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg border border-[#DFCED6] dark:border-[#352F47] text-xs font-semibold hover:bg-[#FAF4F6] dark:hover:bg-[#252134]"
-          >
-            <Download className="w-3.5 h-3.5" /> Download
-          </button>
-        </div>
+        </ERPFormSection>
+
+        <ERPFormSection
+          stepNumber={2}
+          title="e-Invoice Register & Excel Export"
+          subtitle={`${rows.length} document(s)`}
+          tone="ocean"
+          rightSlot={
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="font-mono text-[11px] px-2 py-1 rounded border border-[var(--velora-border)] bg-[var(--velora-surface)]">C:\</span>
+              <input className={`${monoInputCls} w-36`} value={fileName} onChange={(e) => setFileName(e.target.value)} />
+              <span className="font-mono text-[11px] text-[var(--velora-ink-muted)]">.xls</span>
+              <button type="button" onClick={handleDownload} className="velora-btn-outline h-8 px-3 text-xs">
+                <Download className="w-3.5 h-3.5" /> Download
+              </button>
+            </div>
+          }
+        >
+          <div className="border border-[var(--velora-border)] rounded-md overflow-x-auto">
+            <table className="w-full text-xs text-left">
+              <thead className="bg-[var(--velora-surface-tint)] text-[var(--velora-ink-secondary)]">
+                <tr>
+                  <th className="px-2.5 py-2">Invoice No</th>
+                  <th className="px-2.5 py-2">Date</th>
+                  <th className="px-2.5 py-2">Desc</th>
+                  <th className="px-2.5 py-2 text-right">Qty</th>
+                  <th className="px-2.5 py-2">UOM</th>
+                  <th className="px-2.5 py-2 text-right">Taxable Value</th>
+                  <th className="px-2.5 py-2 text-right">CGST</th>
+                  <th className="px-2.5 py-2 text-right">SGST</th>
+                  <th className="px-2.5 py-2 text-right">IGST</th>
+                  <th className="px-2.5 py-2 text-right">TCS</th>
+                  <th className="px-2.5 py-2 text-right">Net Value</th>
+                  <th className="px-2.5 py-2">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--velora-border)]">
+                {rows.map((r) => {
+                  const id = String(r.id);
+                  const st = String(r.irn_status || r.status || 'Pending');
+                  return (
+                    <tr key={id} className="hover:bg-[var(--velora-surface-tint)]">
+                      <td className="px-2.5 py-1.5 font-mono font-semibold text-[var(--velora-ocean)]">{String(r.invoice_no)}</td>
+                      <td className="px-2.5 py-1.5 font-mono">{toDisplayDate(String(r.inv_date))}</td>
+                      <td className="px-2.5 py-1.5 truncate max-w-[200px]">{String(r.description || '')}</td>
+                      <td className="px-2.5 py-1.5 text-right font-mono tabular-nums">{Number(r.qty || 0)}</td>
+                      <td className="px-2.5 py-1.5">{String(r.uom || '')}</td>
+                      <td className="px-2.5 py-1.5 text-right font-mono tabular-nums">{Number(r.taxable_value || 0).toFixed(2)}</td>
+                      <td className="px-2.5 py-1.5 text-right font-mono tabular-nums">{Number(r.cgst || 0).toFixed(2)}</td>
+                      <td className="px-2.5 py-1.5 text-right font-mono tabular-nums">{Number(r.sgst || 0).toFixed(2)}</td>
+                      <td className="px-2.5 py-1.5 text-right font-mono tabular-nums">{Number(r.igst || 0).toFixed(2)}</td>
+                      <td className="px-2.5 py-1.5 text-right font-mono tabular-nums">{Number(r.tcs || 0).toFixed(2)}</td>
+                      <td className="px-2.5 py-1.5 text-right font-mono font-semibold tabular-nums">{Number(r.net_value || 0).toFixed(2)}</td>
+                      <td className="px-2.5 py-1.5">
+                        <ErpBadge tone={st.toLowerCase().includes('gen') || st.toLowerCase().includes('rec') ? 'success' : 'warning'}>
+                          {st}
+                        </ErpBadge>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </ERPFormSection>
       </div>
     </MavericShellCard>
   );
@@ -650,118 +705,139 @@ export function ApplyTdsTcsPage() {
       title="Buyer List — Apply TDS / TCS"
       subtitle="Company: Bally · Assign 206C(1H) TCS / 194Q TDS / None flags across Bally Jute buyers."
     >
-      <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-2 text-xs font-semibold">
-            <span>Company</span>
-            <span className="px-3 py-1 rounded border border-[#DFCED6] dark:border-[#352F47] font-bold text-[#189AB4]">Bally</span>
+      <div className="space-y-3">
+        <ERPFormSection
+          stepNumber={1}
+          title="Buyer Tax Applicability Filter"
+          subtitle="Company: Bally — Search and select buyers for 206C(1H) TCS / 194Q TDS"
+          tone="ocean"
+          rightSlot={<ErpBadge tone="ocean">Bally</ErpBadge>}
+        >
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end">
+            <FieldRow label="Search Buyer" className="md:col-span-6">
+              <input
+                className={inputCls}
+                value={searchBuyer}
+                onChange={(e) => {
+                  setSearchBuyer(e.target.value);
+                  void load(e.target.value, flagFilter);
+                }}
+                placeholder="Buyer name or code..."
+              />
+            </FieldRow>
+            <FieldRow label="Flag Filter" className="md:col-span-3">
+              <select
+                className={inputCls}
+                value={flagFilter}
+                onChange={(e) => {
+                  setFlagFilter(e.target.value);
+                  void load(searchBuyer, e.target.value);
+                }}
+              >
+                <option value="Select">All Flags</option>
+                <option value="TCS">TCS</option>
+                <option value="TDS">TDS</option>
+                <option value="None">None</option>
+              </select>
+            </FieldRow>
+            <div className="md:col-span-3 flex items-center gap-1.5 justify-end">
+              <input className={`${monoInputCls} w-32`} value={fileName} onChange={(e) => setFileName(e.target.value)} />
+              <button
+                type="button"
+                onClick={() =>
+                  downloadExcelCsv(
+                    fileName || 'BUYER_TDS_TCS',
+                    ['Buyer Code', 'Buyer Name', 'Cumulative Sale (INR)', 'TCS / TDS'],
+                    rows.map((r) => [String(r.buyer_code), String(r.buyer_name), Number(r.sale || 0), String(r.tds_tcs_flag || 'None')])
+                  )
+                }
+                className="velora-btn-outline h-8 px-3 text-xs shrink-0"
+              >
+                <Download className="w-3.5 h-3.5" /> Export
+              </button>
+            </div>
           </div>
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold">Search Buyer</span>
-            <input
-              className={`${inputCls} w-56`}
-              value={searchBuyer}
-              onChange={(e) => {
-                setSearchBuyer(e.target.value);
-                void load(e.target.value, flagFilter);
-              }}
-              placeholder="Buyer name or code..."
-            />
-            <select
-              className={`${inputCls} w-32`}
-              value={flagFilter}
-              onChange={(e) => {
-                setFlagFilter(e.target.value);
-                void load(searchBuyer, e.target.value);
-              }}
-            >
-              <option value="Select">Select</option>
-              <option value="TCS">TCS</option>
-              <option value="TDS">TDS</option>
-              <option value="None">None</option>
-            </select>
-          </div>
-        </div>
+        </ERPFormSection>
 
-        <div className="border border-[#EBDCE2] dark:border-[#2D293E] rounded-lg overflow-hidden max-h-[360px] overflow-y-auto">
-          <table className="w-full text-xs text-left">
-            <thead className="sticky top-0 bg-[#FAF4F6] dark:bg-[#232032] text-[#5A4C60] dark:text-[#C5B9CE]">
-              <tr>
-                <th className="px-3 py-2">Buyer Code</th>
-                <th className="px-3 py-2">Buyer Name</th>
-                <th className="px-3 py-2 text-right">Sale</th>
-                <th className="px-3 py-2">TCS / TDS</th>
-                <th className="px-3 py-2">Select</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#F3E7EC] dark:divide-[#252134]">
-              {rows.map((r) => (
-                <tr key={String(r.id)} className={selectedCustomerId === String(r.id) ? 'bg-[#FFF0F3] dark:bg-[#2A1C28]' : ''}>
-                  <td className="px-3 py-2 font-mono font-semibold">{String(r.buyer_code)}</td>
-                  <td className="px-3 py-2 font-medium">{String(r.buyer_name)}</td>
-                  <td className="px-3 py-2 text-right font-mono tabular-nums">{Number(r.sale || 0).toFixed(2)}</td>
-                  <td className="px-3 py-2 font-mono font-semibold">{String(r.tds_tcs_flag || 'None')}</td>
-                  <td className="px-3 py-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setSelectedCustomerId(String(r.id));
-                        setSelectedBuyerName(String(r.buyer_name));
-                        setFlagValue((String(r.tds_tcs_flag || 'None') as 'TCS' | 'TDS' | 'None'));
-                      }}
-                      className="text-[#189AB4] underline font-semibold"
-                    >
-                      Select
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        <ERPFormSection
+          stepNumber={2}
+          title="Buyer Ledger & Assignment"
+          subtitle={`${rows.length} buyer account(s) — select a row below to assign flag`}
+          tone="coral"
+        >
+          <div className="space-y-3">
+            <div className="border border-[var(--velora-border)] rounded-md overflow-hidden max-h-[340px] overflow-y-auto">
+              <table className="w-full text-xs text-left">
+                <thead className="sticky top-0 bg-[var(--velora-surface-tint)] text-[var(--velora-ink-secondary)]">
+                  <tr>
+                    <th className="px-3 py-2">Buyer Code</th>
+                    <th className="px-3 py-2">Buyer Name</th>
+                    <th className="px-3 py-2 text-right">Sale</th>
+                    <th className="px-3 py-2">TCS / TDS</th>
+                    <th className="px-3 py-2">Select</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--velora-border)]">
+                  {rows.map((r) => {
+                    const flag = String(r.tds_tcs_flag || 'None');
+                    return (
+                      <tr key={String(r.id)} className={selectedCustomerId === String(r.id) ? 'bg-[var(--velora-rose-tint)]' : 'hover:bg-[var(--velora-surface-tint)]'}>
+                        <td className="px-3 py-1.5 font-mono font-semibold">{String(r.buyer_code)}</td>
+                        <td className="px-3 py-1.5 font-medium">{String(r.buyer_name)}</td>
+                        <td className="px-3 py-1.5 text-right font-mono tabular-nums">{Number(r.sale || 0).toFixed(2)}</td>
+                        <td className="px-3 py-1.5">
+                          <ErpBadge tone={flag === 'TCS' ? 'coral' : flag === 'TDS' ? 'ocean' : 'neutral'}>{flag}</ErpBadge>
+                        </td>
+                        <td className="px-3 py-1.5">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setSelectedCustomerId(String(r.id));
+                              setSelectedBuyerName(String(r.buyer_name));
+                              setFlagValue((flag as 'TCS' | 'TDS' | 'None'));
+                            }}
+                            className="text-[var(--velora-ocean)] hover:underline font-semibold"
+                          >
+                            Select
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
 
-        <div className="pt-2 border-t border-[#EBDCE2] dark:border-[#2D293E] flex flex-wrap items-center justify-between gap-4">
-          <div className="flex flex-wrap items-center gap-4 text-xs">
-            <span className="font-semibold">Buyer Name: <span className="text-[#E6324B] font-bold">{selectedBuyerName || '—'}</span></span>
-            {(['TCS', 'TDS', 'None'] as const).map((opt) => (
-              <label key={opt} className="inline-flex items-center gap-1.5 font-semibold cursor-pointer">
-                <input type="radio" name="tdsTcsFlag" checked={flagValue === opt} onChange={() => setFlagValue(opt)} />
-                {opt}
-              </label>
-            ))}
-          </div>
+            <div className="p-3 rounded-md border border-[var(--velora-border)] bg-[var(--velora-surface-tint)] flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-4 text-xs">
+                <span className="font-semibold">Selected Buyer: <span className="text-[var(--velora-coral)] font-bold">{selectedBuyerName || '—'}</span></span>
+                {(['TCS', 'TDS', 'None'] as const).map((opt) => (
+                  <label key={opt} className="inline-flex items-center gap-1.5 font-semibold cursor-pointer">
+                    <input type="radio" name="tdsTcsFlag" checked={flagValue === opt} onChange={() => setFlagValue(opt)} className="accent-[#E6324B]" />
+                    {opt}
+                  </label>
+                ))}
+              </div>
 
-          <div className="flex flex-wrap items-center gap-2">
-            <button type="button" disabled={busy} onClick={() => void handleSave()} className="px-5 py-1.5 rounded-lg bg-[#E6324B] hover:bg-[#C81E45] text-white text-xs font-semibold">
-              Save
-            </button>
-            <button
-              type="button"
-              onClick={() => {
-                setSelectedCustomerId('');
-                setSelectedBuyerName('');
-                setFlagValue('None');
-              }}
-              className="px-4 py-1.5 rounded-lg border border-[#DFCED6] dark:border-[#352F47] text-xs font-semibold"
-            >
-              Clear
-            </button>
-            <input className={`${monoInputCls} w-36`} value={fileName} onChange={(e) => setFileName(e.target.value)} />
-            <button
-              type="button"
-              onClick={() =>
-                downloadExcelCsv(
-                  fileName || 'BUYER_TDS_TCS',
-                  ['Buyer Code', 'Buyer Name', 'Cumulative Sale (INR)', 'TCS / TDS'],
-                  rows.map((r) => [String(r.buyer_code), String(r.buyer_name), Number(r.sale || 0), String(r.tds_tcs_flag || 'None')])
-                )
-              }
-              className="inline-flex items-center gap-1 px-4 py-1.5 rounded-lg border border-[#DFCED6] dark:border-[#352F47] text-xs font-semibold"
-            >
-              <Download className="w-3.5 h-3.5" /> Download
-            </button>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setSelectedCustomerId('');
+                    setSelectedBuyerName('');
+                    setFlagValue('None');
+                  }}
+                  className="velora-btn-outline h-8 px-3 text-xs"
+                >
+                  Clear
+                </button>
+                <button type="button" disabled={busy} onClick={() => void handleSave()} className="velora-btn-primary h-8 px-4 text-xs">
+                  Save Assignment
+                </button>
+              </div>
+            </div>
           </div>
-        </div>
+        </ERPFormSection>
       </div>
     </MavericShellCard>
   );
@@ -822,51 +898,59 @@ export function TaxInvoicePrintWinPage() {
           <button
             type="button"
             onClick={() => window.print()}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#E6324B] hover:bg-[#C81E45] text-white text-xs font-semibold no-print"
+            className="velora-btn-primary h-8 px-3.5 text-xs no-print"
           >
             <Printer className="w-3.5 h-3.5" /> Print All Copies
           </button>
         )
       }
     >
-      <div className="space-y-5">
-        <form onSubmit={handleSubmit} className="max-w-3xl mx-auto space-y-4 no-print">
-          <div className="flex items-center justify-center gap-10 text-xs font-semibold">
-            {(['Local', 'Government', 'Export'] as const).map((t) => (
-              <label key={t} className="inline-flex items-center gap-2 cursor-pointer">
-                <input type="radio" name="winSaleType" checked={saleType === t} onChange={() => setSaleType(t)} />
-                {t}
-              </label>
-            ))}
-          </div>
+      <div className="space-y-4">
+        <form onSubmit={handleSubmit} className="no-print">
+          <ERPFormSection
+            stepNumber={1}
+            title="Multi-Copy Windows Print Criteria"
+            subtitle="Choose sales channel, statutory copy types, and invoice number range"
+            tone="coral"
+            icon={<Printer className="w-3.5 h-3.5 text-[var(--velora-coral)]" />}
+          >
+            <div className="space-y-3">
+              <div className="flex flex-wrap items-center gap-6 text-xs font-semibold">
+                <span className="velora-label !mb-0">Sale Type:</span>
+                {(['Local', 'Government', 'Export'] as const).map((t) => (
+                  <label key={t} className="inline-flex items-center gap-1.5 cursor-pointer">
+                    <input type="radio" name="winSaleType" checked={saleType === t} onChange={() => setSaleType(t)} className="accent-[#E6324B]" />
+                    {t}
+                  </label>
+                ))}
+              </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-            {WIN_COPIES.map((copy) => (
-              <label key={copy} className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
-                <input type="checkbox" checked={selectedCopies.includes(copy)} onChange={() => toggleCopy(copy)} />
-                {copy}
-              </label>
-            ))}
-          </div>
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2 p-2.5 rounded-md border border-[var(--velora-border)] bg-[var(--velora-surface-tint)]">
+                {WIN_COPIES.map((copy) => (
+                  <label key={copy} className="inline-flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                    <input type="checkbox" checked={selectedCopies.includes(copy)} onChange={() => toggleCopy(copy)} className="accent-[#167FA8]" />
+                    {copy}
+                  </label>
+                ))}
+              </div>
 
-          <div className="max-w-md mx-auto space-y-1.5">
-            <div className="flex items-center gap-3">
-              <label className="text-xs font-semibold shrink-0">Invoice No</label>
-              <input
-                className={monoInputCls}
-                value={invoiceRange}
-                onChange={(e) => setInvoiceRange(e.target.value)}
-                placeholder="Blank for all, or e.g 1,2,5 OR 1-5"
-              />
+              <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end">
+                <FieldRow label="Invoice No Range (Blank for all, or e.g 1,2,5 OR 1-5)" className="md:col-span-6">
+                  <input
+                    className={monoInputCls}
+                    value={invoiceRange}
+                    onChange={(e) => setInvoiceRange(e.target.value)}
+                    placeholder="Blank for all, or e.g 1,2,5 OR 1-5"
+                  />
+                </FieldRow>
+                <div className="md:col-span-3">
+                  <button type="submit" className="velora-btn-primary h-8 px-5 text-xs">
+                    Prepare Print Copies
+                  </button>
+                </div>
+              </div>
             </div>
-            <div className="text-center text-[11px] text-[#6E5F73]">e.g 1,2,5 OR 1-5</div>
-          </div>
-
-          <div className="flex justify-center">
-            <button type="submit" className="px-6 py-1.5 rounded-lg bg-[#E6324B] hover:bg-[#C81E45] text-white text-xs font-semibold">
-              Submit
-            </button>
-          </div>
+          </ERPFormSection>
         </form>
 
         {invoices.length > 0 && (

@@ -213,8 +213,8 @@ export function GenericModulePage({ entityKey, onNavigate }: GenericModulePagePr
 
       {/* Honest GST E-Invoice / E-Way Bill Notice on Invoices page */}
       {config.key === 'sales_invoices' && (
-        <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 flex items-start gap-2.5 text-xs text-amber-950 dark:text-amber-200">
-          <Info className="w-4 h-4 mt-0.5 shrink-0 text-[#189AB4]" />
+        <div className="p-3 rounded-lg bg-[var(--velora-cyan-tint)] border border-[var(--velora-ocean)]/30 flex items-start gap-2.5 text-xs text-[var(--velora-ink)]">
+          <Info className="w-4 h-4 mt-0.5 shrink-0 text-[var(--velora-ocean)]" />
           <div>
             <span className="font-semibold">GST Statutory Controls:</span> CGST/SGST (intra-state West Bengal) and IGST (inter-state) are automatically computed from customer state &amp; HSN master. Posted invoices are financially immutable. Use the Sales Transactions IRN and e-Way Bill registers to record references issued by the GST portals.
           </div>
@@ -223,8 +223,8 @@ export function GenericModulePage({ entityKey, onNavigate }: GenericModulePagePr
 
       {/* Honest Cost Sheet non-profit notice */}
       {config.key === 'contract_cost_sheets' && (
-        <div className="p-3.5 rounded-xl bg-[#FAF0F3] dark:bg-[#1C211E] border border-[#EBDCE2] dark:border-[#352F47] flex items-start gap-2.5 text-xs text-[#3B3042] dark:text-[#C5B9CE]">
-          <Info className="w-4 h-4 mt-0.5 shrink-0 text-[#E6324B] dark:text-[#38BDF8]" />
+        <div className="p-3 rounded-lg bg-[var(--velora-rose-tint)] border border-[var(--velora-border)] flex items-start gap-2.5 text-xs text-[var(--velora-ink-secondary)]">
+          <Info className="w-4 h-4 mt-0.5 shrink-0 text-[var(--velora-coral)]" />
           <div>
             Contract Cost Sheets track operational expenditure breakdown (raw jute, spinning/weaving conversion, packing, freight, and brokerage) for Bally Jute mill cost control. Profit margin calculations are excluded by corporate policy.
           </div>
@@ -240,12 +240,12 @@ export function GenericModulePage({ entityKey, onNavigate }: GenericModulePagePr
         statusFilterOptions={statusField?.options}
         onRowClick={(r) => setDrawer({ open: true, mode: 'view', record: r })}
         rowActions={(row) => (
-          <div className="inline-flex items-center gap-1.5">
+          <div className="inline-flex items-center gap-1">
             {config.hasDocumentFlow && (
               <button
                 type="button"
                 onClick={() => setFlowId(String(row.id))}
-                className="p-1.5 rounded text-[#189AB4] dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40"
+                className="p-1.5 rounded text-[var(--velora-ocean)] hover:bg-[var(--velora-cyan-tint)]"
                 title="View Order-to-Cash Document Flow"
               >
                 <GitBranch className="w-3.5 h-3.5" />
@@ -255,7 +255,7 @@ export function GenericModulePage({ entityKey, onNavigate }: GenericModulePagePr
               <button
                 type="button"
                 onClick={() => void handleConvertQuotation(row)}
-                className="inline-flex items-center gap-1 px-2 py-1 rounded bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-[#38BDF8] hover:bg-emerald-100 text-[11px] font-semibold"
+                className="inline-flex items-center gap-1 px-2 py-1 rounded bg-[var(--velora-cyan-tint)] text-[var(--velora-ocean)] border border-[var(--velora-ocean)]/30 hover:opacity-90 text-[11px] font-semibold"
                 title="Convert Quotation to Sales Contract"
               >
                 <ArrowRightLeft className="w-3 h-3" />
@@ -265,7 +265,7 @@ export function GenericModulePage({ entityKey, onNavigate }: GenericModulePagePr
             <button
               type="button"
               onClick={() => setDrawer({ open: true, mode: 'view', record: row })}
-              className="p-1.5 rounded text-[#6E5F73] hover:bg-[#FAF0F3] dark:hover:bg-[#252134]"
+              className="p-1.5 rounded text-[var(--velora-ink-muted)] hover:bg-[var(--velora-surface-tint)] hover:text-[var(--velora-ink)]"
               title="View Details"
             >
               <Eye className="w-3.5 h-3.5" />
@@ -277,7 +277,7 @@ export function GenericModulePage({ entityKey, onNavigate }: GenericModulePagePr
                 className={`p-1.5 rounded ${
                   String(row.status || 'Active') === 'Active'
                     ? 'text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950/40'
-                    : 'text-emerald-600 hover:bg-emerald-50 dark:hover:bg-emerald-950/40'
+                    : 'text-[var(--velora-ocean)] hover:bg-[var(--velora-cyan-tint)]'
                 }`}
                 title={String(row.status || 'Active') === 'Active' ? 'Deactivate Unit' : 'Activate Unit'}
               >
@@ -288,7 +288,7 @@ export function GenericModulePage({ entityKey, onNavigate }: GenericModulePagePr
               <button
                 type="button"
                 onClick={() => setDrawer({ open: true, mode: 'edit', record: row })}
-                className="p-1.5 rounded text-[#E6324B] dark:text-[#38BDF8] hover:bg-emerald-50 dark:hover:bg-emerald-950/40"
+                className="p-1.5 rounded text-[var(--velora-coral)] hover:bg-[var(--velora-rose-tint)]"
                 title="Edit"
               >
                 <Pencil className="w-3.5 h-3.5" />
@@ -298,7 +298,7 @@ export function GenericModulePage({ entityKey, onNavigate }: GenericModulePagePr
               <button
                 type="button"
                 onClick={() => setConfirmDelete(row)}
-                className="p-1.5 rounded text-red-700 hover:bg-red-50 dark:hover:bg-red-950/40"
+                className="p-1.5 rounded text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40"
                 title="Delete"
               >
                 <Trash2 className="w-3.5 h-3.5" />
@@ -328,31 +328,34 @@ export function GenericModulePage({ entityKey, onNavigate }: GenericModulePagePr
       )}
 
       {confirmDelete && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#352F47] rounded-xl p-5 shadow-xl">
-            <h3 className="text-sm font-bold text-[#1F1926] dark:text-white">Confirm Delete {config.singular}</h3>
-            <p className="mt-1.5 text-xs text-[#6E5F73]">
-              Are you sure you want to permanently remove{' '}
-              <span className="font-mono font-semibold text-[#3B3042] dark:text-[#E7D7DF]">
-                {String(confirmDelete.document_number || confirmDelete.name || confirmDelete.code || confirmDelete.id)}
-              </span>
-              ? This action is recorded in the audit trail.
-            </p>
-            <div className="mt-4 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setConfirmDelete(null)}
-                className="px-3 py-1.5 rounded-lg border border-[#E5D5DC] dark:border-stone-700 text-xs font-medium"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => void handleDelete()}
-                className="px-3.5 py-1.5 rounded-lg bg-[#B91C1C] hover:bg-red-800 text-white text-xs font-semibold"
-              >
-                Delete Record
-              </button>
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[1px] flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-xl overflow-hidden shadow-xl">
+            <div className="h-1.5 feather-accent-bar" />
+            <div className="p-5">
+              <h3 className="text-sm font-bold text-[var(--velora-ink)]">Confirm Delete {config.singular}</h3>
+              <p className="mt-1.5 text-xs text-[var(--velora-ink-muted)]">
+                Are you sure you want to permanently remove{' '}
+                <span className="font-mono font-semibold text-[var(--velora-ink)]">
+                  {String(confirmDelete.document_number || confirmDelete.name || confirmDelete.code || confirmDelete.id)}
+                </span>
+                ? This action is recorded in the audit trail.
+              </p>
+              <div className="mt-4 flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmDelete(null)}
+                  className="velora-btn-outline"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => void handleDelete()}
+                  className="velora-btn-primary"
+                >
+                  Delete Record
+                </button>
+              </div>
             </div>
           </div>
         </div>

@@ -12,6 +12,7 @@ import {
 import { AlertTriangle, Info, RefreshCw, TrendingUp } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { apiGet } from '../lib/api';
+import { ERPFormSection, ErpBadge } from '../components/ErpFormPrimitives';
 import { formatDateIN, formatINR, formatPercentage, formatQuantity } from '../shared/formatters';
 
 interface ForecastResponse {
@@ -97,30 +98,30 @@ export function ForecastingStudio() {
     return [...hist, ...proj];
   }, [data]);
 
-  const axisColor = theme === 'dark' ? '#A8A29E' : '#57534E';
-  const gridColor = theme === 'dark' ? '#2D293E' : '#EBDCE2';
-  const tooltipBg = theme === 'dark' ? '#1F1926' : '#FFFFFF';
+  const axisColor = theme === 'dark' ? '#9D93B0' : '#646E85';
+  const gridColor = theme === 'dark' ? '#312B44' : '#E7D5DF';
+  const tooltipBg = theme === 'dark' ? '#191625' : '#FFFFFF';
 
   if (loading && !data) {
-    return <div className="py-16 text-center text-sm text-[#6E5F73]">Running statistical OLS trend models...</div>;
+    return <div className="py-16 text-center text-sm text-[var(--velora-ink-muted)]">Running statistical OLS trend models...</div>;
   }
   if (!data) return null;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-[#1F1926] dark:text-[#F6F3F8] tracking-tight">
+          <h1 className="text-xl font-bold text-[var(--velora-ink)] tracking-tight">
             Statistical Sales Forecasting, Demand Planning &amp; Risk Analytics
           </h1>
-          <p className="text-xs text-[#6E5F73] dark:text-[#8E7E94] mt-0.5">
+          <p className="text-xs text-[var(--velora-ink-muted)] mt-0.5">
             {data.method} · {data.dataSufficiency}
           </p>
         </div>
         <button
           type="button"
           onClick={() => void load()}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#E6324B] hover:bg-[#C81E45] text-white text-xs font-semibold"
+          className="velora-btn-primary"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
           <span>Re-run Model</span>
@@ -128,34 +129,38 @@ export function ForecastingStudio() {
       </div>
 
       {/* Model Transparency Card */}
-      <div className="p-4 rounded-xl bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+      <ERPFormSection
+        stepNumber={1}
+        title="Model Governance & Assumptions"
+        tone="lavender"
+        icon={<Info className="w-3.5 h-3.5 text-[var(--velora-ocean)]" />}
+        bodyClassName="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs"
+      >
         <div>
-          <div className="text-[11px] font-semibold uppercase text-[#6E5F73]">Historical Basis</div>
-          <div className="mt-1 font-semibold text-[#1F1926] dark:text-[#F6F3F8]">{data.historicalPeriod}</div>
+          <div className="text-[11px] font-semibold uppercase text-[var(--velora-ink-muted)]">Historical Basis</div>
+          <div className="mt-1 font-semibold text-[var(--velora-ink)]">{data.historicalPeriod}</div>
         </div>
         <div>
-          <div className="text-[11px] font-semibold uppercase text-[#6E5F73]">Forecast Horizon</div>
-          <div className="mt-1 font-semibold text-[#1F1926] dark:text-[#F6F3F8]">{data.forecastPeriod}</div>
+          <div className="text-[11px] font-semibold uppercase text-[var(--velora-ink-muted)]">Forecast Horizon</div>
+          <div className="mt-1 font-semibold text-[var(--velora-ink)]">{data.forecastPeriod}</div>
         </div>
         <div>
-          <div className="text-[11px] font-semibold uppercase text-[#6E5F73] flex items-center gap-1">
-            <Info className="w-3.5 h-3.5 text-[#E6324B] dark:text-[#38BDF8]" />
-            <span>Model Assumptions</span>
-          </div>
-          <ul className="mt-1 space-y-0.5 text-[#5A4C60] dark:text-[#8E7E94] list-disc list-inside">
+          <div className="text-[11px] font-semibold uppercase text-[var(--velora-ink-muted)]">Model Assumptions</div>
+          <ul className="mt-1 space-y-0.5 text-[var(--velora-ink-secondary)] list-disc list-inside">
             {data.assumptions.map((a, i) => (
               <li key={i}>{a}</li>
             ))}
           </ul>
         </div>
-      </div>
+      </ERPFormSection>
 
       {/* Historical + Projected Chart */}
-      <div className="p-5 rounded-xl bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E]">
-        <div className="flex items-center gap-2 mb-4">
-          <TrendingUp className="w-4 h-4 text-[#E6324B] dark:text-[#38BDF8]" />
-          <h2 className="text-sm font-bold text-[#1F1926] dark:text-[#F6F3F8]">Revenue Actuals vs 3-Month Statistical Projection</h2>
-        </div>
+      <ERPFormSection
+        stepNumber={2}
+        title="Revenue Actuals vs 3-Month Statistical Projection"
+        tone="coral"
+        icon={<TrendingUp className="w-3.5 h-3.5 text-[var(--velora-coral)]" />}
+      >
         <div className="h-64">
           <ResponsiveContainer width="100%" height="100%">
             <ComposedChart data={combinedSeries}>
@@ -166,19 +171,19 @@ export function ForecastingStudio() {
                 formatter={(val: unknown) => formatINR(Number(val), numberMode)}
                 contentStyle={{ backgroundColor: tooltipBg, borderColor: gridColor, fontSize: 12 }}
               />
-              <Area type="monotone" dataKey="bandHigh" stroke="none" fill="#D9468F" fillOpacity={0.14} name="80% Upper Band" />
-              <Line type="monotone" dataKey="actualSales" stroke="#C81E45" strokeWidth={2.5} dot={{ r: 4 }} name="Historical Actual" />
-              <Line type="monotone" dataKey="projectedSales" stroke="#189AB4" strokeWidth={2.5} strokeDasharray="5 5" dot={{ r: 4 }} name="OLS Projected" />
+              <Area type="monotone" dataKey="bandHigh" stroke="none" fill="#ED356D" fillOpacity={0.14} name="80% Upper Band" />
+              <Line type="monotone" dataKey="actualSales" stroke="#E6324B" strokeWidth={2.5} dot={{ r: 4 }} name="Historical Actual" />
+              <Line type="monotone" dataKey="projectedSales" stroke="#167FA8" strokeWidth={2.5} strokeDasharray="5 5" dot={{ r: 4 }} name="OLS Projected" />
             </ComposedChart>
           </ResponsiveContainer>
         </div>
 
         {/* Forecast Table */}
         {data.forecastRows.length > 0 && (
-          <div className="mt-5 overflow-x-auto">
+          <div className="mt-4 overflow-x-auto">
             <table className="w-full text-xs">
               <thead>
-                <tr className="border-b border-[#EBDCE2] dark:border-[#2D293E] text-[11px] uppercase text-[#6E5F73]">
+                <tr className="border-b border-[var(--velora-border)] text-[11px] uppercase text-[var(--velora-ink-muted)]">
                   <th className="py-2 text-left">Forecast Month</th>
                   <th className="py-2 text-right">Demand Qty (MT)</th>
                   <th className="py-2 text-right">Qty 80% Range</th>
@@ -186,18 +191,18 @@ export function ForecastingStudio() {
                   <th className="py-2 text-right">Projected Collection</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#F3E7EC] dark:divide-[#2D293E]">
+              <tbody className="divide-y divide-[var(--velora-border)]/60">
                 {data.forecastRows.map((f) => (
                   <tr key={f.period}>
-                    <td className="py-2.5 font-mono font-semibold">{f.period}</td>
-                    <td className="py-2.5 text-right font-mono tabular-nums font-semibold">{formatQuantity(f.projectedQtyMt)}</td>
-                    <td className="py-2.5 text-right font-mono tabular-nums text-[#6E5F73]">
+                    <td className="py-2 font-mono font-semibold text-[var(--velora-ink)]">{f.period}</td>
+                    <td className="py-2 text-right font-mono tabular-nums font-semibold text-[var(--velora-ink)]">{formatQuantity(f.projectedQtyMt)}</td>
+                    <td className="py-2 text-right font-mono tabular-nums text-[var(--velora-ink-muted)]">
                       {formatQuantity(f.qtyLowMt)} – {formatQuantity(f.qtyHighMt)}
                     </td>
-                    <td className="py-2.5 text-right font-mono tabular-nums font-semibold text-[#189AB4] dark:text-amber-400">
+                    <td className="py-2 text-right font-mono tabular-nums font-semibold text-[var(--velora-ocean)]">
                       {formatINR(f.projectedSalesInr, numberMode)}
                     </td>
-                    <td className="py-2.5 text-right font-mono tabular-nums text-[#E6324B] dark:text-[#38BDF8]">
+                    <td className="py-2 text-right font-mono tabular-nums text-[var(--velora-coral)]">
                       {formatINR(f.projectedCollectionInr, numberMode)}
                     </td>
                   </tr>
@@ -206,74 +211,82 @@ export function ForecastingStudio() {
             </table>
           </div>
         )}
-      </div>
+      </ERPFormSection>
 
       {/* Risk Tables */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <div className="p-5 rounded-xl bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E]">
-          <h2 className="text-sm font-bold text-[#1F1926] dark:text-[#F6F3F8] flex items-center gap-2 mb-3">
-            <AlertTriangle className="w-4 h-4 text-[#189AB4]" />
-            <span>Contract Fulfilment Delay Risk</span>
-          </h2>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <ERPFormSection
+          stepNumber={3}
+          title="Contract Fulfilment Delay Risk"
+          tone="rose"
+          icon={<AlertTriangle className="w-3.5 h-3.5 text-[var(--velora-coral)]" />}
+        >
           <div className="overflow-x-auto">
             <table className="w-full text-xs">
               <thead>
-                <tr className="border-b border-[#EBDCE2] dark:border-[#2D293E] text-[11px] uppercase text-[#6E5F73]">
+                <tr className="border-b border-[var(--velora-border)] text-[11px] uppercase text-[var(--velora-ink-muted)]">
                   <th className="py-2 text-left">Contract / Customer</th>
                   <th className="py-2 text-right">Pending MT</th>
                   <th className="py-2 text-right">Valid To</th>
                   <th className="py-2 text-right">Risk</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#F3E7EC] dark:divide-[#2D293E]">
+              <tbody className="divide-y divide-[var(--velora-border)]/60">
                 {data.contractRisks.map((r) => (
                   <tr key={r.document_number}>
-                    <td className="py-2.5">
-                      <div className="font-mono font-semibold">{r.document_number}</div>
-                      <div className="text-[11px] text-[#6E5F73]">{r.customer_name}</div>
+                    <td className="py-2">
+                      <div className="font-mono font-semibold text-[var(--velora-ink)]">{r.document_number}</div>
+                      <div className="text-[11px] text-[var(--velora-ink-muted)]">{r.customer_name}</div>
                     </td>
-                    <td className="py-2.5 text-right font-mono">{formatQuantity(r.pending_qty_mt)}</td>
-                    <td className="py-2.5 text-right font-mono">{formatDateIN(r.valid_to)}</td>
-                    <td className={`py-2.5 text-right font-semibold ${r.riskLevel === 'Critical' || r.riskLevel === 'High' ? 'text-[#B91C1C] dark:text-red-400' : r.riskLevel === 'Medium' ? 'text-[#189AB4] dark:text-amber-400' : 'text-[#E6324B] dark:text-[#38BDF8]'}`}>
-                      {r.riskLevel}
+                    <td className="py-2 text-right font-mono tabular-nums">{formatQuantity(r.pending_qty_mt)}</td>
+                    <td className="py-2 text-right font-mono tabular-nums">{formatDateIN(r.valid_to)}</td>
+                    <td className="py-2 text-right">
+                      <ErpBadge tone={r.riskLevel === 'Critical' || r.riskLevel === 'High' ? 'danger' : r.riskLevel === 'Medium' ? 'warning' : 'ocean'}>
+                        {r.riskLevel}
+                      </ErpBadge>
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        </div>
+        </ERPFormSection>
 
-        <div className="p-5 rounded-xl bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E]">
-          <h2 className="text-sm font-bold text-[#1F1926] dark:text-[#F6F3F8] mb-3">Customer Credit &amp; Payment Risk</h2>
+        <ERPFormSection
+          stepNumber={4}
+          title="Customer Credit & Payment Risk"
+          tone="ocean"
+        >
           <div className="overflow-x-auto">
             <table className="w-full text-xs">
               <thead>
-                <tr className="border-b border-[#EBDCE2] dark:border-[#2D293E] text-[11px] uppercase text-[#6E5F73]">
+                <tr className="border-b border-[var(--velora-border)] text-[11px] uppercase text-[var(--velora-ink-muted)]">
                   <th className="py-2 text-left">Customer</th>
                   <th className="py-2 text-right">Overdue AR</th>
                   <th className="py-2 text-right">Credit Util</th>
                   <th className="py-2 text-right">Risk</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#F3E7EC] dark:divide-[#2D293E]">
+              <tbody className="divide-y divide-[var(--velora-border)]/60">
                 {data.paymentRisks.map((p) => (
                   <tr key={p.code}>
-                    <td className="py-2.5">
-                      <div className="font-medium text-[#1F1926] dark:text-[#F6F3F8]">{p.name}</div>
-                      <div className="text-[11px] text-[#6E5F73]">{p.segment} · Limit {formatINR(p.credit_limit_inr, numberMode)}</div>
+                    <td className="py-2">
+                      <div className="font-medium text-[var(--velora-ink)]">{p.name}</div>
+                      <div className="text-[11px] text-[var(--velora-ink-muted)]">{p.segment} · Limit {formatINR(p.credit_limit_inr, numberMode)}</div>
                     </td>
-                    <td className="py-2.5 text-right font-mono">{formatINR(p.overdue_inr, numberMode)}</td>
-                    <td className="py-2.5 text-right font-mono">{formatPercentage(p.creditUtilPct)}</td>
-                    <td className={`py-2.5 text-right font-semibold ${p.riskLevel === 'High' ? 'text-[#B91C1C] dark:text-red-400' : p.riskLevel === 'Medium' ? 'text-[#189AB4] dark:text-amber-400' : 'text-[#E6324B] dark:text-[#38BDF8]'}`}>
-                      {p.riskLevel}
+                    <td className="py-2 text-right font-mono tabular-nums">{formatINR(p.overdue_inr, numberMode)}</td>
+                    <td className="py-2 text-right font-mono tabular-nums">{formatPercentage(p.creditUtilPct)}</td>
+                    <td className="py-2 text-right">
+                      <ErpBadge tone={p.riskLevel === 'High' ? 'danger' : p.riskLevel === 'Medium' ? 'warning' : 'ocean'}>
+                        {p.riskLevel}
+                      </ErpBadge>
                     </td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        </div>
+        </ERPFormSection>
       </div>
     </div>
   );

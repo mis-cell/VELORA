@@ -16,6 +16,7 @@ import {
 import { ArrowUpRight, RefreshCw, SlidersHorizontal } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { apiGet } from '../lib/api';
+import { ERPFormSection } from '../components/ErpFormPrimitives';
 import { formatDateIN, formatINR, formatPercentage, formatQuantity } from '../shared/formatters';
 
 interface DashboardData {
@@ -87,15 +88,15 @@ export function ExecutiveDashboard({ onNavigate }: { onNavigate: (route: string)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedCompanyId, selectedMillId]);
 
-  const axisColor = theme === 'dark' ? '#A8A29E' : '#57534E';
-  const gridColor = theme === 'dark' ? '#2D293E' : '#EBDCE2';
-  const tooltipBg = theme === 'dark' ? '#1F1926' : '#FFFFFF';
+  const axisColor = theme === 'dark' ? '#9D93B0' : '#646E85';
+  const gridColor = theme === 'dark' ? '#312B44' : '#E7D5DF';
+  const tooltipBg = theme === 'dark' ? '#191625' : '#FFFFFF';
 
   if (loading && !data) {
-    return <div className="py-16 text-center text-sm text-[#6E5F73]">Computing live Bally Jute commercial metrics...</div>;
+    return <div className="py-16 text-center text-sm text-[var(--velora-ink-muted)]">Computing live Bally Jute commercial metrics...</div>;
   }
   if (error) {
-    return <div className="p-6 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-200 dark:border-red-900 text-sm text-red-700 dark:text-red-300">{error}</div>;
+    return <div className="p-5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-900 text-sm text-rose-700 dark:text-rose-300">{error}</div>;
   }
   if (!data) return null;
 
@@ -144,12 +145,12 @@ export function ExecutiveDashboard({ onNavigate }: { onNavigate: (route: string)
   ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       {/* Page Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-[#1F1926] dark:text-[#F6F3F8] tracking-tight">Executive Sales Dashboard</h1>
-          <p className="text-xs text-[#6E5F73] dark:text-[#8E7E94] mt-0.5">
+          <h1 className="text-xl font-bold text-[var(--velora-ink)] tracking-tight">Executive Sales Dashboard</h1>
+          <p className="text-xs text-[var(--velora-ink-muted)] mt-0.5">
             Bally Jute Company Limited · Live SQL commercial metrics · Last refreshed {formatDateIN(data.refreshedAt, true)}
           </p>
         </div>
@@ -157,7 +158,7 @@ export function ExecutiveDashboard({ onNavigate }: { onNavigate: (route: string)
           <button
             type="button"
             onClick={() => setShowCustomise((v) => !v)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E5D5DC] dark:border-[#2D293E] bg-white dark:bg-[#1A1824] text-xs font-medium text-[#3B3042] dark:text-[#E7D7DF] hover:bg-[#FDF6F7] dark:hover:bg-[#252134] whitespace-nowrap"
+            className="velora-btn-outline"
           >
             <SlidersHorizontal className="w-3.5 h-3.5" />
             <span>Widgets</span>
@@ -165,7 +166,7 @@ export function ExecutiveDashboard({ onNavigate }: { onNavigate: (route: string)
           <button
             type="button"
             onClick={() => void load()}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#E6324B] hover:bg-[#C81E45] text-white text-xs font-semibold whitespace-nowrap"
+            className="velora-btn-primary"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>Refresh</span>
@@ -175,72 +176,73 @@ export function ExecutiveDashboard({ onNavigate }: { onNavigate: (route: string)
 
       {/* Widget Customiser */}
       {showCustomise && (
-        <div className="p-4 rounded-xl bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] flex flex-wrap items-center gap-4 text-xs">
-          <span className="font-semibold text-[#3B3042] dark:text-[#E7D7DF]">Visible Panels:</span>
+        <ERPFormSection title="Visible Dashboard Panels" tone="lavender" bodyClassName="flex flex-wrap items-center gap-4 text-xs">
           {(Object.keys(widgets) as Array<keyof typeof widgets>).map((k) => (
-            <label key={k} className="inline-flex items-center gap-1.5 cursor-pointer capitalize">
+            <label key={k} className="inline-flex items-center gap-1.5 cursor-pointer capitalize text-[var(--velora-ink)] font-medium">
               <input
                 type="checkbox"
                 checked={widgets[k]}
                 onChange={() => setWidgets((prev) => ({ ...prev, [k]: !prev[k] }))}
-                className="rounded border-[#E5D5DC] accent-[#E6324B]"
+                className="rounded border-[var(--velora-border-strong)] accent-[#E6324B]"
               />
               <span>{k}</span>
             </label>
           ))}
-        </div>
+        </ERPFormSection>
       )}
 
       {/* Primary KPI Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3.5">
         {primaryKpis.map((item) => (
           <button
             key={item.label}
             type="button"
             onClick={() => onNavigate(item.route)}
-            className="text-left p-5 rounded-xl bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] hover:border-[#E6324B]/50 dark:hover:border-[#E6324B]/60 transition-colors group"
+            className="text-left p-4 rounded-lg bg-[var(--velora-surface)] border border-[var(--velora-border)] hover:border-[var(--velora-coral)]/60 transition-colors group"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-semibold uppercase tracking-wider text-[#6E5F73] dark:text-[#8E7E94]">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--velora-ink-muted)]">
                 {item.label}
               </span>
-              <ArrowUpRight className="w-4 h-4 text-[#8E7E94] group-hover:text-[#E6324B] dark:group-hover:text-[#FB7185] transition-colors shrink-0" />
+              <ArrowUpRight className="w-4 h-4 text-[var(--velora-ink-muted)] group-hover:text-[var(--velora-coral)] transition-colors shrink-0" />
             </div>
             <div
-              className={`mt-2 text-2xl font-bold font-mono tabular-nums tracking-tight ${
+              className={`mt-1.5 text-2xl font-bold font-mono tabular-nums tracking-tight ${
                 item.tone === 'danger'
-                  ? 'text-[#B91C1C] dark:text-red-400'
+                  ? 'text-rose-700 dark:text-rose-400'
                   : item.tone === 'warn'
-                  ? 'text-[#189AB4] dark:text-amber-400'
+                  ? 'text-[var(--velora-ocean)]'
                   : item.tone === 'good'
-                  ? 'text-[#E6324B] dark:text-[#38BDF8]'
-                  : 'text-[#1F1926] dark:text-[#F6F3F8]'
+                  ? 'text-[var(--velora-coral)]'
+                  : 'text-[var(--velora-ink)]'
               }`}
             >
               {item.value}
             </div>
-            <div className="mt-1.5 text-xs text-[#6E5F73] dark:text-[#8E7E94]">{item.sub}</div>
+            <div className="mt-1 text-xs text-[var(--velora-ink-muted)]">{item.sub}</div>
           </button>
         ))}
       </div>
 
       {/* Charts Row 1: Monthly Sales Trend + Channel Mix */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
         {widgets.trends && (
-          <div className="lg:col-span-2 p-5 rounded-xl bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E]">
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <h2 className="text-sm font-bold text-[#1F1926] dark:text-[#F6F3F8]">Monthly Sales Revenue Trend</h2>
-                <p className="text-xs text-[#6E5F73] dark:text-[#8E7E94]">Posted invoice revenue split by trade channel</p>
-              </div>
+          <ERPFormSection
+            stepNumber={1}
+            title="Monthly Sales Revenue Trend"
+            subtitle="Posted invoice revenue split by trade channel"
+            tone="coral"
+            className="lg:col-span-2"
+            rightSlot={
               <button
                 type="button"
                 onClick={() => onNavigate('/analytics/percentages')}
-                className="text-xs font-medium text-[#E6324B] dark:text-[#38BDF8] hover:underline whitespace-nowrap"
+                className="text-xs font-semibold text-[var(--velora-coral)] hover:underline whitespace-nowrap"
               >
                 50 Percentage KPIs
               </button>
-            </div>
+            }
+          >
             <div className="h-64">
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={data.monthlyTrends}>
@@ -258,20 +260,24 @@ export function ExecutiveDashboard({ onNavigate }: { onNavigate: (route: string)
                       fontSize: 12,
                     }}
                   />
-                  <Area type="monotone" dataKey="domestic_inr" stackId="1" stroke="#C81E45" fill="#C81E45" fillOpacity={0.25} name="Domestic" />
-                  <Area type="monotone" dataKey="export_inr" stackId="1" stroke="#189AB4" fill="#189AB4" fillOpacity={0.25} name="Export" />
-                  <Area type="monotone" dataKey="govt_inr" stackId="1" stroke="#D9468F" fill="#D9468F" fillOpacity={0.25} name="Government" />
+                  <Area type="monotone" dataKey="domestic_inr" stackId="1" stroke="#E6324B" fill="#E6324B" fillOpacity={0.25} name="Domestic" />
+                  <Area type="monotone" dataKey="export_inr" stackId="1" stroke="#167FA8" fill="#167FA8" fillOpacity={0.25} name="Export" />
+                  <Area type="monotone" dataKey="govt_inr" stackId="1" stroke="#ED356D" fill="#ED356D" fillOpacity={0.25} name="Government" />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
-          </div>
+          </ERPFormSection>
         )}
 
         {widgets.channels && (
-          <div className="p-5 rounded-xl bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] flex flex-col">
-            <h2 className="text-sm font-bold text-[#1F1926] dark:text-[#F6F3F8]">Domestic · Export · Govt Mix</h2>
-            <p className="text-xs text-[#6E5F73] dark:text-[#8E7E94]">Share of invoiced revenue</p>
-            <div className="h-48 mt-2">
+          <ERPFormSection
+            stepNumber={2}
+            title="Domestic · Export · Govt Mix"
+            subtitle="Share of invoiced revenue"
+            tone="ocean"
+            bodyClassName="flex flex-col"
+          >
+            <div className="h-48">
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
                   <Pie data={data.channelMix} dataKey="valueInr" nameKey="channel" innerRadius={48} outerRadius={76} paddingAngle={3}>
@@ -286,40 +292,41 @@ export function ExecutiveDashboard({ onNavigate }: { onNavigate: (route: string)
                 </PieChart>
               </ResponsiveContainer>
             </div>
-            <div className="mt-auto space-y-2 pt-2 border-t border-[#EBDCE2] dark:border-[#2D293E]">
+            <div className="mt-2 space-y-2 pt-2 border-t border-[var(--velora-border)]">
               {data.channelMix.map((c, idx) => (
                 <div key={c.channel} className="flex items-center justify-between text-xs">
-                  <span className="flex items-center gap-2 text-[#3B3042] dark:text-[#C5B9CE]">
+                  <span className="flex items-center gap-2 text-[var(--velora-ink-secondary)]">
                     <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ backgroundColor: CHANNEL_COLORS[idx % CHANNEL_COLORS.length] }} />
                     <span>{c.channel}</span>
                   </span>
-                  <span className="font-mono tabular-nums font-semibold text-[#1F1926] dark:text-[#F6F3F8]">
+                  <span className="font-mono tabular-nums font-semibold text-[var(--velora-ink)]">
                     {formatINR(c.valueInr, numberMode)} · {formatPercentage(c.sharePct)}
                   </span>
                 </div>
               ))}
             </div>
-          </div>
+          </ERPFormSection>
         )}
       </div>
 
       {/* Bally Jute Mill Sales vs Receivables & Product Performance */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {widgets.receivables && (
-          <div className="p-5 rounded-xl bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E]">
-            <div className="flex items-center justify-between mb-4">
-              <div>
-                <h2 className="text-sm font-bold text-[#1F1926] dark:text-[#F6F3F8]">Bally Jute Mill Sales vs Receivables</h2>
-                <p className="text-xs text-[#6E5F73] dark:text-[#8E7E94]">Invoiced revenue vs open customer receivables</p>
-              </div>
+          <ERPFormSection
+            stepNumber={3}
+            title="Bally Jute Mill Sales vs Receivables"
+            subtitle="Invoiced revenue vs open customer receivables"
+            tone="rose"
+            rightSlot={
               <button
                 type="button"
                 onClick={() => onNavigate('/inventory/bales')}
-                className="text-xs font-medium text-[#E6324B] dark:text-[#38BDF8] hover:underline"
+                className="text-xs font-semibold text-[var(--velora-coral)] hover:underline"
               >
                 Bale Register
               </button>
-            </div>
+            }
+          >
             <div className="h-56">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={data.millPerformance}>
@@ -330,89 +337,101 @@ export function ExecutiveDashboard({ onNavigate }: { onNavigate: (route: string)
                     formatter={(val: unknown) => formatINR(Number(val), numberMode)}
                     contentStyle={{ backgroundColor: tooltipBg, borderColor: gridColor, fontSize: 12 }}
                   />
-                  <Bar dataKey="sales_inr" fill="#C81E45" name="Invoiced Sales" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="outstanding_inr" fill="#189AB4" name="Outstanding AR" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="sales_inr" fill="#E6324B" name="Invoiced Sales" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="outstanding_inr" fill="#167FA8" name="Outstanding AR" radius={[4, 4, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>
-          </div>
+          </ERPFormSection>
         )}
 
         {widgets.products && (
-          <div className="p-5 rounded-xl bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E]">
-            <div className="flex items-center justify-between mb-3">
-              <div>
-                <h2 className="text-sm font-bold text-[#1F1926] dark:text-[#F6F3F8]">Jute Product Line Performance</h2>
-                <p className="text-xs text-[#6E5F73] dark:text-[#8E7E94]">Top billed jute SKUs by tonnage &amp; revenue</p>
-              </div>
+          <ERPFormSection
+            stepNumber={4}
+            title="Jute Product Line Performance"
+            subtitle="Top billed jute SKUs by tonnage & revenue"
+            tone="lavender"
+            rightSlot={
               <button
                 type="button"
                 onClick={() => onNavigate('/jute/workbench')}
-                className="text-xs font-medium text-[#E6324B] dark:text-[#38BDF8] hover:underline"
+                className="text-xs font-semibold text-[var(--velora-ocean)] hover:underline"
               >
                 Jute Desk
               </button>
-            </div>
+            }
+          >
             <div className="overflow-x-auto">
               <table className="w-full text-xs">
                 <thead>
-                  <tr className="border-b border-[#EBDCE2] dark:border-[#2D293E] text-[11px] uppercase text-[#6E5F73]">
+                  <tr className="border-b border-[var(--velora-border)] text-[11px] uppercase text-[var(--velora-ink-muted)]">
                     <th className="py-2 text-left font-semibold">SKU / Product</th>
                     <th className="py-2 text-left font-semibold">Category</th>
                     <th className="py-2 text-right font-semibold">Billed MT</th>
                     <th className="py-2 text-right font-semibold">Sales Value</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#F3E7EC] dark:divide-[#2D293E]/80">
+                <tbody className="divide-y divide-[var(--velora-border)]/60">
                   {data.productPerformance.map((p) => (
                     <tr key={p.id}>
-                      <td className="py-2.5 pr-2 font-medium text-[#1F1926] dark:text-[#F6F3F8]">
+                      <td className="py-2 pr-2 font-medium text-[var(--velora-ink)]">
                         {p.name}
-                        <span className="ml-1.5 font-mono text-[10px] text-[#8E7E94]">{p.code}</span>
+                        <span className="ml-1.5 font-mono text-[10px] text-[var(--velora-ink-muted)]">{p.code}</span>
                       </td>
-                      <td className="py-2.5 pr-2 text-[#5A4C60] dark:text-[#8E7E94]">{p.category}</td>
-                      <td className="py-2.5 text-right font-mono tabular-nums">{formatQuantity(p.qty_mt)}</td>
-                      <td className="py-2.5 text-right font-mono tabular-nums font-semibold">{formatINR(p.sales_inr, numberMode)}</td>
+                      <td className="py-2 pr-2 text-[var(--velora-ink-muted)]">{p.category}</td>
+                      <td className="py-2 text-right font-mono tabular-nums">{formatQuantity(p.qty_mt)}</td>
+                      <td className="py-2 text-right font-mono tabular-nums font-semibold text-[var(--velora-ink)]">
+                        {formatINR(p.sales_inr, numberMode)}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-          </div>
+          </ERPFormSection>
         )}
       </div>
 
       {/* Customer & Broker Rankings */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         {widgets.customers && (
-          <div className="p-5 rounded-xl bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E]">
-            <div className="flex items-center justify-between mb-3">
-              <h2 className="text-sm font-bold text-[#1F1926] dark:text-[#F6F3F8]">Top Customer Accounts</h2>
+          <ERPFormSection
+            stepNumber={5}
+            title="Top Customer Accounts"
+            tone="coral"
+            rightSlot={
               <button
                 type="button"
                 onClick={() => onNavigate('/master/customers')}
-                className="text-xs font-medium text-[#E6324B] dark:text-[#38BDF8] hover:underline"
+                className="text-xs font-semibold text-[var(--velora-coral)] hover:underline"
               >
                 All Customers
               </button>
-            </div>
+            }
+          >
             <div className="overflow-x-auto">
               <table className="w-full text-xs">
                 <thead>
-                  <tr className="border-b border-[#EBDCE2] dark:border-[#2D293E] text-[11px] uppercase text-[#6E5F73]">
+                  <tr className="border-b border-[var(--velora-border)] text-[11px] uppercase text-[var(--velora-ink-muted)]">
                     <th className="py-2 text-left font-semibold">Customer</th>
                     <th className="py-2 text-left font-semibold">Channel</th>
                     <th className="py-2 text-right font-semibold">Billed</th>
                     <th className="py-2 text-right font-semibold">Outstanding</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#F3E7EC] dark:divide-[#2D293E]/80">
+                <tbody className="divide-y divide-[var(--velora-border)]/60">
                   {data.customerPerformance.map((c) => (
                     <tr key={c.id}>
-                      <td className="py-2.5 pr-2 font-medium text-[#1F1926] dark:text-[#F6F3F8]">{c.name}</td>
-                      <td className="py-2.5 pr-2 text-[#6E5F73] dark:text-[#8E7E94]">{c.segment}</td>
-                      <td className="py-2.5 text-right font-mono tabular-nums font-semibold">{formatINR(c.sales_inr, numberMode)}</td>
-                      <td className={`py-2.5 text-right font-mono tabular-nums ${c.outstanding_inr > 0 ? 'text-[#189AB4] dark:text-amber-400 font-semibold' : 'text-[#8E7E94]'}`}>
+                      <td className="py-2 pr-2 font-medium text-[var(--velora-ink)]">{c.name}</td>
+                      <td className="py-2 pr-2 text-[var(--velora-ink-muted)]">{c.segment}</td>
+                      <td className="py-2 text-right font-mono tabular-nums font-semibold text-[var(--velora-ink)]">
+                        {formatINR(c.sales_inr, numberMode)}
+                      </td>
+                      <td
+                        className={`py-2 text-right font-mono tabular-nums ${
+                          c.outstanding_inr > 0 ? 'text-[var(--velora-ocean)] font-semibold' : 'text-[var(--velora-ink-muted)]'
+                        }`}
+                      >
                         {formatINR(c.outstanding_inr, numberMode)}
                       </td>
                     </tr>
@@ -420,44 +439,49 @@ export function ExecutiveDashboard({ onNavigate }: { onNavigate: (route: string)
                 </tbody>
               </table>
             </div>
-          </div>
+          </ERPFormSection>
         )}
 
         {widgets.brokers && (
-          <div className="p-5 rounded-xl bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E]">
-            <div className="flex items-center justify-between mb-3">
-              <h2 className="text-sm font-bold text-[#1F1926] dark:text-[#F6F3F8]">Broker Contract Performance</h2>
+          <ERPFormSection
+            stepNumber={6}
+            title="Broker Contract Performance"
+            tone="ocean"
+            rightSlot={
               <button
                 type="button"
                 onClick={() => onNavigate('/brokerage/settlements')}
-                className="text-xs font-medium text-[#E6324B] dark:text-[#38BDF8] hover:underline"
+                className="text-xs font-semibold text-[var(--velora-ocean)] hover:underline"
               >
                 Brokerage Ledger
               </button>
-            </div>
+            }
+          >
             <div className="overflow-x-auto">
               <table className="w-full text-xs">
                 <thead>
-                  <tr className="border-b border-[#EBDCE2] dark:border-[#2D293E] text-[11px] uppercase text-[#6E5F73]">
+                  <tr className="border-b border-[var(--velora-border)] text-[11px] uppercase text-[var(--velora-ink-muted)]">
                     <th className="py-2 text-left font-semibold">Broker Firm</th>
                     <th className="py-2 text-right font-semibold">Booked MT</th>
                     <th className="py-2 text-right font-semibold">Delivered MT</th>
                     <th className="py-2 text-right font-semibold">Contract Value</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#F3E7EC] dark:divide-[#2D293E]/80">
+                <tbody className="divide-y divide-[var(--velora-border)]/60">
                   {data.brokerPerformance.map((b) => (
                     <tr key={b.id}>
-                      <td className="py-2.5 pr-2 font-medium text-[#1F1926] dark:text-[#F6F3F8]">{b.name}</td>
-                      <td className="py-2.5 text-right font-mono tabular-nums">{formatQuantity(b.contracted_qty_mt)}</td>
-                      <td className="py-2.5 text-right font-mono tabular-nums text-[#E6324B] dark:text-[#38BDF8]">{formatQuantity(b.delivered_qty_mt)}</td>
-                      <td className="py-2.5 text-right font-mono tabular-nums font-semibold">{formatINR(b.contract_value_inr, numberMode)}</td>
+                      <td className="py-2 pr-2 font-medium text-[var(--velora-ink)]">{b.name}</td>
+                      <td className="py-2 text-right font-mono tabular-nums">{formatQuantity(b.contracted_qty_mt)}</td>
+                      <td className="py-2 text-right font-mono tabular-nums text-[var(--velora-coral)]">{formatQuantity(b.delivered_qty_mt)}</td>
+                      <td className="py-2 text-right font-mono tabular-nums font-semibold text-[var(--velora-ink)]">
+                        {formatINR(b.contract_value_inr, numberMode)}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
-          </div>
+          </ERPFormSection>
         )}
       </div>
     </div>

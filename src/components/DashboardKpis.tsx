@@ -24,6 +24,25 @@ interface DashboardKpisProps {
   pendingCount?: number;
 }
 
+const KPI_CARD_THEMES = [
+  {
+    card: 'border-[#E6324B]/25 bg-[var(--velora-surface)]',
+    iconBox: 'bg-[var(--velora-rose-tint)] text-[var(--velora-coral)] border border-[#E6324B]/20',
+  },
+  {
+    card: 'border-[#167FA8]/25 bg-[var(--velora-surface)]',
+    iconBox: 'bg-[var(--velora-cyan-tint)] text-[var(--velora-ocean)] border border-[#167FA8]/20',
+  },
+  {
+    card: 'border-[#ED356D]/25 bg-[var(--velora-surface)]',
+    iconBox: 'bg-[#FFF0F6] dark:bg-[#2B1726] text-[var(--velora-rose)] border border-[#ED356D]/20',
+  },
+  {
+    card: 'border-[#967FAE]/30 bg-[var(--velora-surface)]',
+    iconBox: 'bg-[var(--velora-lavender-tint)] text-[var(--velora-lavender)] border border-[#967FAE]/25',
+  },
+];
+
 export function DashboardKpis({
   cards,
   items,
@@ -36,48 +55,49 @@ export function DashboardKpis({
   pendingCount,
 }: DashboardKpisProps) {
   const displayItems = items || cards;
-  // If explicit items/cards array provided, render those
   if (displayItems && displayItems.length > 0) {
     return (
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-        {displayItems.map((c, i) => (
-          <div
-            key={i}
-            className="p-3.5 rounded-xl bg-white/90 dark:bg-[#1A1824]/90 border border-[#EBDCE2] dark:border-[#2D293E] shadow-2xs flex items-center justify-between gap-3"
-          >
-            <div>
-              <div className="text-[11px] font-medium text-[#6E5F73] dark:text-[#A99BB0] uppercase tracking-wider">
-                {c.label}
-              </div>
-              <div className="mt-0.5 text-lg font-bold font-mono text-[#1F1926] dark:text-white tabular-nums">
-                {c.value}
-              </div>
-              {(c.subtext || c.sublabel) && (
-                <div className="text-[10px] text-[#8E7E94] dark:text-[#7C6E83] mt-0.5">
-                  {c.subtext || c.sublabel}
+        {displayItems.map((c, i) => {
+          const t = KPI_CARD_THEMES[i % KPI_CARD_THEMES.length];
+          return (
+            <div
+              key={i}
+              className={`p-3 rounded-lg border shadow-2xs flex items-center justify-between gap-2.5 ${t.card}`}
+            >
+              <div className="min-w-0">
+                <div className="text-[10.5px] font-semibold text-[var(--velora-ink-muted)] uppercase tracking-wider truncate">
+                  {c.label}
                 </div>
-              )}
+                <div className="mt-0.5 text-base font-bold font-mono text-[var(--velora-ink-strong)] tabular-nums truncate">
+                  {c.value}
+                </div>
+                {(c.subtext || c.sublabel) && (
+                  <div className="text-[10px] text-[var(--velora-ink-muted)] mt-0.5 truncate">
+                    {c.subtext || c.sublabel}
+                  </div>
+                )}
+              </div>
+              <div className={`p-2 rounded-md shrink-0 ${t.iconBox}`}>
+                {React.isValidElement(c.icon) ? (
+                  c.icon
+                ) : c.icon === 'quantity' ? (
+                  <Package className="w-4 h-4" />
+                ) : c.icon === 'value' ? (
+                  <IndianRupee className="w-4 h-4" />
+                ) : c.icon === 'status' ? (
+                  <CheckCircle2 className="w-4 h-4" />
+                ) : (
+                  <FileSpreadsheet className="w-4 h-4" />
+                )}
+              </div>
             </div>
-            <div className="p-2 rounded-lg bg-[#FAF0F3] dark:bg-[#252134] text-[#E6324B] dark:text-[#38BDF8] shrink-0">
-              {React.isValidElement(c.icon) ? (
-                c.icon
-              ) : c.icon === 'quantity' ? (
-                <Package className="w-4 h-4" />
-              ) : c.icon === 'value' ? (
-                <IndianRupee className="w-4 h-4" />
-              ) : c.icon === 'status' ? (
-                <CheckCircle2 className="w-4 h-4" />
-              ) : (
-                <FileSpreadsheet className="w-4 h-4" />
-              )}
-            </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     );
   }
 
-  // Otherwise construct standard 4-card metric grid
   const standardCards: DashboardKpiCardItem[] = [];
 
   if (totalRecords !== undefined) {
@@ -120,37 +140,40 @@ export function DashboardKpis({
 
   return (
     <div className={`grid grid-cols-2 md:grid-cols-${Math.min(4, Math.max(2, standardCards.length))} gap-3`}>
-      {standardCards.map((c, i) => (
-        <div
-          key={i}
-          className="p-3.5 rounded-xl bg-white/90 dark:bg-[#1A1824]/90 border border-[#EBDCE2] dark:border-[#2D293E] shadow-2xs flex items-center justify-between gap-3"
-        >
-          <div>
-            <div className="text-[11px] font-medium text-[#6E5F73] dark:text-[#A99BB0] uppercase tracking-wider">
-              {c.label}
-            </div>
-            <div className="mt-0.5 text-lg font-bold font-mono text-[#1F1926] dark:text-white tabular-nums">
-              {c.value}
-            </div>
-            {c.sublabel && (
-              <div className="text-[10px] text-[#8E7E94] dark:text-[#7C6E83] mt-0.5">
-                {c.sublabel}
+      {standardCards.map((c, i) => {
+        const t = KPI_CARD_THEMES[i % KPI_CARD_THEMES.length];
+        return (
+          <div
+            key={i}
+            className={`p-3 rounded-lg border shadow-2xs flex items-center justify-between gap-2.5 ${t.card}`}
+          >
+            <div className="min-w-0">
+              <div className="text-[10.5px] font-semibold text-[var(--velora-ink-muted)] uppercase tracking-wider truncate">
+                {c.label}
               </div>
-            )}
+              <div className="mt-0.5 text-base font-bold font-mono text-[var(--velora-ink-strong)] tabular-nums truncate">
+                {c.value}
+              </div>
+              {c.sublabel && (
+                <div className="text-[10px] text-[var(--velora-ink-muted)] mt-0.5 truncate">
+                  {c.sublabel}
+                </div>
+              )}
+            </div>
+            <div className={`p-2 rounded-md shrink-0 ${t.iconBox}`}>
+              {c.icon === 'quantity' ? (
+                <Package className="w-4 h-4" />
+              ) : c.icon === 'value' ? (
+                <IndianRupee className="w-4 h-4" />
+              ) : c.icon === 'status' ? (
+                <CheckCircle2 className="w-4 h-4" />
+              ) : (
+                <Layers className="w-4 h-4" />
+              )}
+            </div>
           </div>
-          <div className="p-2 rounded-lg bg-[#FAF0F3] dark:bg-[#252134] text-[#E6324B] dark:text-[#38BDF8] shrink-0">
-            {c.icon === 'quantity' ? (
-              <Package className="w-4 h-4" />
-            ) : c.icon === 'value' ? (
-              <IndianRupee className="w-4 h-4" />
-            ) : c.icon === 'status' ? (
-              <CheckCircle2 className="w-4 h-4" />
-            ) : (
-              <Layers className="w-4 h-4" />
-            )}
-          </div>
-        </div>
-      ))}
+        );
+      })}
     </div>
   );
 }

@@ -171,10 +171,10 @@ export function BaleManagementPage() {
       {/* Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-[#1F1926] dark:text-white tracking-tight">
+          <h1 className="text-xl font-bold text-[var(--velora-ink-strong)] tracking-tight">
             Bale Management &amp; Barcode / QR Register
           </h1>
-          <p className="text-xs text-[#6E5F73] dark:text-[#8E7E94] mt-0.5">
+          <p className="text-xs text-[var(--velora-ink-muted)] mt-0.5">
             Bally Jute Company Limited · Unique bale serialization, automatic Net KG &amp; Avg Bag Weight (g), Godown bin allocation, and printable bale tags
           </p>
         </div>
@@ -183,16 +183,16 @@ export function BaleManagementPage() {
           <button
             type="button"
             onClick={() => setDrawer({ open: true, mode: 'create', record: null })}
-            className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#E6324B] hover:bg-[#C81E45] text-white text-xs font-semibold whitespace-nowrap"
+            className="velora-btn-primary"
           >
-            <Plus className="w-4 h-4" />
+            <Plus className="w-3.5 h-3.5" />
             <span>New Bale Entry</span>
           </button>
         )}
       </div>
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-3">
         {[
           { label: 'Total Registered Bales', value: formatQuantity(summary.totalBales, 'Bales', 0), sub: 'Active FY 2026-27 register' },
           { label: 'Ready in Godown', value: formatQuantity(summary.readyInGodown, 'Bales', 0), sub: 'Packed / Approved / In Godown' },
@@ -200,10 +200,10 @@ export function BaleManagementPage() {
           { label: 'Total Net Finished Stock', value: `${summary.totalNetMt} MT`, sub: 'Computed from Gross − Tare' },
           { label: 'Mean Bag Weight', value: `${summary.avgBagWtG} g`, sub: 'Weighted average across bales' },
         ].map((k) => (
-          <div key={k.label} className="p-4 rounded-xl bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E]">
-            <div className="text-[11px] font-semibold uppercase tracking-wide text-[#6E5F73] dark:text-[#8E7E94]">{k.label}</div>
-            <div className="mt-1 text-xl font-bold font-mono tabular-nums text-[#1F1926] dark:text-white">{k.value}</div>
-            <div className="mt-0.5 text-[11px] text-[#6E5F73] dark:text-[#8E7E94]">{k.sub}</div>
+          <div key={k.label} className="p-3.5 rounded-lg bg-[var(--velora-surface)] border border-[var(--velora-border)] shadow-2xs">
+            <div className="text-[11px] font-semibold uppercase tracking-wide text-[var(--velora-ink-muted)]">{k.label}</div>
+            <div className="mt-1 text-lg font-bold font-mono tabular-nums text-[var(--velora-ink-strong)]">{k.value}</div>
+            <div className="mt-0.5 text-[11px] text-[var(--velora-ink-muted)]">{k.sub}</div>
           </div>
         ))}
       </div>
@@ -218,11 +218,7 @@ export function BaleManagementPage() {
               key={st}
               type="button"
               onClick={() => setStageFilter(st)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
-                active
-                  ? 'bg-[#E6324B] text-white'
-                  : 'bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] text-[#3B3042] dark:text-[#C5B9CE] hover:bg-[#FAF0F3] dark:hover:bg-[#252134]'
-              }`}
+              className={active ? 'velora-btn-primary' : 'velora-btn-outline'}
             >
               {st === 'ALL' ? 'All Bales' : st} <span className="font-mono opacity-80">({count})</span>
             </button>
@@ -285,14 +281,15 @@ export function BaleManagementPage() {
 
       {/* Printable Bale Identification Label Modal */}
       {labelBale && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
-          <div className="w-full max-w-lg bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#352F47] rounded-xl shadow-2xl overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-[#EBDCE2] dark:border-[#2D293E] flex items-center justify-between no-print">
-              <div className="flex items-center gap-2 text-sm font-bold text-[#1F1926] dark:text-white">
-                <Barcode className="w-4 h-4 text-[#E6324B] dark:text-[#38BDF8]" />
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="w-full max-w-lg bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-xl shadow-2xl overflow-hidden">
+            <div className="h-1 w-full feather-accent-bar no-print" />
+            <div className="px-5 py-3 border-b border-[var(--velora-border)] flex items-center justify-between no-print">
+              <div className="flex items-center gap-2 text-sm font-bold text-[var(--velora-ink-strong)]">
+                <Barcode className="w-4 h-4 text-[var(--velora-coral)]" />
                 <span>Printable Bale Identification Tag</span>
               </div>
-              <button type="button" onClick={() => setLabelBale(null)} className="text-[#8E7E94] hover:text-[#5A4C60]">
+              <button type="button" onClick={() => setLabelBale(null)} className="text-[var(--velora-ink-muted)] hover:text-[var(--velora-ink)]">
                 <X className="w-4 h-4" />
               </button>
             </div>
@@ -406,18 +403,18 @@ export function BaleManagementPage() {
               </div>
             </div>
 
-            <div className="px-5 py-3 border-t border-[#EBDCE2] dark:border-[#2D293E] bg-[#FDF6F7] dark:bg-[#131715] flex justify-end gap-2 no-print">
+            <div className="px-5 py-3 border-t border-[var(--velora-border)] bg-[var(--velora-surface-tint)] flex justify-end gap-2 no-print">
               <button
                 type="button"
                 onClick={() => setLabelBale(null)}
-                className="px-3.5 py-1.5 rounded-lg border border-[#E5D5DC] dark:border-stone-700 text-xs font-medium"
+                className="velora-btn-outline"
               >
                 Close
               </button>
               <button
                 type="button"
                 onClick={() => window.print()}
-                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#E6324B] hover:bg-[#C81E45] text-white text-xs font-semibold"
+                className="velora-btn-primary"
               >
                 <Printer className="w-3.5 h-3.5" />
                 <span>Print Bale Label</span>

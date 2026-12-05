@@ -1,5 +1,24 @@
 import React, { useEffect, useState, useMemo } from 'react';
-import { Calculator, RefreshCw, Save, Search, Upload, Plus, Edit, Eye, Trash2, FileSpreadsheet, Layers, TrendingUp, Filter } from 'lucide-react';
+import {
+  Calculator,
+  RefreshCw,
+  Save,
+  Search,
+  Upload,
+  Edit,
+  Eye,
+  Trash2,
+  FileSpreadsheet,
+  Layers,
+  TrendingUp,
+  Filter,
+  FileText,
+  Truck,
+  Package,
+  ShieldCheck,
+  Receipt,
+  Scale,
+} from 'lucide-react';
 import { apiGet, apiPost, apiPut, apiDelete } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { formatINR, roundDecimal } from '../../shared/formatters';
@@ -7,14 +26,17 @@ import { DashboardHeader } from '../../components/DashboardHeader';
 import { DashboardKpis } from '../../components/DashboardKpis';
 import { EnterpriseTable, type TableColumnDef } from '../../components/EnterpriseTable';
 import { IntegratedEntryModal } from '../../components/IntegratedEntryModal';
+import { ERPFinancialSummary, ERPFormSection, ErpBadge } from '../../components/ErpFormPrimitives';
 import {
   F11LookupModal,
   F11TriggerInput,
   FieldRow,
   MavericShellCard,
+  calcInputCls,
   inputCls,
   lastDayOfMonthIso,
   monoInputCls,
+  readOnlyInputCls,
   toDisplayDate,
   useMavericLookups,
   type LookupColumn,
@@ -90,13 +112,9 @@ export function WayBillPage() {
       label: 'Status',
       render: (r) =>
         r.waybill_no ? (
-          <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
-            Generated
-          </span>
+          <ErpBadge tone="success">Generated</ErpBadge>
         ) : (
-          <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300">
-            Pending
-          </span>
+          <ErpBadge tone="warning">Pending</ErpBadge>
         ),
     },
   ], []);
@@ -118,7 +136,7 @@ export function WayBillPage() {
         isRefreshing={busy}
         rightSlot={
           <a
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-stone-300 dark:border-stone-700 hover:bg-stone-100 dark:hover:bg-stone-800 text-xs font-semibold text-stone-700 dark:text-stone-300 transition-colors"
+            className="velora-btn-outline h-8 px-3 text-xs"
             href="https://ewaybillgst.gov.in/"
             target="_blank"
             rel="noreferrer"
@@ -206,36 +224,44 @@ export function WayBillPage() {
         busy={busy}
         disabled={formMode === 'view'}
       >
-        <fieldset disabled={formMode === 'view'} className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-            <FieldRow label="Tax Invoice No" required className="md:col-span-6">
-              <input
-                className={monoInputCls}
-                value={taxInvNo}
-                onChange={(e) => {
-                  setIsDirty(true);
-                  setTaxInvNo(e.target.value);
-                }}
-                placeholder="e.g. EXP/26-27/0001 or GH/26-27/0430"
-              />
-            </FieldRow>
-            <FieldRow label="WayBill No (12 Digits)" required className="md:col-span-6">
-              <input
-                className={monoInputCls}
-                value={waybillNo}
-                aria-label="e-Way Bill number"
-                inputMode="numeric"
-                maxLength={12}
-                pattern="[0-9]{12}"
-                required
-                onChange={(e) => {
-                  setIsDirty(true);
-                  setWaybillNo(e.target.value);
-                }}
-                placeholder="Enter 12-digit E-Way Bill No."
-              />
-            </FieldRow>
-          </div>
+        <fieldset disabled={formMode === 'view'} className="space-y-3">
+          <ERPFormSection
+            stepNumber={1}
+            title="GST e-Way Bill Mapping"
+            subtitle="Link 12-digit GST portal WayBill number against dispatched Tax Invoice"
+            tone="coral"
+            icon={<Truck className="w-3.5 h-3.5 text-[var(--velora-coral)]" />}
+          >
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end">
+              <FieldRow label="Tax Invoice No" required className="md:col-span-6">
+                <input
+                  className={monoInputCls}
+                  value={taxInvNo}
+                  onChange={(e) => {
+                    setIsDirty(true);
+                    setTaxInvNo(e.target.value);
+                  }}
+                  placeholder="e.g. EXP/26-27/0001 or GH/26-27/0430"
+                />
+              </FieldRow>
+              <FieldRow label="WayBill No (12 Digits)" required className="md:col-span-6">
+                <input
+                  className={monoInputCls}
+                  value={waybillNo}
+                  aria-label="e-Way Bill number"
+                  inputMode="numeric"
+                  maxLength={12}
+                  pattern="[0-9]{12}"
+                  required
+                  onChange={(e) => {
+                    setIsDirty(true);
+                    setWaybillNo(e.target.value);
+                  }}
+                  placeholder="Enter 12-digit E-Way Bill No."
+                />
+              </FieldRow>
+            </div>
+          </ERPFormSection>
         </fieldset>
       </IntegratedEntryModal>
     </div>
@@ -303,68 +329,87 @@ export function ContractUploadPage() {
       title="ContractUpload"
       subtitle="Batch import Sales Contracts from CSV file or spreadsheet paste directly into Bally Jute Sales Contract register."
     >
-      <div className="space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <label className="inline-flex items-center gap-2 px-3 py-2 rounded-lg border border-[#DFCED6] dark:border-[#352F47] text-xs font-semibold cursor-pointer hover:bg-[#FAF4F6] dark:hover:bg-[#252134]">
-            <Upload className="w-3.5 h-3.5 text-[#189AB4]" />
-            <span>Load .CSV File</span>
-            <input type="file" accept=".csv,.txt" onChange={handleFile} className="hidden" />
-          </label>
-          <button
-            type="button"
-            disabled={busy || previewRows.length === 0}
-            onClick={() => void handleUpload()}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#E6324B] hover:bg-[#C81E45] text-white text-xs font-semibold disabled:opacity-50"
-          >
-            <Upload className="w-3.5 h-3.5" /> Upload {previewRows.length} Contract(s)
-          </button>
-        </div>
+      <div className="space-y-3">
+        <ERPFormSection
+          stepNumber={1}
+          title="CSV Contract Batch Input"
+          subtitle="Load .csv spreadsheet or paste structured contract lines"
+          tone="coral"
+          icon={<Upload className="w-3.5 h-3.5 text-[var(--velora-coral)]" />}
+          rightSlot={
+            <div className="flex flex-wrap items-center gap-2">
+              <label className="velora-btn-outline h-8 px-3 text-xs cursor-pointer">
+                <Upload className="w-3.5 h-3.5 text-[var(--velora-ocean)]" />
+                <span>Load .CSV File</span>
+                <input type="file" accept=".csv,.txt" onChange={handleFile} className="hidden" />
+              </label>
+              <button
+                type="button"
+                disabled={busy || previewRows.length === 0}
+                onClick={() => void handleUpload()}
+                className="velora-btn-primary h-8 px-3.5 text-xs disabled:opacity-50"
+              >
+                <Upload className="w-3.5 h-3.5" /> Upload {previewRows.length} Contract(s)
+              </button>
+            </div>
+          }
+        >
+          <div className="space-y-2.5">
+            <FieldRow label="CSV Data (our_contract_no, party_contract_no, contract_date, sale_type, party_name, quality_name, quantity_mt, rate_per_mt)">
+              <textarea
+                rows={5}
+                className={`${monoInputCls} !h-auto py-1.5 leading-relaxed`}
+                value={csvText}
+                onChange={(e) => setCsvText(e.target.value)}
+              />
+            </FieldRow>
 
-        <FieldRow label="CSV Data (our_contract_no, party_contract_no, contract_date, sale_type, party_name, quality_name, quantity_mt, rate_per_mt)">
-          <textarea
-            rows={5}
-            className={`${monoInputCls} leading-relaxed`}
-            value={csvText}
-            onChange={(e) => setCsvText(e.target.value)}
-          />
-        </FieldRow>
-
-        {resultMsg && (
-          <div className="px-3.5 py-2.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-xs font-semibold text-emerald-800 dark:text-emerald-200">
-            {resultMsg}
+            {resultMsg && (
+              <div className="px-3 py-2 rounded-md bg-[var(--velora-cyan-tint)] border border-[#167FA8]/30 text-xs font-semibold text-[var(--velora-ocean)]">
+                {resultMsg}
+              </div>
+            )}
           </div>
-        )}
+        </ERPFormSection>
 
-        <div className="border border-[#EBDCE2] dark:border-[#2D293E] rounded-lg overflow-x-auto">
-          <table className="w-full text-xs text-left">
-            <thead className="bg-[#FAF4F6] dark:bg-[#232032] text-[#5A4C60] dark:text-[#C5B9CE]">
-              <tr>
-                <th className="px-3 py-2">Our Contract No.</th>
-                <th className="px-3 py-2">Party Contract No.</th>
-                <th className="px-3 py-2">Date</th>
-                <th className="px-3 py-2">Sale Type</th>
-                <th className="px-3 py-2">Party Name</th>
-                <th className="px-3 py-2">Quality</th>
-                <th className="px-3 py-2 text-right">Qty (MT)</th>
-                <th className="px-3 py-2 text-right">Rate/MT</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#F3E7EC] dark:divide-[#252134]">
-              {previewRows.map((r, i) => (
-                <tr key={i}>
-                  <td className="px-3 py-2 font-mono font-semibold text-[#E6324B]">{r.our_contract_no}</td>
-                  <td className="px-3 py-2 font-mono">{r.party_contract_no}</td>
-                  <td className="px-3 py-2 font-mono">{r.contract_date}</td>
-                  <td className="px-3 py-2">{r.sale_type}</td>
-                  <td className="px-3 py-2">{r.party_name}</td>
-                  <td className="px-3 py-2">{r.quality_name}</td>
-                  <td className="px-3 py-2 text-right font-mono">{r.quantity_mt}</td>
-                  <td className="px-3 py-2 text-right font-mono">{r.rate_per_mt}</td>
+        <ERPFormSection
+          stepNumber={2}
+          title="Staged Import Preview"
+          subtitle={`${previewRows.length} contract row(s) ready for register import`}
+          tone="ocean"
+          icon={<FileSpreadsheet className="w-3.5 h-3.5 text-[var(--velora-ocean)]" />}
+        >
+          <div className="border border-[var(--velora-border)] rounded-md overflow-x-auto">
+            <table className="w-full text-xs text-left">
+              <thead className="bg-[var(--velora-surface-tint)] text-[var(--velora-ink-secondary)]">
+                <tr>
+                  <th className="px-3 py-2">Our Contract No.</th>
+                  <th className="px-3 py-2">Party Contract No.</th>
+                  <th className="px-3 py-2">Date</th>
+                  <th className="px-3 py-2">Sale Type</th>
+                  <th className="px-3 py-2">Party Name</th>
+                  <th className="px-3 py-2">Quality</th>
+                  <th className="px-3 py-2 text-right">Qty (MT)</th>
+                  <th className="px-3 py-2 text-right">Rate/MT</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody className="divide-y divide-[var(--velora-border)]">
+                {previewRows.map((r, i) => (
+                  <tr key={i} className="hover:bg-[var(--velora-surface-tint)]">
+                    <td className="px-3 py-1.5 font-mono font-semibold text-[var(--velora-coral)]">{r.our_contract_no}</td>
+                    <td className="px-3 py-1.5 font-mono">{r.party_contract_no}</td>
+                    <td className="px-3 py-1.5 font-mono">{r.contract_date}</td>
+                    <td className="px-3 py-1.5">{r.sale_type}</td>
+                    <td className="px-3 py-1.5">{r.party_name}</td>
+                    <td className="px-3 py-1.5">{r.quality_name}</td>
+                    <td className="px-3 py-1.5 text-right font-mono tabular-nums">{r.quantity_mt}</td>
+                    <td className="px-3 py-1.5 text-right font-mono tabular-nums">{r.rate_per_mt}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </ERPFormSection>
       </div>
     </MavericShellCard>
   );
@@ -605,214 +650,242 @@ export function PcsoOrderEntryPage() {
         disabled={formMode === 'view'}
       >
         <fieldset disabled={formMode === 'view'} className="space-y-3">
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-            <FieldRow label="PCSO No" required className="md:col-span-4">
-              <input
-                className={monoInputCls}
-                value={form.jco_indent_number}
-                onChange={(e) => {
-                  setIsDirty(true);
-                  setForm({ ...form, jco_indent_number: e.target.value });
-                }}
-              />
-            </FieldRow>
-            <FieldRow label="PCSO Date" className="md:col-span-4">
-              <input
-                type="date"
-                className={monoInputCls}
-                value={form.order_date}
-                onChange={(e) => {
-                  setIsDirty(true);
-                  setForm({ ...form, order_date: e.target.value });
-                }}
-              />
-            </FieldRow>
-            <FieldRow label="Quantity" className="md:col-span-4">
-              <input
-                type="number"
-                className={monoInputCls}
-                value={form.allocated_bales}
-                onChange={(e) => {
-                  setIsDirty(true);
-                  setForm({ ...form, allocated_bales: Number(e.target.value) || 0 });
-                }}
-              />
-            </FieldRow>
+          <ERPFormSection
+            stepNumber={1}
+            title="PCSO Indent & Quota Allocation"
+            subtitle="Jute Commissioner indent number, date, and B-Twill bale volume"
+            tone="coral"
+            icon={<FileText className="w-3.5 h-3.5 text-[var(--velora-coral)]" />}
+          >
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
+              <FieldRow label="PCSO No" required className="md:col-span-4">
+                <input
+                  className={monoInputCls}
+                  value={form.jco_indent_number}
+                  onChange={(e) => {
+                    setIsDirty(true);
+                    setForm({ ...form, jco_indent_number: e.target.value });
+                  }}
+                />
+              </FieldRow>
+              <FieldRow label="PCSO Date" className="md:col-span-4">
+                <input
+                  type="date"
+                  className={monoInputCls}
+                  value={form.order_date}
+                  onChange={(e) => {
+                    setIsDirty(true);
+                    setForm({ ...form, order_date: e.target.value });
+                  }}
+                />
+              </FieldRow>
+              <FieldRow label="Quantity (Bales)" className="md:col-span-4">
+                <input
+                  type="number"
+                  className={monoInputCls}
+                  value={form.allocated_bales}
+                  onChange={(e) => {
+                    setIsDirty(true);
+                    setForm({ ...form, allocated_bales: Number(e.target.value) || 0 });
+                  }}
+                />
+              </FieldRow>
+            </div>
+          </ERPFormSection>
 
-            <FieldRow label="Quality" className="md:col-span-8">
-              <F11TriggerInput
-                compactTag
-                value={form.quality_name}
-                onChange={(v) => {
-                  setIsDirty(true);
-                  setForm({ ...form, quality_name: v });
-                }}
-                onOpenLookup={() =>
-                  setLookupModal({
-                    title: 'Jute Quality / Product Master',
-                    rows: (lookups?.products || []) as Array<Record<string, unknown>>,
-                    columns: [
-                      { key: 'code', label: 'Quality ID' },
-                      { key: 'name', label: 'Quality Name' },
-                      { key: 'standard_rate_inr', label: 'Std Rate' },
-                    ],
-                    onSelect: (r) => {
-                      setIsDirty(true);
-                      setForm({
-                        ...form,
-                        product_id: String(r.id),
-                        quality_name: String(r.name),
-                        rate_per_mt_inr: Number(r.standard_rate_inr || 0),
-                      });
-                    },
-                  })
-                }
-              />
-            </FieldRow>
-            <FieldRow label="Quality Type" className="md:col-span-4">
-              <select
-                className={inputCls}
-                value={form.quality_type}
-                onChange={(e) => {
-                  setIsDirty(true);
-                  setForm({ ...form, quality_type: e.target.value });
-                }}
-              >
-                <option value="">--Select--</option>
-                <option value="A">TYPE &apos;A&apos;</option>
-                <option value="B">TYPE &apos;B&apos;</option>
-              </select>
-            </FieldRow>
+          <ERPFormSection
+            stepNumber={2}
+            title="Quality & Commercial Rate"
+            subtitle="Government quality specification and approved rate per MT"
+            tone="ocean"
+            icon={<Package className="w-3.5 h-3.5 text-[var(--velora-ocean)]" />}
+          >
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
+              <FieldRow label="Quality" className="md:col-span-6">
+                <F11TriggerInput
+                  compactTag
+                  value={form.quality_name}
+                  onChange={(v) => {
+                    setIsDirty(true);
+                    setForm({ ...form, quality_name: v });
+                  }}
+                  onOpenLookup={() =>
+                    setLookupModal({
+                      title: 'Jute Quality / Product Master',
+                      rows: (lookups?.products || []) as Array<Record<string, unknown>>,
+                      columns: [
+                        { key: 'code', label: 'Quality ID' },
+                        { key: 'name', label: 'Quality Name' },
+                        { key: 'standard_rate_inr', label: 'Std Rate' },
+                      ],
+                      onSelect: (r) => {
+                        setIsDirty(true);
+                        setForm({
+                          ...form,
+                          product_id: String(r.id),
+                          quality_name: String(r.name),
+                          rate_per_mt_inr: Number(r.standard_rate_inr || 0),
+                        });
+                      },
+                    })
+                  }
+                />
+              </FieldRow>
+              <FieldRow label="Quality Type" className="md:col-span-3">
+                <select
+                  className={inputCls}
+                  value={form.quality_type}
+                  onChange={(e) => {
+                    setIsDirty(true);
+                    setForm({ ...form, quality_type: e.target.value });
+                  }}
+                >
+                  <option value="">--Select--</option>
+                  <option value="A">TYPE &apos;A&apos;</option>
+                  <option value="B">TYPE &apos;B&apos;</option>
+                </select>
+              </FieldRow>
+              <FieldRow label="Price (₹/MT)" className="md:col-span-3">
+                <input
+                  type="number"
+                  step="0.01"
+                  className={monoInputCls}
+                  value={form.rate_per_mt_inr}
+                  onChange={(e) => {
+                    setIsDirty(true);
+                    setForm({ ...form, rate_per_mt_inr: Number(e.target.value) || 0 });
+                  }}
+                />
+              </FieldRow>
+            </div>
+          </ERPFormSection>
 
-            <FieldRow label="Indentor" className="md:col-span-8">
-              <input
-                className={inputCls}
-                value={form.indentor}
-                onChange={(e) => {
-                  setIsDirty(true);
-                  setForm({ ...form, indentor: e.target.value });
-                }}
-              />
-            </FieldRow>
-            <FieldRow label="Jute Linkage" className="md:col-span-4">
-              <input
-                className={inputCls}
-                value={form.jute_linkage}
-                onChange={(e) => {
-                  setIsDirty(true);
-                  setForm({ ...form, jute_linkage: e.target.value });
-                }}
-              />
-            </FieldRow>
-
-            <FieldRow label="Agency" className="md:col-span-8">
-              <input
-                className={inputCls}
-                value={form.agency_name}
-                onChange={(e) => {
-                  setIsDirty(true);
-                  setForm({ ...form, agency_name: e.target.value });
-                }}
-              />
-            </FieldRow>
-            <FieldRow label="Delivery Mode" className="md:col-span-4">
-              <select
-                className={inputCls}
-                value={form.delivery_mode}
-                onChange={(e) => {
-                  setIsDirty(true);
-                  setForm({ ...form, delivery_mode: e.target.value });
-                }}
-              >
-                <option value="">--Select--</option>
-                <option value="Road">Road</option>
-                <option value="Rail">Rail</option>
-                <option value="Coastal">Coastal</option>
-              </select>
-            </FieldRow>
-
-            <FieldRow label="Price (₹/MT)" className="md:col-span-3">
-              <input
-                type="number"
-                step="0.01"
-                className={monoInputCls}
-                value={form.rate_per_mt_inr}
-                onChange={(e) => {
-                  setIsDirty(true);
-                  setForm({ ...form, rate_per_mt_inr: Number(e.target.value) || 0 });
-                }}
-              />
-            </FieldRow>
-            <FieldRow label="Last Date of Despatch" className="md:col-span-4">
-              <input
-                type="date"
-                className={monoInputCls}
-                value={form.delivery_deadline}
-                onChange={(e) => {
-                  setIsDirty(true);
-                  setForm({ ...form, delivery_deadline: e.target.value });
-                }}
-              />
-            </FieldRow>
-            <FieldRow label="Extension Date" className="md:col-span-5">
-              <input
-                type="date"
-                className={monoInputCls}
-                value={form.extension_date}
-                onChange={(e) => {
-                  setIsDirty(true);
-                  setForm({ ...form, extension_date: e.target.value });
-                }}
-              />
-            </FieldRow>
-
-            <FieldRow label="Mill Name" className="md:col-span-12">
-              <input
-                className={inputCls}
-                value={form.mill_name}
-                onChange={(e) => {
-                  setIsDirty(true);
-                  setForm({ ...form, mill_name: e.target.value });
-                }}
-              />
-            </FieldRow>
-            <FieldRow label="Colour Code (Marka)" className="md:col-span-12">
-              <input
-                className={inputCls}
-                value={form.colour_code}
-                onChange={(e) => {
-                  setIsDirty(true);
-                  setForm({ ...form, colour_code: e.target.value });
-                }}
-              />
-            </FieldRow>
-          </div>
+          <ERPFormSection
+            stepNumber={3}
+            title="Indentor, Agency & Dispatch Schedule"
+            subtitle="Procuring agency, jute linkage, delivery mode, deadlines & Marka"
+            tone="rose"
+            icon={<Truck className="w-3.5 h-3.5 text-[var(--velora-rose)]" />}
+          >
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
+              <FieldRow label="Indentor" className="md:col-span-6">
+                <input
+                  className={inputCls}
+                  value={form.indentor}
+                  onChange={(e) => {
+                    setIsDirty(true);
+                    setForm({ ...form, indentor: e.target.value });
+                  }}
+                />
+              </FieldRow>
+              <FieldRow label="Agency" className="md:col-span-6">
+                <input
+                  className={inputCls}
+                  value={form.agency_name}
+                  onChange={(e) => {
+                    setIsDirty(true);
+                    setForm({ ...form, agency_name: e.target.value });
+                  }}
+                />
+              </FieldRow>
+              <FieldRow label="Jute Linkage" className="md:col-span-3">
+                <input
+                  className={inputCls}
+                  value={form.jute_linkage}
+                  onChange={(e) => {
+                    setIsDirty(true);
+                    setForm({ ...form, jute_linkage: e.target.value });
+                  }}
+                />
+              </FieldRow>
+              <FieldRow label="Delivery Mode" className="md:col-span-3">
+                <select
+                  className={inputCls}
+                  value={form.delivery_mode}
+                  onChange={(e) => {
+                    setIsDirty(true);
+                    setForm({ ...form, delivery_mode: e.target.value });
+                  }}
+                >
+                  <option value="">--Select--</option>
+                  <option value="Road">Road</option>
+                  <option value="Rail">Rail</option>
+                  <option value="Coastal">Coastal</option>
+                </select>
+              </FieldRow>
+              <FieldRow label="Last Date of Despatch" className="md:col-span-3">
+                <input
+                  type="date"
+                  className={monoInputCls}
+                  value={form.delivery_deadline}
+                  onChange={(e) => {
+                    setIsDirty(true);
+                    setForm({ ...form, delivery_deadline: e.target.value });
+                  }}
+                />
+              </FieldRow>
+              <FieldRow label="Extension Date" className="md:col-span-3">
+                <input
+                  type="date"
+                  className={monoInputCls}
+                  value={form.extension_date}
+                  onChange={(e) => {
+                    setIsDirty(true);
+                    setForm({ ...form, extension_date: e.target.value });
+                  }}
+                />
+              </FieldRow>
+              <FieldRow label="Mill Name" className="md:col-span-6">
+                <input
+                  className={inputCls}
+                  value={form.mill_name}
+                  onChange={(e) => {
+                    setIsDirty(true);
+                    setForm({ ...form, mill_name: e.target.value });
+                  }}
+                />
+              </FieldRow>
+              <FieldRow label="Colour Code (Marka)" className="md:col-span-6">
+                <input
+                  className={inputCls}
+                  value={form.colour_code}
+                  onChange={(e) => {
+                    setIsDirty(true);
+                    setForm({ ...form, colour_code: e.target.value });
+                  }}
+                />
+              </FieldRow>
+            </div>
+          </ERPFormSection>
         </fieldset>
       </IntegratedEntryModal>
 
       {confirmDelete && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/50 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="bg-white dark:bg-[#1E1B2E] border border-stone-200 dark:border-stone-800 rounded-xl p-6 max-w-md w-full shadow-2xl">
-            <h3 className="text-base font-bold text-stone-900 dark:text-white mb-2">Confirm Delete</h3>
-            <p className="text-xs text-stone-600 dark:text-stone-400 mb-4">
-              Are you sure you want to delete PCSO Order <span className="font-semibold text-rose-600">{String(confirmDelete.jco_indent_number || confirmDelete.id)}</span>? This action cannot be undone.
-            </p>
-            <div className="flex items-center justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setConfirmDelete(null)}
-                className="px-3 py-1.5 rounded-lg border border-stone-300 dark:border-stone-700 text-xs font-semibold text-stone-700 dark:text-stone-300 hover:bg-stone-100 dark:hover:bg-stone-800"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={handleExecuteDelete}
-                disabled={busy}
-                className="px-3 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold disabled:opacity-50"
-              >
-                {busy ? 'Deleting...' : 'Delete Order'}
-              </button>
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-xl max-w-md w-full shadow-2xl overflow-hidden">
+            <div className="h-[3px] w-full feather-accent-bar" />
+            <div className="p-5">
+              <h3 className="text-base font-bold text-[var(--velora-ink-strong)] mb-1.5">Confirm Delete</h3>
+              <p className="text-xs text-[var(--velora-ink-muted)] mb-4">
+                Are you sure you want to delete PCSO Order <span className="font-mono font-bold text-[var(--velora-coral)]">{String(confirmDelete.jco_indent_number || confirmDelete.id)}</span>? This action cannot be undone.
+              </p>
+              <div className="flex items-center justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmDelete(null)}
+                  className="velora-btn-outline h-8 px-3 text-xs"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleExecuteDelete}
+                  disabled={busy}
+                  className="velora-btn-primary h-8 px-3.5 text-xs disabled:opacity-50"
+                >
+                  {busy ? 'Deleting...' : 'Delete Order'}
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -884,123 +957,131 @@ export function IwEntryPage({ mode = 'iw' }: { mode?: 'iw' | 'container' }) {
           : 'Export Container Rent & Cont Reverse billing by IW No. (F11).'
       }
     >
-      <div className="space-y-4">
-        {mode === 'iw' ? (
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-            <FieldRow label="Tax Inv From Date" className="md:col-span-3">
-              <input type="date" className={monoInputCls} value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
-            </FieldRow>
-            <FieldRow label="Tax Inv To Date" className="md:col-span-3">
-              <input type="date" className={monoInputCls} value={toDate} onChange={(e) => setToDate(e.target.value)} />
-            </FieldRow>
-            <FieldRow label="IW No" className="md:col-span-4">
-              <input className={monoInputCls} value={iwNo} onChange={(e) => setIwNo(e.target.value)} />
-            </FieldRow>
-            <div className="md:col-span-2">
-              <button type="button" onClick={() => void load()} className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#189AB4] text-white text-xs font-semibold">
-                <Search className="w-3.5 h-3.5" /> Search
-              </button>
+      <div className="space-y-3">
+        <ERPFormSection
+          stepNumber={1}
+          title={mode === 'iw' ? 'Inward Waybill Filter Criteria' : 'IW Container Rent Lookup'}
+          subtitle="Filter by Tax Invoice date window, IW No, or Invoice No"
+          tone="ocean"
+          icon={<Search className="w-3.5 h-3.5 text-[var(--velora-ocean)]" />}
+        >
+          {mode === 'iw' ? (
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end">
+              <FieldRow label="Tax Inv From Date" className="md:col-span-2">
+                <input type="date" className={monoInputCls} value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
+              </FieldRow>
+              <FieldRow label="Tax Inv To Date" className="md:col-span-2">
+                <input type="date" className={monoInputCls} value={toDate} onChange={(e) => setToDate(e.target.value)} />
+              </FieldRow>
+              <FieldRow label="IW No" className="md:col-span-3">
+                <input className={monoInputCls} value={iwNo} onChange={(e) => setIwNo(e.target.value)} />
+              </FieldRow>
+              <FieldRow label="Tax Invoice No Search" className="md:col-span-3">
+                <input className={monoInputCls} value={invNo} onChange={(e) => setInvNo(e.target.value)} placeholder="Filter by Inv No..." />
+              </FieldRow>
+              <div className="md:col-span-2">
+                <button type="button" onClick={() => void load()} className="velora-btn-secondary w-full h-8 text-xs">
+                  <Search className="w-3.5 h-3.5" /> Search
+                </button>
+              </div>
             </div>
-            <FieldRow label="Tax Invoice No Search" className="md:col-span-6">
-              <input className={monoInputCls} value={invNo} onChange={(e) => setInvNo(e.target.value)} placeholder="Filter by Inv No..." />
-            </FieldRow>
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-            <FieldRow label="IW No" className="md:col-span-6">
-              <F11TriggerInput
-                compactTag
-                value={iwNo}
-                onChange={setIwNo}
-                onOpenLookup={() => setLookupOpen(true)}
-              />
-            </FieldRow>
-            <div className="md:col-span-2">
-              <button type="button" onClick={() => void load()} className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#189AB4] text-white text-xs font-semibold">
-                <Search className="w-3.5 h-3.5" /> Search
-              </button>
+          ) : (
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end">
+              <FieldRow label="IW No" className="md:col-span-6">
+                <F11TriggerInput
+                  compactTag
+                  value={iwNo}
+                  onChange={setIwNo}
+                  onOpenLookup={() => setLookupOpen(true)}
+                />
+              </FieldRow>
+              <div className="md:col-span-2">
+                <button type="button" onClick={() => void load()} className="velora-btn-secondary w-full h-8 text-xs">
+                  <Search className="w-3.5 h-3.5" /> Search
+                </button>
+              </div>
             </div>
-          </div>
-        )}
-
-        <div className="border border-[#EBDCE2] dark:border-[#2D293E] rounded-lg overflow-x-auto">
-          <table className="w-full text-xs text-left">
-            <thead className="bg-[#FAF4F6] dark:bg-[#232032] text-[#5A4C60] dark:text-[#C5B9CE]">
-              {mode === 'iw' ? (
-                <tr>
-                  <th className="px-2.5 py-2">Inv No</th>
-                  <th className="px-2.5 py-2">Date</th>
-                  <th className="px-2.5 py-2 text-right">No of Bales</th>
-                  <th className="px-2.5 py-2">Debit Note No</th>
-                  <th className="px-2.5 py-2">IW No</th>
-                  <th className="px-2.5 py-2">Container No</th>
-                  <th className="px-2.5 py-2">IW Tax Inv1</th>
-                  <th className="px-2.5 py-2">Date (DD/MM/YYYY)</th>
-                  <th className="px-2.5 py-2 text-right">Value</th>
-                </tr>
-              ) : (
-                <tr>
-                  <th className="px-2.5 py-2">IWNO</th>
-                  <th className="px-2.5 py-2">Inv No</th>
-                  <th className="px-2.5 py-2">Date</th>
-                  <th className="px-2.5 py-2 text-right">No of Bales</th>
-                  <th className="px-2.5 py-2">Container No</th>
-                  <th className="px-2.5 py-2">Container Inv No</th>
-                  <th className="px-2.5 py-2">Date (DD/MM/YYYY)</th>
-                  <th className="px-2.5 py-2 text-right">Value</th>
-                  <th className="px-2.5 py-2 text-right">Cont Reverse</th>
-                </tr>
-              )}
-            </thead>
-            <tbody className="divide-y divide-[#F3E7EC] dark:divide-[#252134]">
-              {rows.map((r, idx) => (
-                <tr key={String(r.id)}>
-                  {mode === 'container' && <td className="px-2.5 py-1.5 font-mono font-semibold text-[#189AB4]">{String(r.iw_no)}</td>}
-                  <td className="px-2.5 py-1.5 font-mono font-semibold">{String(r.inv_no)}</td>
-                  <td className="px-2.5 py-1.5 font-mono">{toDisplayDate(String(r.inv_date))}</td>
-                  <td className="px-2.5 py-1.5 text-right font-mono">{Number(r.no_of_bales || 0)}</td>
-                  {mode === 'iw' && <td className="px-2.5 py-1.5 font-mono">{String(r.debit_note_no || '')}</td>}
-                  {mode === 'iw' && <td className="px-2.5 py-1.5 font-mono text-[#189AB4]">{String(r.iw_no)}</td>}
-                  <td className="px-2.5 py-1.5 font-mono">{String(r.container_no || '')}</td>
-                  {mode === 'iw' ? (
-                    <>
-                      <td className="px-2 py-1"><input className={`${monoInputCls} min-w-[110px]`} value={String(r.iw_tax_inv1 || '')} onChange={(e) => updateCell(idx, 'iw_tax_inv1', e.target.value)} /></td>
-                      <td className="px-2 py-1"><input type="date" className={monoInputCls} value={String(r.iw_tax_date || '')} onChange={(e) => updateCell(idx, 'iw_tax_date', e.target.value)} /></td>
-                      <td className="px-2 py-1"><input type="number" className={`${monoInputCls} text-right min-w-[90px]`} value={Number(r.iw_value || 0)} onChange={(e) => updateCell(idx, 'iw_value', Number(e.target.value) || 0)} /></td>
-                    </>
-                  ) : (
-                    <>
-                      <td className="px-2 py-1"><input className={`${monoInputCls} min-w-[110px]`} value={String(r.container_inv_no || '')} onChange={(e) => updateCell(idx, 'container_inv_no', e.target.value)} /></td>
-                      <td className="px-2 py-1"><input type="date" className={monoInputCls} value={String(r.container_inv_date || '')} onChange={(e) => updateCell(idx, 'container_inv_date', e.target.value)} /></td>
-                      <td className="px-2 py-1"><input type="number" className={`${monoInputCls} text-right min-w-[90px]`} value={Number(r.container_value || 0)} onChange={(e) => updateCell(idx, 'container_value', Number(e.target.value) || 0)} /></td>
-                      <td className="px-2 py-1"><input type="number" className={`${monoInputCls} text-right min-w-[90px]`} value={Number(r.cont_reverse || 0)} onChange={(e) => updateCell(idx, 'cont_reverse', Number(e.target.value) || 0)} /></td>
-                    </>
-                  )}
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        <div className="flex justify-center gap-3">
-          {mode === 'iw' && (
-            <button
-              type="button"
-              onClick={() => void load()}
-              className="inline-flex items-center gap-1.5 px-5 py-1.5 rounded-lg border border-[#DFCED6] dark:border-[#352F47] text-xs font-semibold"
-            >
-              <RefreshCw className="w-3.5 h-3.5" /> Refresh
-            </button>
           )}
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => void handleSaveAll()}
-            className="inline-flex items-center gap-1.5 px-5 py-1.5 rounded-lg bg-[#E6324B] hover:bg-[#C81E45] text-white text-xs font-semibold"
-          >
-            <Save className="w-3.5 h-3.5" /> Save
-          </button>
-        </div>
+        </ERPFormSection>
+
+        <ERPFormSection
+          stepNumber={2}
+          title={mode === 'iw' ? 'IW Invoice Allocation Grid' : 'Container Rent & Reverse Billing Grid'}
+          subtitle={`${rows.length} record(s) loaded — edit values inline and save batch`}
+          tone="coral"
+          icon={<Layers className="w-3.5 h-3.5 text-[var(--velora-coral)]" />}
+          rightSlot={
+            <div className="flex items-center gap-2">
+              {mode === 'iw' && (
+                <button type="button" onClick={() => void load()} className="velora-btn-outline h-8 px-3 text-xs">
+                  <RefreshCw className="w-3.5 h-3.5" /> Refresh
+                </button>
+              )}
+              <button type="button" disabled={busy} onClick={() => void handleSaveAll()} className="velora-btn-primary h-8 px-3.5 text-xs">
+                <Save className="w-3.5 h-3.5" /> Save Batch
+              </button>
+            </div>
+          }
+        >
+          <div className="border border-[var(--velora-border)] rounded-md overflow-x-auto">
+            <table className="w-full text-xs text-left">
+              <thead className="bg-[var(--velora-surface-tint)] text-[var(--velora-ink-secondary)]">
+                {mode === 'iw' ? (
+                  <tr>
+                    <th className="px-2.5 py-2">Inv No</th>
+                    <th className="px-2.5 py-2">Date</th>
+                    <th className="px-2.5 py-2 text-right">No of Bales</th>
+                    <th className="px-2.5 py-2">Debit Note No</th>
+                    <th className="px-2.5 py-2">IW No</th>
+                    <th className="px-2.5 py-2">Container No</th>
+                    <th className="px-2.5 py-2">IW Tax Inv1</th>
+                    <th className="px-2.5 py-2">Date (DD/MM/YYYY)</th>
+                    <th className="px-2.5 py-2 text-right">Value</th>
+                  </tr>
+                ) : (
+                  <tr>
+                    <th className="px-2.5 py-2">IWNO</th>
+                    <th className="px-2.5 py-2">Inv No</th>
+                    <th className="px-2.5 py-2">Date</th>
+                    <th className="px-2.5 py-2 text-right">No of Bales</th>
+                    <th className="px-2.5 py-2">Container No</th>
+                    <th className="px-2.5 py-2">Container Inv No</th>
+                    <th className="px-2.5 py-2">Date (DD/MM/YYYY)</th>
+                    <th className="px-2.5 py-2 text-right">Value</th>
+                    <th className="px-2.5 py-2 text-right">Cont Reverse</th>
+                  </tr>
+                )}
+              </thead>
+              <tbody className="divide-y divide-[var(--velora-border)]">
+                {rows.map((r, idx) => (
+                  <tr key={String(r.id)} className="hover:bg-[var(--velora-surface-tint)]">
+                    {mode === 'container' && <td className="px-2.5 py-1.5 font-mono font-semibold text-[var(--velora-ocean)]">{String(r.iw_no)}</td>}
+                    <td className="px-2.5 py-1.5 font-mono font-semibold">{String(r.inv_no)}</td>
+                    <td className="px-2.5 py-1.5 font-mono">{toDisplayDate(String(r.inv_date))}</td>
+                    <td className="px-2.5 py-1.5 text-right font-mono tabular-nums">{Number(r.no_of_bales || 0)}</td>
+                    {mode === 'iw' && <td className="px-2.5 py-1.5 font-mono">{String(r.debit_note_no || '')}</td>}
+                    {mode === 'iw' && <td className="px-2.5 py-1.5 font-mono text-[var(--velora-ocean)]">{String(r.iw_no)}</td>}
+                    <td className="px-2.5 py-1.5 font-mono">{String(r.container_no || '')}</td>
+                    {mode === 'iw' ? (
+                      <>
+                        <td className="px-2 py-1"><input className={`${monoInputCls} min-w-[110px]`} value={String(r.iw_tax_inv1 || '')} onChange={(e) => updateCell(idx, 'iw_tax_inv1', e.target.value)} /></td>
+                        <td className="px-2 py-1"><input type="date" className={monoInputCls} value={String(r.iw_tax_date || '')} onChange={(e) => updateCell(idx, 'iw_tax_date', e.target.value)} /></td>
+                        <td className="px-2 py-1"><input type="number" className={`${monoInputCls} text-right min-w-[90px]`} value={Number(r.iw_value || 0)} onChange={(e) => updateCell(idx, 'iw_value', Number(e.target.value) || 0)} /></td>
+                      </>
+                    ) : (
+                      <>
+                        <td className="px-2 py-1"><input className={`${monoInputCls} min-w-[110px]`} value={String(r.container_inv_no || '')} onChange={(e) => updateCell(idx, 'container_inv_no', e.target.value)} /></td>
+                        <td className="px-2 py-1"><input type="date" className={monoInputCls} value={String(r.container_inv_date || '')} onChange={(e) => updateCell(idx, 'container_inv_date', e.target.value)} /></td>
+                        <td className="px-2 py-1"><input type="number" className={`${monoInputCls} text-right min-w-[90px]`} value={Number(r.container_value || 0)} onChange={(e) => updateCell(idx, 'container_value', Number(e.target.value) || 0)} /></td>
+                        <td className="px-2 py-1"><input type="number" className={`${monoInputCls} text-right min-w-[90px]`} value={Number(r.cont_reverse || 0)} onChange={(e) => updateCell(idx, 'cont_reverse', Number(e.target.value) || 0)} /></td>
+                      </>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </ERPFormSection>
       </div>
 
       <F11LookupModal
@@ -1234,210 +1315,223 @@ export function FreightEntryPage() {
         busy={busy}
         disabled={formMode === 'view'}
       >
-        <fieldset disabled={formMode === 'view'} className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-            <FieldRow label="IW No" className="md:col-span-4">
-              <input
-                className={monoInputCls}
-                value={iwNo}
-                onChange={(e) => {
-                  setIsDirty(true);
-                  setIwNo(e.target.value);
-                }}
-              />
-            </FieldRow>
-            <FieldRow label="IW Tax Invoice No" className="md:col-span-4">
-              <input
-                className={monoInputCls}
-                value={iwTaxInvNo}
-                onChange={(e) => {
-                  setIsDirty(true);
-                  setIwTaxInvNo(e.target.value);
-                }}
-              />
-            </FieldRow>
-            <FieldRow label="IW Tax Invoice Date" className="md:col-span-2">
-              <input
-                type="date"
-                className={monoInputCls}
-                value={iwTaxInvDate}
-                onChange={(e) => {
-                  setIsDirty(true);
-                  setIwTaxInvDate(e.target.value);
-                }}
-              />
-            </FieldRow>
-            <FieldRow label="No of Cont :" className="md:col-span-2">
-              <input
-                type="number"
-                className={monoInputCls}
-                value={noOfCont}
-                onChange={(e) => {
-                  setIsDirty(true);
-                  setNoOfCont(Number(e.target.value) || 1);
-                }}
-              />
-            </FieldRow>
-          </div>
+        <fieldset disabled={formMode === 'view'} className="space-y-3">
+          <ERPFormSection
+            stepNumber={1}
+            title="IW Freight Header & Container Count"
+            subtitle="Inward Waybill reference, freight tax invoice details and container count"
+            tone="coral"
+            icon={<Truck className="w-3.5 h-3.5 text-[var(--velora-coral)]" />}
+          >
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
+              <FieldRow label="IW No" className="md:col-span-4">
+                <input
+                  className={monoInputCls}
+                  value={iwNo}
+                  onChange={(e) => {
+                    setIsDirty(true);
+                    setIwNo(e.target.value);
+                  }}
+                />
+              </FieldRow>
+              <FieldRow label="IW Tax Invoice No" className="md:col-span-4">
+                <input
+                  className={monoInputCls}
+                  value={iwTaxInvNo}
+                  onChange={(e) => {
+                    setIsDirty(true);
+                    setIwTaxInvNo(e.target.value);
+                  }}
+                />
+              </FieldRow>
+              <FieldRow label="IW Tax Invoice Date" className="md:col-span-2">
+                <input
+                  type="date"
+                  className={monoInputCls}
+                  value={iwTaxInvDate}
+                  onChange={(e) => {
+                    setIsDirty(true);
+                    setIwTaxInvDate(e.target.value);
+                  }}
+                />
+              </FieldRow>
+              <FieldRow label="No of Cont :" className="md:col-span-2">
+                <input
+                  type="number"
+                  className={monoInputCls}
+                  value={noOfCont}
+                  onChange={(e) => {
+                    setIsDirty(true);
+                    setNoOfCont(Number(e.target.value) || 1);
+                  }}
+                />
+              </FieldRow>
+            </div>
+          </ERPFormSection>
 
-          <div className="border border-[#EBDCE2] dark:border-[#2D293E] rounded-lg overflow-x-auto">
-            <table className="w-full text-xs text-left">
-              <thead className="bg-[#FAF4F6] dark:bg-[#232032] text-[#5A4C60] dark:text-[#C5B9CE]">
-                <tr>
-                  <th className="px-2.5 py-2">HSN</th>
-                  <th className="px-2.5 py-2">DESC</th>
-                  <th className="px-2.5 py-2 text-right">Tax (%)</th>
-                  <th className="px-2.5 py-2 text-right">Fix</th>
-                  <th className="px-2.5 py-2 text-right">Value</th>
-                  <th className="px-2.5 py-2 text-right">CGST</th>
-                  <th className="px-2.5 py-2 text-right">SGST</th>
-                  <th className="px-2.5 py-2">Reverse</th>
-                  <th className="px-2.5 py-2 text-right">Reverse Value</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#F3E7EC] dark:divide-[#252134]">
-                {lines.map((l, idx) => (
-                  <tr key={idx}>
-                    <td className="px-2 py-1">
-                      <input
-                        className={`${monoInputCls} w-24`}
-                        value={l.hsn}
-                        onChange={(e) => {
-                          setIsDirty(true);
-                          setLines((p) => p.map((x, i) => (i === idx ? { ...x, hsn: e.target.value } : x)));
-                        }}
-                      />
-                    </td>
-                    <td className="px-2 py-1">
-                      <input
-                        className={`${inputCls} min-w-[200px]`}
-                        value={l.desc}
-                        onChange={(e) => {
-                          setIsDirty(true);
-                          setLines((p) => p.map((x, i) => (i === idx ? { ...x, desc: e.target.value } : x)));
-                        }}
-                      />
-                    </td>
-                    <td className="px-2 py-1">
-                      <input
-                        type="number"
-                        className={`${monoInputCls} w-16 text-right`}
-                        value={l.tax_pct}
-                        onChange={(e) => {
-                          setIsDirty(true);
-                          setLines((p) => p.map((x, i) => (i === idx ? { ...x, tax_pct: Number(e.target.value) || 0 } : x)));
-                        }}
-                      />
-                    </td>
-                    <td className="px-2 py-1">
-                      <input
-                        type="number"
-                        className={`${monoInputCls} w-20 text-right`}
-                        value={l.fix}
-                        onChange={(e) => {
-                          setIsDirty(true);
-                          setLines((p) => p.map((x, i) => (i === idx ? { ...x, fix: Number(e.target.value) || 0 } : x)));
-                        }}
-                      />
-                    </td>
-                    <td className="px-2 py-1">
-                      <input
-                        type="number"
-                        className={`${monoInputCls} w-24 text-right`}
-                        value={l.value}
-                        onChange={(e) => {
-                          setIsDirty(true);
-                          setLines((p) => p.map((x, i) => (i === idx ? { ...x, value: Number(e.target.value) || 0 } : x)));
-                        }}
-                      />
-                    </td>
-                    <td className="px-2 py-1">
-                      <input
-                        type="number"
-                        className={`${monoInputCls} w-24 text-right`}
-                        value={l.cgst}
-                        onChange={(e) => {
-                          setIsDirty(true);
-                          setLines((p) => p.map((x, i) => (i === idx ? { ...x, cgst: Number(e.target.value) || 0 } : x)));
-                        }}
-                      />
-                    </td>
-                    <td className="px-2 py-1">
-                      <input
-                        type="number"
-                        className={`${monoInputCls} w-24 text-right`}
-                        value={l.sgst}
-                        onChange={(e) => {
-                          setIsDirty(true);
-                          setLines((p) => p.map((x, i) => (i === idx ? { ...x, sgst: Number(e.target.value) || 0 } : x)));
-                        }}
-                      />
-                    </td>
-                    <td className="px-2 py-1">
-                      <select
-                        className={inputCls}
-                        value={l.reverse}
-                        onChange={(e) => {
-                          setIsDirty(true);
-                          setLines((p) => p.map((x, i) => (i === idx ? { ...x, reverse: e.target.value } : x)));
-                        }}
-                      >
-                        <option value="No">No</option>
-                        <option value="Yes">Yes</option>
-                      </select>
-                    </td>
-                    <td className="px-2 py-1">
-                      <input
-                        type="number"
-                        className={`${monoInputCls} w-24 text-right`}
-                        value={l.reverse_value}
-                        onChange={(e) => {
-                          setIsDirty(true);
-                          setLines((p) => p.map((x, i) => (i === idx ? { ...x, reverse_value: Number(e.target.value) || 0 } : x)));
-                        }}
-                      />
-                    </td>
+          <ERPFormSection
+            stepNumber={2}
+            title="HSN Freight & GST Breakdown"
+            subtitle="SAC/HSN charges, CGST/SGST tax split and reverse charge"
+            tone="ocean"
+            icon={<Receipt className="w-3.5 h-3.5 text-[var(--velora-ocean)]" />}
+            rightSlot={
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsDirty(true);
+                    setLines((p) => [...p, { hsn: '996511', desc: '', tax_pct: 18, fix: 0, value: 0, cgst: 0, sgst: 0, reverse: 'No', reverse_value: 0 }]);
+                  }}
+                  className="velora-btn-outline h-7 px-2.5 text-[11px]"
+                >
+                  + Add HSN Line
+                </button>
+                <button
+                  type="button"
+                  onClick={handleCalculate}
+                  className="velora-btn-secondary h-7 px-3 text-[11px]"
+                >
+                  <Calculator className="w-3 h-3" /> Re-calculate Taxes
+                </button>
+              </div>
+            }
+          >
+            <div className="border border-[var(--velora-border)] rounded-md overflow-x-auto">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-[var(--velora-surface-tint)] text-[var(--velora-ink-secondary)]">
+                  <tr>
+                    <th className="px-2 py-2">HSN</th>
+                    <th className="px-2 py-2">DESC</th>
+                    <th className="px-2 py-2 text-right">Tax (%)</th>
+                    <th className="px-2 py-2 text-right">Fix</th>
+                    <th className="px-2 py-2 text-right">Value</th>
+                    <th className="px-2 py-2 text-right">CGST</th>
+                    <th className="px-2 py-2 text-right">SGST</th>
+                    <th className="px-2 py-2">Reverse</th>
+                    <th className="px-2 py-2 text-right">Reverse Value</th>
                   </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                </thead>
+                <tbody className="divide-y divide-[var(--velora-border)]">
+                  {lines.map((l, idx) => (
+                    <tr key={idx}>
+                      <td className="px-2 py-1">
+                        <input
+                          className={`${monoInputCls} w-24`}
+                          value={l.hsn}
+                          onChange={(e) => {
+                            setIsDirty(true);
+                            setLines((p) => p.map((x, i) => (i === idx ? { ...x, hsn: e.target.value } : x)));
+                          }}
+                        />
+                      </td>
+                      <td className="px-2 py-1">
+                        <input
+                          className={`${inputCls} min-w-[200px]`}
+                          value={l.desc}
+                          onChange={(e) => {
+                            setIsDirty(true);
+                            setLines((p) => p.map((x, i) => (i === idx ? { ...x, desc: e.target.value } : x)));
+                          }}
+                        />
+                      </td>
+                      <td className="px-2 py-1">
+                        <input
+                          type="number"
+                          className={`${monoInputCls} w-16 text-right`}
+                          value={l.tax_pct}
+                          onChange={(e) => {
+                            setIsDirty(true);
+                            setLines((p) => p.map((x, i) => (i === idx ? { ...x, tax_pct: Number(e.target.value) || 0 } : x)));
+                          }}
+                        />
+                      </td>
+                      <td className="px-2 py-1">
+                        <input
+                          type="number"
+                          className={`${monoInputCls} w-20 text-right`}
+                          value={l.fix}
+                          onChange={(e) => {
+                            setIsDirty(true);
+                            setLines((p) => p.map((x, i) => (i === idx ? { ...x, fix: Number(e.target.value) || 0 } : x)));
+                          }}
+                        />
+                      </td>
+                      <td className="px-2 py-1">
+                        <input
+                          type="number"
+                          className={`${monoInputCls} w-24 text-right`}
+                          value={l.value}
+                          onChange={(e) => {
+                            setIsDirty(true);
+                            setLines((p) => p.map((x, i) => (i === idx ? { ...x, value: Number(e.target.value) || 0 } : x)));
+                          }}
+                        />
+                      </td>
+                      <td className="px-2 py-1">
+                        <input
+                          type="number"
+                          className={`${monoInputCls} w-24 text-right`}
+                          value={l.cgst}
+                          onChange={(e) => {
+                            setIsDirty(true);
+                            setLines((p) => p.map((x, i) => (i === idx ? { ...x, cgst: Number(e.target.value) || 0 } : x)));
+                          }}
+                        />
+                      </td>
+                      <td className="px-2 py-1">
+                        <input
+                          type="number"
+                          className={`${monoInputCls} w-24 text-right`}
+                          value={l.sgst}
+                          onChange={(e) => {
+                            setIsDirty(true);
+                            setLines((p) => p.map((x, i) => (i === idx ? { ...x, sgst: Number(e.target.value) || 0 } : x)));
+                          }}
+                        />
+                      </td>
+                      <td className="px-2 py-1">
+                        <select
+                          className={inputCls}
+                          value={l.reverse}
+                          onChange={(e) => {
+                            setIsDirty(true);
+                            setLines((p) => p.map((x, i) => (i === idx ? { ...x, reverse: e.target.value } : x)));
+                          }}
+                        >
+                          <option value="No">No</option>
+                          <option value="Yes">Yes</option>
+                        </select>
+                      </td>
+                      <td className="px-2 py-1">
+                        <input
+                          type="number"
+                          className={`${monoInputCls} w-24 text-right`}
+                          value={l.reverse_value}
+                          onChange={(e) => {
+                            setIsDirty(true);
+                            setLines((p) => p.map((x, i) => (i === idx ? { ...x, reverse_value: Number(e.target.value) || 0 } : x)));
+                          }}
+                        />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </ERPFormSection>
 
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end pt-2 border-t border-[#EBDCE2] dark:border-[#2D293E]">
-            <FieldRow label="Total Value :" className="md:col-span-3">
-              <input readOnly className={monoInputCls} value={totalValue.toFixed(2)} />
-            </FieldRow>
-            <FieldRow label="Total CGST :" className="md:col-span-3">
-              <input readOnly className={monoInputCls} value={totalCgst.toFixed(2)} />
-            </FieldRow>
-            <FieldRow label="Total SGST :" className="md:col-span-3">
-              <input readOnly className={monoInputCls} value={totalSgst.toFixed(2)} />
-            </FieldRow>
-            <FieldRow label="Total Reverse Value :" className="md:col-span-3">
-              <input readOnly className={monoInputCls} value={totalReverse.toFixed(2)} />
-            </FieldRow>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3 pt-2">
-            <button
-              type="button"
-              onClick={() => {
-                setIsDirty(true);
-                setLines((p) => [...p, { hsn: '996511', desc: '', tax_pct: 18, fix: 0, value: 0, cgst: 0, sgst: 0, reverse: 'No', reverse_value: 0 }]);
-              }}
-              className="px-3 py-1.5 rounded-lg border border-[#DFCED6] dark:border-[#352F47] text-xs font-semibold hover:bg-stone-100 dark:hover:bg-stone-800"
-            >
-              + Add HSN Line
-            </button>
-
-            <button
-              type="button"
-              onClick={handleCalculate}
-              className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#189AB4] hover:bg-[#0E7490] text-white text-xs font-semibold"
-            >
-              <Calculator className="w-3.5 h-3.5" /> Re-calculate Taxes
-            </button>
-          </div>
+          <ERPFinancialSummary
+            title="Freight Billing Summary"
+            rows={[
+              { label: 'Total Freight Value', value: formatINR(totalValue) },
+              { label: 'Total CGST', value: formatINR(totalCgst), emphasis: 'ocean' },
+              { label: 'Total SGST', value: formatINR(totalSgst), emphasis: 'ocean' },
+              { label: 'Total Reverse Value', value: formatINR(totalReverse), emphasis: 'muted' },
+            ]}
+            totalLabel="Gross Freight + GST"
+            totalValue={formatINR(roundDecimal(totalValue + totalCgst + totalSgst, 2))}
+          />
         </fieldset>
       </IntegratedEntryModal>
     </div>
@@ -1656,141 +1750,169 @@ export function JcTdsPage() {
         busy={busy}
         disabled={formMode === 'view'}
       >
-        <fieldset disabled={formMode === 'view'} className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-            <FieldRow label="Group Name" className="md:col-span-7">
-              <select
-                className={inputCls}
-                value={form.group_name}
-                onChange={(e) => {
-                  const g = GST_GROUPS.find((x) => x.name === e.target.value);
-                  setIsDirty(true);
-                  setForm({
-                    ...form,
-                    group_name: e.target.value,
-                    group_code: g?.code || '',
-                    gstn_no: g?.gstn || '',
-                  });
-                }}
-              >
-                <option value="">Select GST Group</option>
-                {GST_GROUPS.map((g) => (
-                  <option key={g.code} value={g.name}>{g.name}</option>
-                ))}
-              </select>
-            </FieldRow>
-            <FieldRow label="Group Code" className="md:col-span-5">
-              <input readOnly className={monoInputCls} value={form.group_code} />
-            </FieldRow>
+        <fieldset disabled={formMode === 'view'} className="space-y-3">
+          <ERPFormSection
+            stepNumber={1}
+            title="GST Group & Period"
+            subtitle="Deducting agency GST group, GSTIN, and GSTR-7 filing period"
+            tone="coral"
+            icon={<ShieldCheck className="w-3.5 h-3.5 text-[var(--velora-coral)]" />}
+          >
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
+              <FieldRow label="Group Name" className="md:col-span-6">
+                <select
+                  className={inputCls}
+                  value={form.group_name}
+                  onChange={(e) => {
+                    const g = GST_GROUPS.find((x) => x.name === e.target.value);
+                    setIsDirty(true);
+                    setForm({
+                      ...form,
+                      group_name: e.target.value,
+                      group_code: g?.code || '',
+                      gstn_no: g?.gstn || '',
+                    });
+                  }}
+                >
+                  <option value="">Select GST Group</option>
+                  {GST_GROUPS.map((g) => (
+                    <option key={g.code} value={g.name}>{g.name}</option>
+                  ))}
+                </select>
+              </FieldRow>
+              <FieldRow label="Group Code" className="md:col-span-3">
+                <input readOnly className={readOnlyInputCls} value={form.group_code} />
+              </FieldRow>
+              <FieldRow label="GSTN No" className="md:col-span-3">
+                <input
+                  className={monoInputCls}
+                  value={form.gstn_no}
+                  onChange={(e) => {
+                    setIsDirty(true);
+                    setForm({ ...form, gstn_no: e.target.value });
+                  }}
+                />
+              </FieldRow>
+              <FieldRow label="Year" className="md:col-span-4">
+                <input
+                  type="number"
+                  className={monoInputCls}
+                  value={form.tds_year}
+                  onChange={(e) => {
+                    const y = Number(e.target.value) || 2026;
+                    setIsDirty(true);
+                    setForm({ ...form, tds_year: y, last_date_of_month: lastDayOfMonthIso(y, form.tds_month) });
+                  }}
+                />
+              </FieldRow>
+              <FieldRow label="Month" className="md:col-span-4">
+                <select
+                  className={inputCls}
+                  value={form.tds_month}
+                  onChange={(e) => {
+                    const m = Number(e.target.value) || 1;
+                    setIsDirty(true);
+                    setForm({ ...form, tds_month: m, last_date_of_month: lastDayOfMonthIso(form.tds_year, m) });
+                  }}
+                >
+                  {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
+                    <option key={m} value={m}>
+                      {new Date(2026, m - 1, 1).toLocaleString('en-IN', { month: 'long' })}
+                    </option>
+                  ))}
+                </select>
+              </FieldRow>
+              <FieldRow label="Last Date of Month" className="md:col-span-4">
+                <input readOnly className={readOnlyInputCls} value={toDisplayDate(form.last_date_of_month)} />
+              </FieldRow>
+            </div>
+          </ERPFormSection>
 
-            <FieldRow label="GSTN No" className="md:col-span-4">
-              <input
-                className={monoInputCls}
-                value={form.gstn_no}
-                onChange={(e) => {
-                  setIsDirty(true);
-                  setForm({ ...form, gstn_no: e.target.value });
-                }}
-              />
-            </FieldRow>
-            <FieldRow label="Year" className="md:col-span-2">
-              <input
-                type="number"
-                className={monoInputCls}
-                value={form.tds_year}
-                onChange={(e) => {
-                  const y = Number(e.target.value) || 2026;
-                  setIsDirty(true);
-                  setForm({ ...form, tds_year: y, last_date_of_month: lastDayOfMonthIso(y, form.tds_month) });
-                }}
-              />
-            </FieldRow>
-            <FieldRow label="Month" className="md:col-span-3">
-              <select
-                className={inputCls}
-                value={form.tds_month}
-                onChange={(e) => {
-                  const m = Number(e.target.value) || 1;
-                  setIsDirty(true);
-                  setForm({ ...form, tds_month: m, last_date_of_month: lastDayOfMonthIso(form.tds_year, m) });
-                }}
-              >
-                {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
-                  <option key={m} value={m}>
-                    {new Date(2026, m - 1, 1).toLocaleString('en-IN', { month: 'long' })}
-                  </option>
-                ))}
-              </select>
-            </FieldRow>
-            <FieldRow label="Last Date of Month" className="md:col-span-3">
-              <input readOnly className={monoInputCls} value={toDisplayDate(form.last_date_of_month)} />
-            </FieldRow>
+          <ERPFormSection
+            stepNumber={2}
+            title="GSTR-7 TDS Deductions"
+            subtitle="Taxable base and CGST / SGST / IGST TDS credit amounts"
+            tone="ocean"
+            icon={<Receipt className="w-3.5 h-3.5 text-[var(--velora-ocean)]" />}
+          >
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
+              <FieldRow label="Taxable Value (Rs.)" className="md:col-span-3">
+                <input
+                  type="number"
+                  step="0.01"
+                  className={monoInputCls}
+                  value={form.taxable_value}
+                  onChange={(e) => {
+                    setIsDirty(true);
+                    setForm({ ...form, taxable_value: Number(e.target.value) || 0 });
+                  }}
+                />
+              </FieldRow>
+              <FieldRow label="TDS on CGST (Rs.)" className="md:col-span-3">
+                <input
+                  type="number"
+                  step="0.01"
+                  className={monoInputCls}
+                  value={form.tds_cgst}
+                  onChange={(e) => {
+                    const v = Number(e.target.value) || 0;
+                    setIsDirty(true);
+                    setForm({ ...form, tds_cgst: v, total_amount: roundDecimal(v + form.tds_sgst + form.tds_igst, 2) });
+                  }}
+                />
+              </FieldRow>
+              <FieldRow label="TDS on SGST (Rs.)" className="md:col-span-3">
+                <input
+                  type="number"
+                  step="0.01"
+                  className={monoInputCls}
+                  value={form.tds_sgst}
+                  onChange={(e) => {
+                    const v = Number(e.target.value) || 0;
+                    setIsDirty(true);
+                    setForm({ ...form, tds_sgst: v, total_amount: roundDecimal(form.tds_cgst + v + form.tds_igst, 2) });
+                  }}
+                />
+              </FieldRow>
+              <FieldRow label="TDS on IGST (Rs.)" className="md:col-span-3">
+                <input
+                  type="number"
+                  step="0.01"
+                  className={monoInputCls}
+                  value={form.tds_igst}
+                  onChange={(e) => {
+                    const v = Number(e.target.value) || 0;
+                    setIsDirty(true);
+                    setForm({ ...form, tds_igst: v, total_amount: roundDecimal(form.tds_cgst + form.tds_sgst + v, 2) });
+                  }}
+                />
+              </FieldRow>
+              <FieldRow label="Total TDS Amount (Rs.)" className="md:col-span-4">
+                <input
+                  type="number"
+                  step="0.01"
+                  className={calcInputCls}
+                  value={form.total_amount}
+                  onChange={(e) => {
+                    setIsDirty(true);
+                    setForm({ ...form, total_amount: Number(e.target.value) || 0 });
+                  }}
+                />
+              </FieldRow>
+            </div>
+          </ERPFormSection>
 
-            <FieldRow label="Taxable Value (Rs.)" className="md:col-span-4">
-              <input
-                type="number"
-                step="0.01"
-                className={monoInputCls}
-                value={form.taxable_value}
-                onChange={(e) => {
-                  setIsDirty(true);
-                  setForm({ ...form, taxable_value: Number(e.target.value) || 0 });
-                }}
-              />
-            </FieldRow>
-            <FieldRow label="TDS on CGST (Rs.)" className="md:col-span-4">
-              <input
-                type="number"
-                step="0.01"
-                className={monoInputCls}
-                value={form.tds_cgst}
-                onChange={(e) => {
-                  const v = Number(e.target.value) || 0;
-                  setIsDirty(true);
-                  setForm({ ...form, tds_cgst: v, total_amount: roundDecimal(v + form.tds_sgst + form.tds_igst, 2) });
-                }}
-              />
-            </FieldRow>
-            <FieldRow label="TDS on SGST (Rs.)" className="md:col-span-4">
-              <input
-                type="number"
-                step="0.01"
-                className={monoInputCls}
-                value={form.tds_sgst}
-                onChange={(e) => {
-                  const v = Number(e.target.value) || 0;
-                  setIsDirty(true);
-                  setForm({ ...form, tds_sgst: v, total_amount: roundDecimal(form.tds_cgst + v + form.tds_igst, 2) });
-                }}
-              />
-            </FieldRow>
-
-            <FieldRow label="TDS on IGST (Rs.)" className="md:col-span-6">
-              <input
-                type="number"
-                step="0.01"
-                className={monoInputCls}
-                value={form.tds_igst}
-                onChange={(e) => {
-                  const v = Number(e.target.value) || 0;
-                  setIsDirty(true);
-                  setForm({ ...form, tds_igst: v, total_amount: roundDecimal(form.tds_cgst + form.tds_sgst + v, 2) });
-                }}
-              />
-            </FieldRow>
-            <FieldRow label="Total TDS Amount (Rs.)" className="md:col-span-6">
-              <input
-                type="number"
-                step="0.01"
-                className={`${monoInputCls} font-bold text-[#E6324B]`}
-                value={form.total_amount}
-                onChange={(e) => {
-                  setIsDirty(true);
-                  setForm({ ...form, total_amount: Number(e.target.value) || 0 });
-                }}
-              />
-            </FieldRow>
-          </div>
+          <ERPFinancialSummary
+            title="GSTR-7 TDS Credit Summary"
+            rows={[
+              { label: 'Taxable Base', value: formatINR(form.taxable_value) },
+              { label: 'TDS CGST', value: formatINR(form.tds_cgst), emphasis: 'ocean' },
+              { label: 'TDS SGST', value: formatINR(form.tds_sgst), emphasis: 'ocean' },
+              { label: 'TDS IGST', value: formatINR(form.tds_igst), emphasis: 'coral' },
+            ]}
+            totalLabel="Total TDS Credited"
+            totalValue={formatINR(form.total_amount)}
+          />
         </fieldset>
       </IntegratedEntryModal>
     </div>
@@ -1850,11 +1972,7 @@ export function ExportArnPage() {
     {
       key: 'status',
       label: 'Status',
-      render: (r) => (
-        <span className="px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300">
-          Active LUT
-        </span>
-      ),
+      render: () => <ErpBadge tone="success">Active LUT</ErpBadge>,
     },
   ], []);
 
@@ -1957,31 +2075,39 @@ export function ExportArnPage() {
         busy={busy}
         disabled={formMode === 'view'}
       >
-        <fieldset disabled={formMode === 'view'} className="space-y-4">
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
-            <FieldRow label="ARN No" required className="md:col-span-7">
-              <input
-                className={monoInputCls}
-                value={arnNo}
-                onChange={(e) => {
-                  setIsDirty(true);
-                  setArnNo(e.target.value);
-                }}
-                placeholder="e.g. AD190326009213D"
-              />
-            </FieldRow>
-            <FieldRow label="Effective Date" required className="md:col-span-5">
-              <input
-                type="date"
-                className={monoInputCls}
-                value={effDate}
-                onChange={(e) => {
-                  setIsDirty(true);
-                  setEffDate(e.target.value);
-                }}
-              />
-            </FieldRow>
-          </div>
+        <fieldset disabled={formMode === 'view'} className="space-y-3">
+          <ERPFormSection
+            stepNumber={1}
+            title="Export LUT ARN Registration"
+            subtitle="Statutory GST Letter of Undertaking reference and effective date"
+            tone="ocean"
+            icon={<ShieldCheck className="w-3.5 h-3.5 text-[var(--velora-ocean)]" />}
+          >
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end">
+              <FieldRow label="ARN No" required className="md:col-span-7">
+                <input
+                  className={monoInputCls}
+                  value={arnNo}
+                  onChange={(e) => {
+                    setIsDirty(true);
+                    setArnNo(e.target.value);
+                  }}
+                  placeholder="e.g. AD190326009213D"
+                />
+              </FieldRow>
+              <FieldRow label="Effective Date" required className="md:col-span-5">
+                <input
+                  type="date"
+                  className={monoInputCls}
+                  value={effDate}
+                  onChange={(e) => {
+                    setIsDirty(true);
+                    setEffDate(e.target.value);
+                  }}
+                />
+              </FieldRow>
+            </div>
+          </ERPFormSection>
         </fieldset>
       </IntegratedEntryModal>
     </div>
@@ -2050,167 +2176,190 @@ export function PackStockEntryPage() {
         subtitle="Daily packed finished goods stock entry by Quality Group, Quality (F11), Packing (F11), Gross & Pack Sheet Weight."
       >
         <form onSubmit={handleSave} className="space-y-3">
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
-            <FieldRow label="Stock Date" className="md:col-span-4">
-              <input type="date" className={monoInputCls} value={form.stock_date} onChange={(e) => setForm({ ...form, stock_date: e.target.value })} />
-            </FieldRow>
-            <FieldRow label="Quality Group" className="md:col-span-4">
-              <select className={inputCls} value={form.quality_group} onChange={(e) => setForm({ ...form, quality_group: e.target.value })}>
-                <option value="Sacking">Sacking</option>
-                <option value="Hessian">Hessian</option>
-                <option value="Jute Yarn">Jute Yarn</option>
-                <option value="Raw Jute">Raw Jute</option>
-              </select>
-            </FieldRow>
-            <div className="md:col-span-4" />
-
-            <FieldRow label="Quality" required className="md:col-span-12">
-              <F11TriggerInput
-                value={form.quality_name}
-                onChange={(v) => setForm({ ...form, quality_name: v })}
-                onOpenLookup={() =>
-                  setLookupModal({
-                    title: 'Jute Quality / Product Master',
-                    rows: (lookups?.products || []) as Array<Record<string, unknown>>,
-                    columns: [
-                      { key: 'code', label: 'Quality ID' },
-                      { key: 'name', label: 'Quality Name' },
-                      { key: 'category', label: 'Group' },
-                    ],
-                    onSelect: (r) => setForm({ ...form, product_id: String(r.id), quality_name: String(r.name), quality_group: String(r.category || 'Sacking') }),
-                  })
-                }
-              />
-            </FieldRow>
-
-            <FieldRow label="Packing" className="md:col-span-6">
-              <F11TriggerInput
-                value={form.packing_name}
-                onChange={(v) => setForm({ ...form, packing_name: v })}
-                onOpenLookup={() =>
-                  setLookupModal({
-                    title: 'Packing Master',
-                    rows: (lookups?.packaging_types || []) as Array<Record<string, unknown>>,
-                    columns: [
-                      { key: 'code', label: 'Code' },
-                      { key: 'name', label: 'Packing Name' },
-                    ],
-                    onSelect: (r) => setForm({ ...form, packing_code: String(r.code), packing_name: String(r.name) }),
-                  })
-                }
-              />
-            </FieldRow>
-
-            <FieldRow label="Unit" className="md:col-span-3">
-              <div className="flex gap-1.5">
-                <input type="number" className={monoInputCls} value={form.unit_qty} onChange={(e) => setForm({ ...form, unit_qty: Number(e.target.value) || 0 })} />
-                <select className={`${inputCls} max-w-[95px]`} value={form.unit_uom} onChange={(e) => setForm({ ...form, unit_uom: e.target.value })}>
-                  <option value="Bales">Bales</option>
-                  <option value="Rolls">Rolls</option>
-                  <option value="Bags">Bags</option>
+          <ERPFormSection
+            stepNumber={1}
+            title="Quality & Packing Specification"
+            subtitle="Stock date, quality group, product (F11) and packing style (F11)"
+            tone="coral"
+            icon={<Package className="w-3.5 h-3.5 text-[var(--velora-coral)]" />}
+          >
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
+              <FieldRow label="Stock Date" className="md:col-span-3">
+                <input type="date" className={monoInputCls} value={form.stock_date} onChange={(e) => setForm({ ...form, stock_date: e.target.value })} />
+              </FieldRow>
+              <FieldRow label="Quality Group" className="md:col-span-3">
+                <select className={inputCls} value={form.quality_group} onChange={(e) => setForm({ ...form, quality_group: e.target.value })}>
+                  <option value="Sacking">Sacking</option>
+                  <option value="Hessian">Hessian</option>
+                  <option value="Jute Yarn">Jute Yarn</option>
+                  <option value="Raw Jute">Raw Jute</option>
                 </select>
-              </div>
-            </FieldRow>
-
-            <FieldRow label="Gross Weight (in M.Ton)" className="md:col-span-3">
-              <input
-                type="number"
-                step="0.001"
-                className={monoInputCls}
-                value={form.gross_weight_mt}
-                onChange={(e) => {
-                  const g = Number(e.target.value) || 0;
-                  setForm({ ...form, gross_weight_mt: g, quantity_myp: roundDecimal(g - form.pack_sheet_weight_mt, 3) });
-                }}
-              />
-            </FieldRow>
-
-            <FieldRow label="Pack Sheet Weight (in M.Ton)" className="md:col-span-4">
-              <input
-                type="number"
-                step="0.001"
-                className={monoInputCls}
-                value={form.pack_sheet_weight_mt}
-                onChange={(e) => {
-                  const p = Number(e.target.value) || 0;
-                  setForm({ ...form, pack_sheet_weight_mt: p, quantity_myp: roundDecimal(form.gross_weight_mt - p, 3) });
-                }}
-              />
-            </FieldRow>
-
-            <FieldRow label="Quantity (MYP)" className="md:col-span-4">
-              <div className="flex gap-1.5">
-                <input type="number" step="0.001" className={monoInputCls} value={form.quantity_myp} onChange={(e) => setForm({ ...form, quantity_myp: Number(e.target.value) || 0 })} />
-                <input className={`${inputCls} max-w-[95px]`} value={form.qty_myp_uom} onChange={(e) => setForm({ ...form, qty_myp_uom: e.target.value })} />
-              </div>
-            </FieldRow>
-
-            <div className="md:col-span-4 flex items-end gap-2">
-              <button type="submit" disabled={busy} className="px-5 py-1.5 rounded-lg bg-[#E6324B] hover:bg-[#C81E45] text-white text-xs font-semibold">
-                Save
-              </button>
-              <button type="button" onClick={() => setForm(blank())} className="px-5 py-1.5 rounded-lg border border-[#DFCED6] dark:border-[#352F47] text-xs font-semibold">
-                Clear
-              </button>
+              </FieldRow>
+              <FieldRow label="Quality" required className="md:col-span-6">
+                <F11TriggerInput
+                  value={form.quality_name}
+                  onChange={(v) => setForm({ ...form, quality_name: v })}
+                  onOpenLookup={() =>
+                    setLookupModal({
+                      title: 'Jute Quality / Product Master',
+                      rows: (lookups?.products || []) as Array<Record<string, unknown>>,
+                      columns: [
+                        { key: 'code', label: 'Quality ID' },
+                        { key: 'name', label: 'Quality Name' },
+                        { key: 'category', label: 'Group' },
+                      ],
+                      onSelect: (r) => setForm({ ...form, product_id: String(r.id), quality_name: String(r.name), quality_group: String(r.category || 'Sacking') }),
+                    })
+                  }
+                />
+              </FieldRow>
+              <FieldRow label="Packing" className="md:col-span-6">
+                <F11TriggerInput
+                  value={form.packing_name}
+                  onChange={(v) => setForm({ ...form, packing_name: v })}
+                  onOpenLookup={() =>
+                    setLookupModal({
+                      title: 'Packing Master',
+                      rows: (lookups?.packaging_types || []) as Array<Record<string, unknown>>,
+                      columns: [
+                        { key: 'code', label: 'Code' },
+                        { key: 'name', label: 'Packing Name' },
+                      ],
+                      onSelect: (r) => setForm({ ...form, packing_code: String(r.code), packing_name: String(r.name) }),
+                    })
+                  }
+                />
+              </FieldRow>
+              <FieldRow label="Unit" className="md:col-span-6">
+                <div className="flex gap-1.5">
+                  <input type="number" className={monoInputCls} value={form.unit_qty} onChange={(e) => setForm({ ...form, unit_qty: Number(e.target.value) || 0 })} />
+                  <select className={`${inputCls} max-w-[110px]`} value={form.unit_uom} onChange={(e) => setForm({ ...form, unit_uom: e.target.value })}>
+                    <option value="Bales">Bales</option>
+                    <option value="Rolls">Rolls</option>
+                    <option value="Bags">Bags</option>
+                  </select>
+                </div>
+              </FieldRow>
             </div>
-          </div>
+          </ERPFormSection>
+
+          <ERPFormSection
+            stepNumber={2}
+            title="Weight & MYP Output Measurement"
+            subtitle="Gross weight, pack sheet deduction & net packed tonnage"
+            tone="ocean"
+            icon={<Scale className="w-3.5 h-3.5 text-[var(--velora-ocean)]" />}
+            rightSlot={
+              <div className="flex items-center gap-2">
+                <button type="button" onClick={() => setForm(blank())} className="velora-btn-outline h-8 px-3 text-xs">
+                  Clear
+                </button>
+                <button type="submit" disabled={busy} className="velora-btn-primary h-8 px-4 text-xs disabled:opacity-50">
+                  <Save className="w-3.5 h-3.5" /> Save Entry
+                </button>
+              </div>
+            }
+          >
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
+              <FieldRow label="Gross Weight (in M.Ton)" className="md:col-span-4">
+                <input
+                  type="number"
+                  step="0.001"
+                  className={monoInputCls}
+                  value={form.gross_weight_mt}
+                  onChange={(e) => {
+                    const g = Number(e.target.value) || 0;
+                    setForm({ ...form, gross_weight_mt: g, quantity_myp: roundDecimal(g - form.pack_sheet_weight_mt, 3) });
+                  }}
+                />
+              </FieldRow>
+              <FieldRow label="Pack Sheet Weight (in M.Ton)" className="md:col-span-4">
+                <input
+                  type="number"
+                  step="0.001"
+                  className={monoInputCls}
+                  value={form.pack_sheet_weight_mt}
+                  onChange={(e) => {
+                    const p = Number(e.target.value) || 0;
+                    setForm({ ...form, pack_sheet_weight_mt: p, quantity_myp: roundDecimal(form.gross_weight_mt - p, 3) });
+                  }}
+                />
+              </FieldRow>
+              <FieldRow label="Quantity (MYP)" className="md:col-span-4">
+                <div className="flex gap-1.5">
+                  <input type="number" step="0.001" className={calcInputCls} value={form.quantity_myp} onChange={(e) => setForm({ ...form, quantity_myp: Number(e.target.value) || 0 })} />
+                  <input className={`${inputCls} max-w-[95px]`} value={form.qty_myp_uom} onChange={(e) => setForm({ ...form, qty_myp_uom: e.target.value })} />
+                </div>
+              </FieldRow>
+            </div>
+          </ERPFormSection>
         </form>
 
-        <div className="mt-4 border border-[#EBDCE2] dark:border-[#2D293E] rounded-lg overflow-x-auto">
-          <table className="w-full text-xs text-left">
-            <thead className="bg-[#FAF4F6] dark:bg-[#232032] text-[#5A4C60] dark:text-[#C5B9CE]">
-              <tr>
-                <th className="px-3 py-2">Stock Date</th>
-                <th className="px-3 py-2">Quality Group</th>
-                <th className="px-3 py-2">Quality</th>
-                <th className="px-3 py-2">Packing</th>
-                <th className="px-3 py-2 text-right">Qty</th>
-                <th className="px-3 py-2">UOM</th>
-                <th className="px-3 py-2 text-right">Gross WT</th>
-                <th className="px-3 py-2 text-right">Pack Sheet WT</th>
-                <th className="px-3 py-2">Edit</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#F3E7EC] dark:divide-[#252134]">
-              {rows.map((r) => (
-                <tr key={String(r.id)}>
-                  <td className="px-3 py-2 font-mono">{toDisplayDate(String(r.stock_date))}</td>
-                  <td className="px-3 py-2">{String(r.quality_group)}</td>
-                  <td className="px-3 py-2">{String(r.quality_name)}</td>
-                  <td className="px-3 py-2">{String(r.packing_name || '—')}</td>
-                  <td className="px-3 py-2 text-right font-mono">{Number(r.unit_qty || 0)}</td>
-                  <td className="px-3 py-2">{String(r.unit_uom)}</td>
-                  <td className="px-3 py-2 text-right font-mono">{Number(r.gross_weight_mt || 0).toFixed(3)}</td>
-                  <td className="px-3 py-2 text-right font-mono">{Number(r.pack_sheet_weight_mt || 0).toFixed(3)}</td>
-                  <td className="px-3 py-2">
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setForm({
-                          id: String(r.id),
-                          stock_date: String(r.stock_date),
-                          quality_group: String(r.quality_group),
-                          product_id: String(r.product_id || ''),
-                          quality_name: String(r.quality_name),
-                          packing_code: String(r.packing_code || ''),
-                          packing_name: String(r.packing_name || ''),
-                          unit_qty: Number(r.unit_qty || 0),
-                          unit_uom: String(r.unit_uom || 'Bales'),
-                          gross_weight_mt: Number(r.gross_weight_mt || 0),
-                          pack_sheet_weight_mt: Number(r.pack_sheet_weight_mt || 0),
-                          quantity_myp: Number(r.quantity_myp || 0),
-                          qty_myp_uom: String(r.qty_myp_uom || 'M.Ton'),
-                        })
-                      }
-                      className="text-[#189AB4] underline font-semibold"
-                    >
-                      Edit
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+        <div className="mt-4">
+          <ERPFormSection
+            stepNumber={3}
+            title="Pack Stock Register"
+            subtitle={`${rows.length} daily packed stock batch(es)`}
+            tone="slate"
+            icon={<Layers className="w-3.5 h-3.5 text-[var(--velora-ink-muted)]" />}
+          >
+            <div className="border border-[var(--velora-border)] rounded-md overflow-x-auto">
+              <table className="w-full text-xs text-left">
+                <thead className="bg-[var(--velora-surface-tint)] text-[var(--velora-ink-secondary)]">
+                  <tr>
+                    <th className="px-3 py-2">Stock Date</th>
+                    <th className="px-3 py-2">Quality Group</th>
+                    <th className="px-3 py-2">Quality</th>
+                    <th className="px-3 py-2">Packing</th>
+                    <th className="px-3 py-2 text-right">Qty</th>
+                    <th className="px-3 py-2">UOM</th>
+                    <th className="px-3 py-2 text-right">Gross WT</th>
+                    <th className="px-3 py-2 text-right">Pack Sheet WT</th>
+                    <th className="px-3 py-2">Edit</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[var(--velora-border)]">
+                  {rows.map((r) => (
+                    <tr key={String(r.id)} className="hover:bg-[var(--velora-surface-tint)]">
+                      <td className="px-3 py-1.5 font-mono">{toDisplayDate(String(r.stock_date))}</td>
+                      <td className="px-3 py-1.5">{String(r.quality_group)}</td>
+                      <td className="px-3 py-1.5">{String(r.quality_name)}</td>
+                      <td className="px-3 py-1.5">{String(r.packing_name || '—')}</td>
+                      <td className="px-3 py-1.5 text-right font-mono tabular-nums">{Number(r.unit_qty || 0)}</td>
+                      <td className="px-3 py-1.5">{String(r.unit_uom)}</td>
+                      <td className="px-3 py-1.5 text-right font-mono tabular-nums">{Number(r.gross_weight_mt || 0).toFixed(3)}</td>
+                      <td className="px-3 py-1.5 text-right font-mono tabular-nums">{Number(r.pack_sheet_weight_mt || 0).toFixed(3)}</td>
+                      <td className="px-3 py-1.5">
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setForm({
+                              id: String(r.id),
+                              stock_date: String(r.stock_date),
+                              quality_group: String(r.quality_group),
+                              product_id: String(r.product_id || ''),
+                              quality_name: String(r.quality_name),
+                              packing_code: String(r.packing_code || ''),
+                              packing_name: String(r.packing_name || ''),
+                              unit_qty: Number(r.unit_qty || 0),
+                              unit_uom: String(r.unit_uom || 'Bales'),
+                              gross_weight_mt: Number(r.gross_weight_mt || 0),
+                              pack_sheet_weight_mt: Number(r.pack_sheet_weight_mt || 0),
+                              quantity_myp: Number(r.quantity_myp || 0),
+                              qty_myp_uom: String(r.qty_myp_uom || 'M.Ton'),
+                            })
+                          }
+                          className="text-[var(--velora-ocean)] hover:underline font-semibold"
+                        >
+                          Edit
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </ERPFormSection>
         </div>
       </MavericShellCard>
 

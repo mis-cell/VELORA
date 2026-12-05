@@ -423,7 +423,7 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
                 >
                   <Icon className="w-4 h-4" />
                   {isGroupActive && (
-                    <span className="absolute -left-2 top-2 bottom-2 w-1 rounded-r-full bg-[#189AB4]" />
+                    <span className="absolute -left-2 top-2 bottom-2 w-1 rounded-r-[2px] bg-[#167FA8]" />
                   )}
                 </button>
               );
@@ -683,7 +683,7 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
                 >
                   <Bell className="w-4 h-4" />
                   {unreadCount > 0 && (
-                    <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-full bg-[#E6324B] text-white text-[10px] font-bold flex items-center justify-center">
+                    <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-[4px] bg-[#E6324B] text-white text-[10px] font-mono font-bold flex items-center justify-center">
                       {unreadCount}
                     </span>
                   )}
@@ -796,7 +796,8 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
       {/* Global Search Modal */}
       {searchOpen && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-start justify-center pt-20 px-4 no-print">
-          <div className="w-full max-w-xl bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] rounded-xl shadow-2xl overflow-hidden">
+          <div className="w-full max-w-xl bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-xl shadow-2xl overflow-hidden">
+            <div className="h-[3px] w-full feather-accent-bar" />
             <div className="flex items-center gap-3 px-4 py-3 border-b border-[#EBDCE2] dark:border-[#2D293E]">
               <Search className="w-4 h-4 text-[#E6324B]" />
               <input
@@ -842,49 +843,52 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
       {/* Change Password Modal */}
       {pwModalOpen && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4 no-print">
-          <div className="w-full max-w-md bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] rounded-xl p-6 shadow-xl">
-            <h3 className="text-base font-bold text-[#1F1926] dark:text-white">Update Password</h3>
-            <p className="mt-1 text-xs text-[#6E5F73] dark:text-[#A99BB0]">
+          <div className="w-full max-w-md bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-xl overflow-hidden shadow-xl">
+            <div className="h-[3px] w-full feather-accent-bar" />
+            <div className="p-5">
+            <h3 className="text-base font-bold text-[var(--velora-ink-strong)]">Update Password</h3>
+            <p className="mt-1 text-xs text-[var(--velora-ink-muted)]">
               Minimum 8 characters including uppercase, lowercase, numeric, and symbol.
             </p>
             <form onSubmit={handlePasswordChange} data-enter-submit-allowed="true" className="mt-4 space-y-3">
               <div>
-                <label className="block text-xs font-semibold mb-1">Current Password</label>
+                <label className="velora-label">Current Password</label>
                 <input
                   type="password"
                   required
                   value={currPw}
                   onChange={(e) => setCurrPw(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-[#E5D5DC] dark:border-[#352F47] bg-white dark:bg-[#13111B] text-sm"
+                  className="velora-input"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold mb-1">New Strong Password</label>
+                <label className="velora-label">New Strong Password</label>
                 <input
                   type="password"
                   required
                   value={newPw}
                   onChange={(e) => setNewPw(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-[#E5D5DC] dark:border-[#352F47] bg-white dark:bg-[#13111B] text-sm"
+                  className="velora-input"
                 />
               </div>
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
                   onClick={() => setPwModalOpen(false)}
-                  className="px-3.5 py-2 rounded-lg border border-[#E5D5DC] dark:border-[#352F47] text-xs font-medium"
+                  className="velora-btn-outline"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={pwBusy}
-                  className="px-4 py-2 rounded-lg bg-[#E6324B] hover:bg-[#C81E45] text-white text-xs font-semibold disabled:opacity-60"
+                  className="velora-btn-primary"
                 >
                   {pwBusy ? 'Updating...' : 'Save Password'}
                 </button>
               </div>
             </form>
+            </div>
           </div>
         </div>
       )}
@@ -897,9 +901,11 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
           aria-labelledby="velora-session-warning-title"
           className="fixed inset-0 z-[60] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 no-print"
         >
-          <div className="w-full max-w-md bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] rounded-2xl p-6 shadow-2xl">
+          <div className="w-full max-w-md bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-xl overflow-hidden shadow-2xl">
+            <div className="h-[3px] w-full feather-accent-bar" />
+            <div className="p-5">
             <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-xl bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 flex items-center justify-center shrink-0">
+              <div className="w-10 h-10 rounded-lg bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 flex items-center justify-center shrink-0">
                 <Clock3 className="w-5 h-5 text-amber-600 dark:text-amber-400" />
               </div>
               <div className="min-w-0">
@@ -931,6 +937,7 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
               >
                 Continue Session
               </button>
+            </div>
             </div>
           </div>
         </div>

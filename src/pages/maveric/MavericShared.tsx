@@ -129,30 +129,30 @@ export function F11LookupModal({ open, title, rows, columns, onSelect, onClose }
 
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 z-[60] bg-black/55 backdrop-blur-xs flex items-center justify-center p-4 no-print">
-      <div className="w-full max-w-3xl bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[82vh]">
+      <div className="w-full max-w-3xl bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[82vh]">
         <div className="h-[3px] w-full feather-accent-bar shrink-0" />
-        <div className="px-4 py-3 border-b border-[#EBDCE2] dark:border-[#2D293E] flex items-center justify-between gap-3">
+        <div className="px-4 py-2.5 border-b border-[var(--velora-border)] bg-gradient-to-r from-[var(--velora-rose-tint)] via-[var(--velora-surface)] to-[var(--velora-cyan-tint)] flex items-center justify-between gap-3">
           <div>
-            <h3 className="text-sm font-bold text-[#1F1926] dark:text-white">
+            <h3 className="text-sm font-bold text-[var(--velora-ink-strong)]">
               F11 Master Lookup — {title}
             </h3>
-            <p className="text-[11px] text-[#6E5F73] dark:text-[#A99BB0]">
-              Click any row to populate form fields automatically.
+            <p className="text-[11px] text-[var(--velora-ink-muted)]">
+              Click any row or press Enter to populate form fields automatically.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-lg text-[#6E5F73] hover:bg-[#FFF0F3] dark:hover:bg-[#252134]"
+            className="p-1.5 rounded-md text-[var(--velora-ink-muted)] hover:text-[var(--velora-coral)] hover:bg-[var(--velora-rose-tint)]"
             aria-label="Close lookup"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="px-4 py-2.5 border-b border-[#F3E7EC] dark:border-[#252134] bg-[#FDF8FA] dark:bg-[#14121C]">
+        <div className="px-4 py-2 border-b border-[var(--velora-border)] bg-[var(--velora-surface-alt)]">
           <div className="relative">
-            <Search className="w-3.5 h-3.5 text-[#E6324B] absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-3.5 h-3.5 text-[var(--velora-coral)] absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               autoFocus
@@ -167,14 +167,14 @@ export function F11LookupModal({ open, title, rows, columns, onSelect, onClose }
                 }
               }}
               placeholder={`Search ${title}... (Enter selects first match)`}
-              className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-[#E7D8DF] dark:border-[#322C45] bg-white dark:bg-[#13111B] text-xs text-[#1F1926] dark:text-white focus:outline-none focus:border-[#E6324B]"
+              className="velora-input pl-8"
             />
           </div>
         </div>
 
         <div className="flex-1 overflow-auto">
           <table className="w-full text-xs text-left">
-            <thead className="sticky top-0 bg-[#FAF4F6] dark:bg-[#232032] border-b border-[#EBDCE2] dark:border-[#2D293E] text-[#5A4C60] dark:text-[#C5B9CE]">
+            <thead className="sticky top-0 bg-[var(--velora-surface-tint)] border-b border-[var(--velora-border)] text-[var(--velora-ink-secondary)]">
               <tr>
                 {columns.map((c) => (
                   <th key={c.key} className="px-3 py-2 font-semibold whitespace-nowrap">
@@ -183,10 +183,10 @@ export function F11LookupModal({ open, title, rows, columns, onSelect, onClose }
                 ))}
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#F3E7EC] dark:divide-[#252134]">
+            <tbody className="divide-y divide-[var(--velora-border)]">
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={columns.length} className="px-4 py-8 text-center text-[#6E5F73]">
+                  <td colSpan={columns.length} className="px-4 py-8 text-center text-[var(--velora-ink-muted)]">
                     No matching records found.
                   </td>
                 </tr>
@@ -198,10 +198,10 @@ export function F11LookupModal({ open, title, rows, columns, onSelect, onClose }
                       onSelect(row);
                       onClose();
                     }}
-                    className="cursor-pointer hover:bg-[#FFF0F3] dark:hover:bg-[#261E2E] transition-colors"
+                    className="cursor-pointer hover:bg-[var(--velora-rose-tint)] transition-colors"
                   >
                     {columns.map((c) => (
-                      <td key={c.key} className="px-3 py-2 text-[#1F1926] dark:text-[#EFEAF4] whitespace-nowrap max-w-[260px] truncate">
+                      <td key={c.key} className="px-3 py-1.5 text-[var(--velora-ink)] whitespace-nowrap max-w-[260px] truncate">
                         {String(row[c.key] ?? '—')}
                       </td>
                     ))}
@@ -236,7 +236,7 @@ export function F11TriggerInput({
   compactTag,
 }: F11TriggerInputProps) {
   return (
-    <div className="flex items-center gap-1.5 w-full">
+    <div className="flex items-center gap-1 w-full">
       <input
         type="text"
         value={value}
@@ -250,16 +250,16 @@ export function F11TriggerInput({
           }
         }}
         placeholder={placeholder}
-        className="w-full px-2.5 py-1.5 rounded-md border border-[#DFCED6] dark:border-[#352F47] bg-white dark:bg-[#13111B] text-xs text-[#1F1926] dark:text-white focus:outline-none focus:border-[#E6324B] disabled:opacity-50"
+        className="velora-input disabled:opacity-55"
       />
       <button
         type="button"
         disabled={disabled}
         onClick={onOpenLookup}
         title="Press F11 or click to open lookup"
-        className="px-2 py-1.5 rounded-md border border-[#E6324B]/30 bg-[#FFF0F3] dark:bg-[#2B1B27] text-[#C81E45] dark:text-[#FB7185] text-[10px] font-mono font-bold hover:bg-[#E6324B] hover:text-white transition-colors shrink-0 disabled:opacity-40"
+        className="h-[32px] px-2 rounded-md border border-[#E6324B]/35 bg-[var(--velora-rose-tint)] text-[var(--velora-coral)] text-[10px] font-mono font-bold hover:bg-[#E6324B] hover:text-white transition-colors shrink-0 disabled:opacity-40 whitespace-nowrap cursor-pointer"
       >
-        {compactTag ? 'F11' : '(Press F11)'}
+        {compactTag ? 'F11' : '(F11)'}
       </button>
     </div>
   );
@@ -277,31 +277,31 @@ export function MavericShellCard({
   children: React.ReactNode;
 }) {
   return (
-    <div className="bg-white/95 dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] rounded-xl shadow-xs overflow-hidden">
+    <div className="bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-xl shadow-xs overflow-hidden">
       <div className="h-[3px] w-full feather-accent-bar" />
-      <div className="px-5 py-3.5 border-b border-[#EBDCE2] dark:border-[#2D293E] bg-gradient-to-r from-[#FFF7F8] via-white to-[#F2FAFC] dark:from-[#211B29] dark:via-[#1A1824] dark:to-[#16212A] flex flex-wrap items-center justify-between gap-3">
+      <div className="px-4 sm:px-5 py-3 border-b border-[var(--velora-border)] bg-gradient-to-r from-[var(--velora-rose-tint)] via-[var(--velora-surface)] to-[var(--velora-cyan-tint)] flex flex-wrap items-center justify-between gap-3">
         <div>
-          <div className="flex items-center gap-2.5">
-            <span className="text-[11px] font-mono font-bold tracking-widest uppercase text-[#E6324B]">
+          <div className="flex items-center gap-2">
+            <span className="text-[11px] font-mono font-bold tracking-widest uppercase text-[var(--velora-coral)]">
               VELORA
             </span>
-            <span className="text-[#D4C2CB] dark:text-[#3E3754]">·</span>
-            <h1 className="text-base font-bold text-[#1F1926] dark:text-white tracking-tight">
+            <span className="text-[var(--velora-border-strong)]">·</span>
+            <h1 className="text-[15px] font-bold text-[var(--velora-ink-strong)] tracking-tight">
               {title}
             </h1>
           </div>
           {subtitle && (
-            <p className="text-xs text-[#6E5F73] dark:text-[#A99BB0] mt-0.5">{subtitle}</p>
+            <p className="text-[11px] text-[var(--velora-ink-muted)] mt-0.5">{subtitle}</p>
           )}
         </div>
         <div className="flex items-center gap-3">
           {rightSlot}
-          <span className="hidden sm:inline-block text-xs font-semibold text-[#189AB4] dark:text-[#38BDF8]">
+          <span className="hidden sm:inline-block text-xs font-semibold text-[var(--velora-ocean)]">
             Bally Jute Company Ltd.
           </span>
         </div>
       </div>
-      <div className="p-5">{children}</div>
+      <div className="p-4">{children}</div>
     </div>
   );
 }
@@ -318,20 +318,20 @@ export function FieldRow({
   className?: string;
 }) {
   return (
-    <div className={`flex flex-col gap-1 ${className}`}>
-      <label className="text-xs font-semibold text-[#2d2035] dark:text-[#f2e8fa] leading-tight">
+    <div className={`flex flex-col gap-0.5 min-w-0 ${className}`}>
+      <label className="velora-label truncate" title={label}>
         {label}
-        {required && <span className="text-[#E6324B] ml-0.5">*</span>}
+        {required && <span className="text-[var(--velora-coral)] ml-0.5">*</span>}
       </label>
       {children}
     </div>
   );
 }
 
-export const inputCls =
-  'w-full px-2.5 py-1.5 rounded-md border border-[#DFCED6] dark:border-[#352F47] bg-white dark:bg-[#13111B] text-xs text-[#1F1926] dark:text-white focus:outline-none focus:border-[#E6324B] disabled:opacity-55';
-
-export const monoInputCls = `${inputCls} font-mono tabular-nums`;
+export const inputCls = 'velora-input disabled:opacity-60';
+export const monoInputCls = 'velora-mono-input disabled:opacity-60';
+export const readOnlyInputCls = 'velora-readonly-input';
+export const calcInputCls = 'velora-calc-input';
 
 export function toDisplayDate(iso?: string | null): string {
   if (!iso) return '';

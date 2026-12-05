@@ -86,8 +86,8 @@ export function LoginScreen() {
         {/* Right Clean Normal Login Form */}
         <div className="lg:col-span-7 p-7 sm:p-10 flex flex-col justify-center">
           <div>
-            <div className="h-1 w-14 rounded-full feather-accent-bar mb-5" />
-            <h2 className="text-2xl font-bold text-[#1F1926] dark:text-[#F6F3F8] tracking-tight">
+            <div className="h-1 w-14 rounded-[2px] feather-accent-bar mb-5" />
+            <h2 className="text-2xl font-bold text-[var(--velora-ink-strong)] tracking-tight">
               Sign in to {brandName}
             </h2>
             <p className="mt-1 text-sm text-[#6E5F73] dark:text-[#A99BB0]">
@@ -184,12 +184,14 @@ export function LoginScreen() {
       {/* Forgot Password Dialog */}
       {showForgot && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] rounded-xl p-6 shadow-xl">
-            <div className="flex items-center gap-2 text-[#1F1926] dark:text-white font-semibold text-base">
-              <KeyRound className="w-4 h-4 text-[#E6324B]" />
+          <div className="w-full max-w-md bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-xl overflow-hidden shadow-xl">
+            <div className="h-[3px] w-full feather-accent-bar" />
+            <div className="p-5">
+            <div className="flex items-center gap-2 text-[var(--velora-ink-strong)] font-semibold text-base">
+              <KeyRound className="w-4 h-4 text-[var(--velora-coral)]" />
               <span>Password Recovery</span>
             </div>
-            <p className="mt-1.5 text-xs text-[#6E5F73] dark:text-[#A99BB0]">
+            <p className="mt-1.5 text-xs text-[var(--velora-ink-muted)]">
               Enter your registered username or email to initiate a password reset request.
             </p>
             <form onSubmit={handleForgotSubmit} data-enter-submit-allowed="true" className="mt-4 space-y-3">
@@ -199,7 +201,7 @@ export function LoginScreen() {
                 placeholder="Username or email"
                 value={forgotIdentifier}
                 onChange={(e) => setForgotIdentifier(e.target.value)}
-                className="w-full px-3.5 py-2 rounded-lg border border-[#E5D5DC] dark:border-[#352F47] bg-white dark:bg-[#13111B] text-sm text-[#1F1926] dark:text-white"
+                className="velora-input"
               />
               {forgotMessage && (
                 <div className="p-3 rounded-lg bg-cyan-50 dark:bg-cyan-950/40 border border-cyan-200 dark:border-cyan-900 text-xs text-cyan-900 dark:text-cyan-200">
@@ -210,19 +212,20 @@ export function LoginScreen() {
                 <button
                   type="button"
                   onClick={() => setShowForgot(false)}
-                  className="px-3.5 py-2 rounded-lg border border-[#E5D5DC] dark:border-[#352F47] text-xs font-medium text-[#5A4C60] dark:text-stone-300"
+                  className="velora-btn-outline"
                 >
                   Close
                 </button>
                 <button
                   type="submit"
                   disabled={forgotBusy}
-                  className="px-4 py-2 rounded-lg bg-[#E6324B] hover:bg-[#C81E45] text-white text-xs font-semibold disabled:opacity-60"
+                  className="velora-btn-primary"
                 >
                   {forgotBusy ? 'Processing...' : 'Request Reset'}
                 </button>
               </div>
             </form>
+            </div>
           </div>
         </div>
       )}

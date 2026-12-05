@@ -65,38 +65,40 @@ export function IntegratedEntryModal({
       }`}
     >
       <div
-        className={`w-full bg-white dark:bg-[#1A1824] flex flex-col overflow-hidden ${
+        className={`w-full bg-[var(--velora-canvas-bg)] text-[var(--velora-ink)] flex flex-col overflow-hidden ${
           isFullScreen
             ? 'h-full w-full rounded-none border-0 shadow-none'
-            : `${maxWidthClass} my-auto rounded-2xl shadow-2xl border border-[#EBDCE2] dark:border-[#2D293E] max-h-[94vh]`
+            : `${maxWidthClass} my-auto rounded-xl shadow-2xl border border-[var(--velora-border)] max-h-[94vh]`
         }`}
       >
+        <div className="h-[3px] w-full feather-accent-bar shrink-0" />
+
         {/* Header */}
-        <div className="px-4 sm:px-6 py-2.5 border-b border-[#EBDCE2] dark:border-[#2D293E] flex items-center justify-between shrink-0 bg-[#FAF0F3]/60 dark:bg-[#171520]/80">
-          <div>
+        <div className="px-4 sm:px-5 py-2 border-b border-[var(--velora-border)] flex items-center justify-between shrink-0 bg-gradient-to-r from-[var(--velora-rose-tint)] via-[var(--velora-surface)] to-[var(--velora-cyan-tint)]">
+          <div className="min-w-0">
             <div className="flex items-center gap-2">
               <span
-                className={`px-2 py-0.5 rounded text-[10px] font-bold uppercase tracking-wider ${
+                className={`px-2 py-0.5 rounded-[4px] border text-[10px] font-bold uppercase tracking-wider ${
                   mode === 'create'
-                    ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
+                    ? 'bg-[var(--velora-rose-tint)] text-[var(--velora-coral)] border-[#E6324B]/30'
                     : mode === 'edit'
-                    ? 'bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300'
-                    : 'bg-stone-100 text-stone-800 dark:bg-stone-800 dark:text-stone-300'
+                    ? 'bg-[var(--velora-cyan-tint)] text-[var(--velora-ocean)] border-[#167FA8]/30'
+                    : 'bg-[var(--velora-lavender-tint)] text-[var(--velora-ink-secondary)] border-[var(--velora-border)]'
                 }`}
               >
                 {mode === 'create' ? 'New Entry' : mode === 'edit' ? 'Edit Record' : 'Read-Only View'}
               </span>
-              <h2 className="text-base font-bold text-[#1F1926] dark:text-white">{title}</h2>
+              <h2 className="text-[15px] font-bold text-[var(--velora-ink-strong)] truncate">{title}</h2>
             </div>
             {subtitle && (
-              <p className="text-xs text-[#6E5F73] dark:text-[#A99BB0] mt-0.5">{subtitle}</p>
+              <p className="text-[11px] text-[var(--velora-ink-muted)] mt-0.5 truncate">{subtitle}</p>
             )}
           </div>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => setIsFullScreen((prev) => !prev)}
-              className="p-1.5 rounded-lg text-[#8E7E94] hover:text-[#1F1926] dark:hover:text-white hover:bg-white dark:hover:bg-[#252134] transition-colors cursor-pointer"
+              className="p-1.5 rounded-md text-[var(--velora-ink-muted)] hover:text-[var(--velora-ink-strong)] hover:bg-[var(--velora-surface)] transition-colors cursor-pointer"
               title={isFullScreen ? 'Exit full screen' : 'Expand to full screen'}
               aria-label={isFullScreen ? 'Exit full screen' : 'Expand to full screen'}
             >
@@ -105,17 +107,17 @@ export function IntegratedEntryModal({
             <button
               type="button"
               onClick={handleRequestClose}
-              className="p-1.5 rounded-lg text-[#8E7E94] hover:text-[#1F1926] dark:hover:text-white hover:bg-white dark:hover:bg-[#252134] transition-colors cursor-pointer"
+              className="p-1.5 rounded-md text-[var(--velora-ink-muted)] hover:text-[var(--velora-coral)] hover:bg-[var(--velora-surface)] transition-colors cursor-pointer"
               title="Close form and return to dashboard"
             >
-              <X className="w-5 h-5" />
+              <X className="w-4 h-4" />
             </button>
           </div>
         </div>
 
         {/* Unsaved Changes Confirmation Banner */}
         {showDiscardAlert && (
-          <div className="px-5 sm:px-7 py-3 bg-amber-50 dark:bg-amber-950/50 border-b border-amber-200 dark:border-amber-900 flex items-center justify-between gap-3 shrink-0">
+          <div className="px-4 sm:px-5 py-2.5 bg-amber-50 dark:bg-amber-950/50 border-b border-amber-200 dark:border-amber-900 flex items-center justify-between gap-3 shrink-0">
             <div className="flex items-center gap-2 text-xs font-semibold text-amber-900 dark:text-amber-200">
               <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
               <span>You have unsaved changes. Discard them and return to dashboard?</span>
@@ -124,14 +126,14 @@ export function IntegratedEntryModal({
               <button
                 type="button"
                 onClick={() => setShowDiscardAlert(false)}
-                className="px-2.5 py-1 rounded-md border border-amber-300 dark:border-amber-800 text-xs font-medium text-amber-900 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/40"
+                className="px-2.5 py-1 rounded border border-amber-300 dark:border-amber-800 text-xs font-medium text-amber-900 dark:text-amber-200 hover:bg-amber-100 dark:hover:bg-amber-900/40"
               >
                 Keep Editing
               </button>
               <button
                 type="button"
                 onClick={onClose}
-                className="px-2.5 py-1 rounded-md bg-[#B91C1C] hover:bg-red-800 text-white text-xs font-semibold"
+                className="px-2.5 py-1 rounded bg-[#B91C1C] hover:bg-red-800 text-white text-xs font-semibold"
               >
                 Discard &amp; Close
               </button>
@@ -140,17 +142,19 @@ export function IntegratedEntryModal({
         )}
 
         {/* Form Body */}
-        <div className="flex-1 overflow-y-auto p-3 sm:px-5 sm:py-3.5 space-y-3">{children}</div>
+        <div className="flex-1 overflow-y-auto p-3 sm:px-5 sm:py-3.5 space-y-2.5 feather-canvas">
+          {children}
+        </div>
 
         {/* Footer Actions */}
-        <div className="px-4 sm:px-6 py-2.5 border-t border-[#EBDCE2] dark:border-[#2D293E] bg-[#FDF8F9] dark:bg-[#161420] flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div className="px-4 sm:px-5 py-2 border-t border-[var(--velora-border)] bg-[var(--velora-surface)] flex flex-wrap items-center justify-between gap-2.5 shrink-0">
           <div className="flex items-center gap-2">
             {mode !== 'view' && onReset && (
               <button
                 type="button"
                 disabled={busy}
                 onClick={onReset}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#DFCED6] dark:border-[#352F47] text-xs font-medium text-[#6E5F73] dark:text-[#A99BB0] hover:bg-white dark:hover:bg-[#252134] disabled:opacity-50"
+                className="velora-btn-outline disabled:opacity-50"
               >
                 <RotateCcw className="w-3.5 h-3.5" />
                 <span>Reset</span>
@@ -159,7 +163,7 @@ export function IntegratedEntryModal({
             <button
               type="button"
               onClick={handleRequestClose}
-              className="px-3.5 py-1.5 rounded-lg border border-[#DFCED6] dark:border-[#352F47] text-xs font-medium text-[#3B3042] dark:text-[#E7D7DF] hover:bg-white dark:hover:bg-[#252134]"
+              className="velora-btn-outline"
             >
               Cancel
             </button>
@@ -172,7 +176,7 @@ export function IntegratedEntryModal({
                   type="button"
                   disabled={busy}
                   onClick={() => onSave('draft')}
-                  className="px-3 py-1.5 rounded-lg border border-[#DFCED6] dark:border-[#352F47] text-xs font-medium text-[#3B3042] dark:text-[#E7D7DF] hover:bg-white dark:hover:bg-[#252134] disabled:opacity-50"
+                  className="velora-btn-outline disabled:opacity-50"
                 >
                   Save as Draft
                 </button>
@@ -186,7 +190,7 @@ export function IntegratedEntryModal({
                     if (onSaveAndNew) void onSaveAndNew();
                     else if (onSave) void (onSave as (m: string) => void)('save_new');
                   }}
-                  className="px-3 py-1.5 rounded-lg border border-[#189AB4] text-[#189AB4] hover:bg-[#189AB4]/10 text-xs font-semibold disabled:opacity-50"
+                  className="velora-btn-secondary cursor-pointer"
                 >
                   Save &amp; New
                 </button>
@@ -197,7 +201,7 @@ export function IntegratedEntryModal({
                   type="button"
                   disabled={busy || disabled}
                   onClick={() => void (onSave as (m: string) => void)('save')}
-                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#E6324B] hover:bg-[#C81E45] text-white text-xs font-semibold shadow-xs disabled:opacity-50 cursor-pointer"
+                  className="velora-btn-primary cursor-pointer"
                 >
                   <Save className="w-3.5 h-3.5" />
                   <span>
@@ -212,7 +216,7 @@ export function IntegratedEntryModal({
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-1.5 rounded-lg bg-[#189AB4] hover:bg-[#0E7490] text-white text-xs font-semibold"
+              className="velora-btn-secondary"
             >
               Close
             </button>

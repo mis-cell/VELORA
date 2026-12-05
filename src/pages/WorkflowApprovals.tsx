@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { CheckCircle2, Clock, RefreshCw, XCircle } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { apiGet, apiPost } from '../lib/api';
+import { ERPFormSection, ErpBadge } from '../components/ErpFormPrimitives';
 import { formatDateIN, formatINR, formatQuantity } from '../shared/formatters';
 
 interface ApprovalItem {
@@ -72,20 +73,20 @@ export function WorkflowApprovals() {
   const canApprove = can('BI_WORKFLOWS', 'approve');
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-[#1F1926] dark:text-[#F6F3F8] tracking-tight">
+          <h1 className="text-xl font-bold text-[var(--velora-ink)] tracking-tight">
             Workflow &amp; Commercial Approval Inbox (Req #38, #117)
           </h1>
-          <p className="text-xs text-[#6E5F73] dark:text-[#8E7E94] mt-0.5">
+          <p className="text-xs text-[var(--velora-ink-muted)] mt-0.5">
             Bally Jute Company Limited · Maker-checker governed approvals for Sales Contracts, Amendments, Brokerage Settlements, and Credit/Debit Notes
           </p>
         </div>
         <button
           type="button"
           onClick={() => void load()}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#E6324B] hover:bg-[#C81E45] text-white text-xs font-semibold"
+          className="velora-btn-primary"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
           <span>Refresh Inbox</span>
@@ -96,158 +97,160 @@ export function WorkflowApprovals() {
         <button
           type="button"
           onClick={() => setTab('pending')}
-          className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold ${
-            tab === 'pending'
-              ? 'bg-[#E6324B] text-white'
-              : 'bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] text-[#5A4C60] dark:text-[#C5B9CE]'
-          }`}
+          className={tab === 'pending' ? 'velora-btn-primary' : 'velora-btn-outline'}
         >
           Pending Approval ({pending.length})
         </button>
         <button
           type="button"
           onClick={() => setTab('history')}
-          className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold ${
-            tab === 'history'
-              ? 'bg-[#E6324B] text-white'
-              : 'bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] text-[#5A4C60] dark:text-[#C5B9CE]'
-          }`}
+          className={tab === 'history' ? 'velora-btn-secondary' : 'velora-btn-outline'}
         >
           Decision History ({history.length})
         </button>
       </div>
 
-      <div className="space-y-3">
-        {loading ? (
-          <div className="py-12 text-center text-xs text-[#6E5F73]">Loading approval queue...</div>
-        ) : activeList.length === 0 ? (
-          <div className="p-10 rounded-xl bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] text-center text-xs text-[#6E5F73]">
-            No {tab === 'pending' ? 'pending approvals' : 'historical decisions'} found.
-          </div>
-        ) : (
-          activeList.map((item) => (
-            <div
-              key={item.id}
-              className="p-4 rounded-xl bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] flex flex-wrap items-center justify-between gap-4"
-            >
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center gap-2 text-xs">
-                  <span className="font-mono font-bold text-[#E6324B] dark:text-[#38BDF8]">{item.document_number}</span>
-                  <span className="text-[#8E7E94]">·</span>
-                  <span className="font-mono text-[#6E5F73] uppercase text-[11px]">{item.entity_type.replace(/_/g, ' ')}</span>
-                  <span className="text-[#8E7E94]">·</span>
-                  <span className="text-[#6E5F73]">Submitted by {item.requested_by} on {formatDateIN(item.created_at, true)}</span>
-                </div>
-                <h3 className="mt-1 text-sm font-bold text-[#1F1926] dark:text-[#F6F3F8]">{item.title}</h3>
-                {item.decision_remarks && (
-                  <p className="mt-1 text-xs text-[#6E5F73] dark:text-[#8E7E94]">
-                    Decision by {item.decision_by}: {item.decision_remarks}
-                  </p>
-                )}
-              </div>
-
-              <div className="flex items-center gap-5 shrink-0">
-                <div className="text-right">
-                  <div className="font-mono font-bold text-sm text-[#1F1926] dark:text-[#F6F3F8]">
-                    {formatINR(item.amount_inr, numberMode)}
+      <ERPFormSection
+        stepNumber={activeList.length}
+        title={tab === 'pending' ? 'Pending Commercial Approvals Queue' : 'Historical Maker-Checker Decisions'}
+        subtitle={tab === 'pending' ? 'Awaiting authorised commercial sign-off' : 'Audit trail of approved & rejected requests'}
+        tone={tab === 'pending' ? 'coral' : 'ocean'}
+      >
+        <div className="space-y-2.5">
+          {loading ? (
+            <div className="py-10 text-center text-xs text-[var(--velora-ink-muted)]">Loading approval queue...</div>
+          ) : activeList.length === 0 ? (
+            <div className="p-8 rounded-lg bg-[var(--velora-surface-alt)] border border-[var(--velora-border)] text-center text-xs text-[var(--velora-ink-muted)]">
+              No {tab === 'pending' ? 'pending approvals' : 'historical decisions'} found.
+            </div>
+          ) : (
+            activeList.map((item) => (
+              <div
+                key={item.id}
+                className="p-3.5 rounded-lg bg-[var(--velora-surface-alt)] border border-[var(--velora-border)] flex flex-wrap items-center justify-between gap-4"
+              >
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2 text-xs">
+                    <span className="font-mono font-bold text-[var(--velora-coral)]">{item.document_number}</span>
+                    <ErpBadge tone="ocean">{item.entity_type.replace(/_/g, ' ')}</ErpBadge>
+                    <span className="text-[var(--velora-ink-muted)]">
+                      Submitted by {item.requested_by} on {formatDateIN(item.created_at, true)}
+                    </span>
                   </div>
-                  {item.quantity_mt > 0 && (
-                    <div className="font-mono text-xs text-[#6E5F73]">{formatQuantity(item.quantity_mt, 'MT')}</div>
+                  <h3 className="mt-1 text-sm font-bold text-[var(--velora-ink)]">{item.title}</h3>
+                  {item.decision_remarks && (
+                    <p className="mt-1 text-xs text-[var(--velora-ink-muted)]">
+                      Decision by {item.decision_by}: {item.decision_remarks}
+                    </p>
                   )}
                 </div>
 
-                {item.status === 'Pending Approval' ? (
-                  canApprove ? (
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setDecisionTarget({ item, decision: 'Approved' });
-                          setRemarks('');
-                        }}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#E6324B] hover:bg-[#C81E45] text-white text-xs font-semibold whitespace-nowrap"
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span>Approve</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setDecisionTarget({ item, decision: 'Rejected' });
-                          setRemarks('');
-                        }}
-                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-red-300 dark:border-red-800 text-[#B91C1C] dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 text-xs font-semibold whitespace-nowrap"
-                      >
-                        <XCircle className="w-3.5 h-3.5" />
-                        <span>Reject</span>
-                      </button>
+                <div className="flex items-center gap-4 shrink-0">
+                  <div className="text-right">
+                    <div className="font-mono tabular-nums font-bold text-sm text-[var(--velora-ink)]">
+                      {formatINR(item.amount_inr, numberMode)}
                     </div>
+                    {item.quantity_mt > 0 && (
+                      <div className="font-mono tabular-nums text-xs text-[var(--velora-ink-muted)]">
+                        {formatQuantity(item.quantity_mt, 'MT')}
+                      </div>
+                    )}
+                  </div>
+
+                  {item.status === 'Pending Approval' ? (
+                    canApprove ? (
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDecisionTarget({ item, decision: 'Approved' });
+                            setRemarks('');
+                          }}
+                          className="velora-btn-primary"
+                        >
+                          <CheckCircle2 className="w-3.5 h-3.5" />
+                          <span>Approve</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDecisionTarget({ item, decision: 'Rejected' });
+                            setRemarks('');
+                          }}
+                          className="velora-btn-outline text-rose-700 dark:text-rose-400 border-rose-300 dark:border-rose-800 hover:bg-rose-50 dark:hover:bg-rose-950/30"
+                        >
+                          <XCircle className="w-3.5 h-3.5" />
+                          <span>Reject</span>
+                        </button>
+                      </div>
+                    ) : (
+                      <ErpBadge tone="ocean">
+                        <Clock className="w-3 h-3" />
+                        <span>Pending</span>
+                      </ErpBadge>
+                    )
                   ) : (
-                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#189AB4] dark:text-amber-400">
-                      <Clock className="w-3.5 h-3.5" />
-                      <span>Pending</span>
-                    </span>
-                  )
-                ) : (
-                  <span
-                    className={`text-xs font-bold ${
-                      item.status === 'Approved' ? 'text-[#E6324B] dark:text-[#38BDF8]' : 'text-[#B91C1C] dark:text-red-400'
-                    }`}
-                  >
-                    {item.status}
-                  </span>
-                )}
+                    <ErpBadge tone={item.status === 'Approved' ? 'success' : 'danger'}>
+                      {item.status}
+                    </ErpBadge>
+                  )}
+                </div>
               </div>
-            </div>
-          ))
-        )}
-      </div>
+            ))
+          )}
+        </div>
+      </ERPFormSection>
 
       {/* Decision Remarks Modal */}
       {decisionTarget && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] rounded-xl p-6 shadow-xl">
-            <h3 className="text-base font-bold text-[#1F1926] dark:text-[#F6F3F8]">
-              Confirm {decisionTarget.decision}: {decisionTarget.item.document_number}
-            </h3>
-            <p className="mt-1 text-xs text-[#6E5F73]">{decisionTarget.item.title}</p>
-            <form onSubmit={submitDecision} className="mt-4 space-y-3 text-xs">
-              <div>
-                <label className="block font-semibold mb-1">
-                  Approval Remarks {decisionTarget.decision === 'Rejected' && <span className="text-[#B91C1C]">*</span>}
-                </label>
-                <textarea
-                  rows={3}
-                  required={decisionTarget.decision === 'Rejected'}
-                  placeholder={
-                    decisionTarget.decision === 'Rejected'
-                      ? 'State commercial or compliance reason for rejection...'
-                      : 'Optional approval remarks...'
-                  }
-                  value={remarks}
-                  onChange={(e) => setRemarks(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-[#E5D5DC] dark:border-[#2D293E] bg-white dark:bg-[#1F1926]"
-                />
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setDecisionTarget(null)}
-                  className="px-3.5 py-2 rounded-lg border border-[#E5D5DC] dark:border-[#2D293E] font-medium"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className={`px-4 py-2 rounded-lg text-white font-semibold disabled:opacity-60 ${
-                    decisionTarget.decision === 'Approved' ? 'bg-[#E6324B] hover:bg-[#C81E45]' : 'bg-[#B91C1C] hover:bg-red-800'
-                  }`}
-                >
-                  {busy ? 'Submitting...' : `Confirm ${decisionTarget.decision}`}
-                </button>
-              </div>
-            </form>
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[1px] flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-xl overflow-hidden shadow-xl">
+            <div className="h-1.5 feather-accent-bar" />
+            <div className="p-5">
+              <h3 className="text-base font-bold text-[var(--velora-ink)]">
+                Confirm {decisionTarget.decision}: {decisionTarget.item.document_number}
+              </h3>
+              <p className="mt-1 text-xs text-[var(--velora-ink-muted)]">{decisionTarget.item.title}</p>
+              <form onSubmit={submitDecision} className="mt-4 space-y-3 text-xs">
+                <div>
+                  <label className="velora-label">
+                    Approval Remarks {decisionTarget.decision === 'Rejected' && <span className="text-[var(--velora-coral)]">*</span>}
+                  </label>
+                  <textarea
+                    rows={3}
+                    required={decisionTarget.decision === 'Rejected'}
+                    placeholder={
+                      decisionTarget.decision === 'Rejected'
+                        ? 'State commercial or compliance reason for rejection...'
+                        : 'Optional approval remarks...'
+                    }
+                    value={remarks}
+                    onChange={(e) => setRemarks(e.target.value)}
+                    className="velora-input"
+                  />
+                </div>
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setDecisionTarget(null)}
+                    className="velora-btn-outline"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={busy}
+                    className={
+                      decisionTarget.decision === 'Approved'
+                        ? 'velora-btn-primary'
+                        : 'velora-btn-secondary bg-[#B91C1C] hover:bg-red-800'
+                    }
+                  >
+                    {busy ? 'Submitting...' : `Confirm ${decisionTarget.decision}`}
+                  </button>
+                </div>
+              </form>
+            </div>
           </div>
         </div>
       )}

@@ -26,6 +26,7 @@ import { apiGet, apiPost, apiPut } from '../lib/api';
 import { formatDateIN } from '../shared/formatters';
 import { ALL_SUBMODULES, MODULE_TREE, PERMISSION_ACTIONS } from '../shared/modules';
 import { REQUIREMENTS_250 } from '../shared/traceability';
+import { ERPFormSection, ErpBadge } from '../components/ErpFormPrimitives';
 
 export type AdminTab = 'overview' | 'users' | 'permissions' | 'database' | 'audit';
 
@@ -590,16 +591,16 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
       {/* Header & Section Tabs */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-[#1F1926] dark:text-white tracking-tight">
+          <h1 className="text-xl font-bold text-[var(--velora-ink-strong)] tracking-tight">
             Velora Administration &amp; Security Control Centre
           </h1>
-          <p className="text-xs text-[#6E5F73] dark:text-[#8E7E94] mt-0.5">
+          <p className="text-xs text-[var(--velora-ink-muted)] mt-0.5">
             Bally Jute Company Limited · Single-mill Application Configuration, strict deny-by-default RBAC, 22-action matrix, redacted DB inspector &amp; PostgreSQL &quot;sale&quot; backups
           </p>
         </div>
       </div>
 
-      <div className="flex flex-wrap gap-1.5 border-b border-[#EBDCE2] dark:border-[#2D293E] pb-3">
+      <div className="flex flex-wrap gap-1.5 border-b border-[var(--velora-border)] pb-3">
         {[
           { key: 'overview' as const, label: 'Admin Overview & App Config', icon: Shield },
           { key: 'users' as const, label: 'User Management', icon: Users },
@@ -613,10 +614,10 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
               key={t.key}
               type="button"
               onClick={() => switchTab(t.key)}
-              className={`inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
+              className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-md text-xs font-semibold transition-colors whitespace-nowrap ${
                 activeTab === t.key
-                  ? 'bg-[#E6324B] text-white'
-                  : 'bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] text-[#3B3042] dark:text-[#C5B9CE] hover:bg-[#FDF6F7] dark:hover:bg-[#252134]'
+                  ? 'velora-btn-primary'
+                  : 'velora-btn-outline'
               }`}
             >
               <Icon className="w-3.5 h-3.5" />
@@ -628,148 +629,142 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
 
       {/* TAB 1: ADMIN OVERVIEW & PROTECTED APPLICATION CONFIGURATION */}
       {activeTab === 'overview' && dash && (
-        <div className="space-y-6">
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div className="space-y-5">
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-3.5">
             {[
               { label: 'Total / Active Users', val: `${dash.stats.totalUsers} / ${dash.stats.activeUsers}`, sub: `Locked: ${dash.stats.lockedUsers}` },
               { label: 'Active Sessions', val: String(dash.stats.activeSessions), sub: `Failed logins (24h): ${dash.stats.failedLogins24h}` },
               { label: 'RBAC Roles & Modules', val: `${dash.stats.totalRoles} Roles`, sub: `${dash.stats.totalModules} groups · ${dash.stats.totalSubmodules} submodules` },
               { label: 'Database & Health', val: dash.stats.appHealth, sub: `${dash.stats.databaseTableCount} Velora SQL tables` },
             ].map((s) => (
-              <div key={s.label} className="p-4 rounded-xl bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E]">
-                <div className="text-[11px] font-semibold uppercase text-[#6E5F73]">{s.label}</div>
-                <div className="mt-1.5 text-2xl font-bold font-mono text-[#1F1926] dark:text-white">{s.val}</div>
-                <div className="mt-1 text-xs text-[#6E5F73]">{s.sub}</div>
+              <div key={s.label} className="p-3.5 rounded-lg bg-[var(--velora-surface)] border border-[var(--velora-border)] shadow-2xs">
+                <div className="text-[11px] font-semibold uppercase tracking-wide text-[var(--velora-ink-muted)]">{s.label}</div>
+                <div className="mt-1 text-xl font-bold font-mono tabular-nums text-[var(--velora-ink-strong)]">{s.val}</div>
+                <div className="mt-0.5 text-[11px] text-[var(--velora-ink-muted)]">{s.sub}</div>
               </div>
             ))}
           </div>
 
           {/* Protected Single-Mill Application Configuration (Replaces Company & Mill Masters) */}
           {appConfig && (
-            <form
-              onSubmit={saveAppConfig}
-              className="p-5 rounded-xl bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] space-y-4"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-[#EBDCE2] dark:border-[#2D293E]">
-                <div className="flex items-center gap-2.5">
-                  <Building2 className="w-4 h-4 text-[#189AB4]" />
+            <form onSubmit={saveAppConfig}>
+              <ERPFormSection
+                stepNumber="01"
+                tone="ocean"
+                icon={<Building2 className="w-4 h-4" />}
+                title="Protected Application Configuration — Bally Jute Company Limited"
+                subtitle="Single-mill statutory profile & invoice branding record (Company/Mill Masters locked)"
+                badge={<ErpBadge tone="ocean">Protected Config</ErpBadge>}
+                rightSlot={
+                  <button
+                    type="submit"
+                    disabled={configSaving}
+                    className="velora-btn-primary"
+                  >
+                    <Save className="w-3.5 h-3.5" />
+                    <span>{configSaving ? 'Saving...' : 'Save Configuration'}</span>
+                  </button>
+                }
+              >
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 text-xs">
                   <div>
-                    <h2 className="text-sm font-bold text-[#1F1926] dark:text-white">
-                      Protected Application Configuration — Bally Jute Company Limited
-                    </h2>
-                    <p className="text-[11px] text-[#6E5F73] dark:text-[#8E7E94]">
-                      Single-mill statutory profile &amp; invoice branding record (Company Master and Mill Master are permanently disabled)
-                    </p>
+                    <label className="velora-label">Company &amp; Mill Name (Locked)</label>
+                    <input
+                      type="text"
+                      disabled
+                      value={appConfig.company_name}
+                      className="velora-readonly-input"
+                    />
+                  </div>
+                  <div>
+                    <label className="velora-label">GSTIN</label>
+                    <input
+                      type="text"
+                      value={appConfig.gstin}
+                      onChange={(e) => setAppConfig({ ...appConfig, gstin: e.target.value })}
+                      className="velora-mono-input"
+                    />
+                  </div>
+                  <div>
+                    <label className="velora-label">PAN</label>
+                    <input
+                      type="text"
+                      value={appConfig.pan}
+                      onChange={(e) => setAppConfig({ ...appConfig, pan: e.target.value })}
+                      className="velora-mono-input"
+                    />
+                  </div>
+                  <div>
+                    <label className="velora-label">CIN</label>
+                    <input
+                      type="text"
+                      value={appConfig.cin}
+                      onChange={(e) => setAppConfig({ ...appConfig, cin: e.target.value })}
+                      className="velora-mono-input"
+                    />
+                  </div>
+                  <div>
+                    <label className="velora-label">IEC (Export Code)</label>
+                    <input
+                      type="text"
+                      value={appConfig.iec}
+                      onChange={(e) => setAppConfig({ ...appConfig, iec: e.target.value })}
+                      className="velora-mono-input"
+                    />
+                  </div>
+                  <div>
+                    <label className="velora-label">Installed Spindles</label>
+                    <input
+                      type="number"
+                      value={appConfig.installed_spindles}
+                      onChange={(e) => setAppConfig({ ...appConfig, installed_spindles: Number(e.target.value) })}
+                      className="velora-mono-input"
+                    />
+                  </div>
+                  <div>
+                    <label className="velora-label">Installed Looms</label>
+                    <input
+                      type="number"
+                      value={appConfig.installed_looms}
+                      onChange={(e) => setAppConfig({ ...appConfig, installed_looms: Number(e.target.value) })}
+                      className="velora-mono-input"
+                    />
+                  </div>
+                  <div>
+                    <label className="velora-label">Daily Capacity (MT)</label>
+                    <input
+                      type="number"
+                      value={appConfig.daily_capacity_mt}
+                      onChange={(e) => setAppConfig({ ...appConfig, daily_capacity_mt: Number(e.target.value) })}
+                      className="velora-mono-input"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="velora-label">Registered Mill Address</label>
+                    <input
+                      type="text"
+                      value={appConfig.address}
+                      onChange={(e) => setAppConfig({ ...appConfig, address: e.target.value })}
+                      className="velora-input"
+                    />
+                  </div>
+                  <div className="sm:col-span-2">
+                    <label className="velora-label">Statutory Invoice Footer</label>
+                    <input
+                      type="text"
+                      value={appConfig.invoice_footer_note}
+                      onChange={(e) => setAppConfig({ ...appConfig, invoice_footer_note: e.target.value })}
+                      className="velora-input"
+                    />
                   </div>
                 </div>
-                <button
-                  type="submit"
-                  disabled={configSaving}
-                  className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#E6324B] hover:bg-[#C81E45] text-white text-xs font-semibold disabled:opacity-60"
-                >
-                  <Save className="w-3.5 h-3.5" />
-                  <span>{configSaving ? 'Saving...' : 'Save Configuration'}</span>
-                </button>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
-                <div>
-                  <label className="block font-semibold mb-1 text-[#5A4C60] dark:text-[#C5B9CE]">Company &amp; Mill Name (Locked)</label>
-                  <input
-                    type="text"
-                    disabled
-                    value={appConfig.company_name}
-                    className="w-full px-3 py-2 rounded-lg border border-[#EBDCE2] dark:border-[#352F47] bg-[#FDF6F7] dark:bg-[#13111B] font-semibold opacity-80"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold mb-1 text-[#5A4C60] dark:text-[#C5B9CE]">GSTIN</label>
-                  <input
-                    type="text"
-                    value={appConfig.gstin}
-                    onChange={(e) => setAppConfig({ ...appConfig, gstin: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg border border-[#E5D5DC] dark:border-stone-700 bg-white dark:bg-[#13111B] font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold mb-1 text-[#5A4C60] dark:text-[#C5B9CE]">PAN</label>
-                  <input
-                    type="text"
-                    value={appConfig.pan}
-                    onChange={(e) => setAppConfig({ ...appConfig, pan: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg border border-[#E5D5DC] dark:border-stone-700 bg-white dark:bg-[#13111B] font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold mb-1 text-[#5A4C60] dark:text-[#C5B9CE]">CIN</label>
-                  <input
-                    type="text"
-                    value={appConfig.cin}
-                    onChange={(e) => setAppConfig({ ...appConfig, cin: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg border border-[#E5D5DC] dark:border-stone-700 bg-white dark:bg-[#13111B] font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold mb-1 text-[#5A4C60] dark:text-[#C5B9CE]">IEC (Export Code)</label>
-                  <input
-                    type="text"
-                    value={appConfig.iec}
-                    onChange={(e) => setAppConfig({ ...appConfig, iec: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg border border-[#E5D5DC] dark:border-stone-700 bg-white dark:bg-[#13111B] font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold mb-1 text-[#5A4C60] dark:text-[#C5B9CE]">Installed Spindles</label>
-                  <input
-                    type="number"
-                    value={appConfig.installed_spindles}
-                    onChange={(e) => setAppConfig({ ...appConfig, installed_spindles: Number(e.target.value) })}
-                    className="w-full px-3 py-2 rounded-lg border border-[#E5D5DC] dark:border-stone-700 bg-white dark:bg-[#13111B] font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold mb-1 text-[#5A4C60] dark:text-[#C5B9CE]">Installed Looms</label>
-                  <input
-                    type="number"
-                    value={appConfig.installed_looms}
-                    onChange={(e) => setAppConfig({ ...appConfig, installed_looms: Number(e.target.value) })}
-                    className="w-full px-3 py-2 rounded-lg border border-[#E5D5DC] dark:border-stone-700 bg-white dark:bg-[#13111B] font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold mb-1 text-[#5A4C60] dark:text-[#C5B9CE]">Daily Capacity (MT)</label>
-                  <input
-                    type="number"
-                    value={appConfig.daily_capacity_mt}
-                    onChange={(e) => setAppConfig({ ...appConfig, daily_capacity_mt: Number(e.target.value) })}
-                    className="w-full px-3 py-2 rounded-lg border border-[#E5D5DC] dark:border-stone-700 bg-white dark:bg-[#13111B] font-mono"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block font-semibold mb-1 text-[#5A4C60] dark:text-[#C5B9CE]">Registered Mill Address</label>
-                  <input
-                    type="text"
-                    value={appConfig.address}
-                    onChange={(e) => setAppConfig({ ...appConfig, address: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg border border-[#E5D5DC] dark:border-stone-700 bg-white dark:bg-[#13111B]"
-                  />
-                </div>
-                <div className="sm:col-span-2">
-                  <label className="block font-semibold mb-1 text-[#5A4C60] dark:text-[#C5B9CE]">Statutory Invoice Footer</label>
-                  <input
-                    type="text"
-                    value={appConfig.invoice_footer_note}
-                    onChange={(e) => setAppConfig({ ...appConfig, invoice_footer_note: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg border border-[#E5D5DC] dark:border-stone-700 bg-white dark:bg-[#13111B]"
-                  />
-                </div>
-              </div>
+              </ERPFormSection>
             </form>
           )}
 
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-            <div className="p-5 rounded-xl bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E]">
-              <h2 className="text-sm font-bold mb-3">Recent Authentication Activity</h2>
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="p-4 rounded-lg bg-[var(--velora-surface)] border border-[var(--velora-border)]">
+              <h2 className="text-sm font-bold text-[var(--velora-ink-strong)] mb-3">Recent Authentication Activity</h2>
               <div className="space-y-2 text-xs">
                 {dash.recentLogins.map((l) => (
                   <div key={l.id} className="flex items-center justify-between py-1.5 border-b border-stone-100 dark:border-[#2D293E] last:border-0">
@@ -788,18 +783,18 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
               </div>
             </div>
 
-            <div className="p-5 rounded-xl bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E]">
-              <h2 className="text-sm font-bold mb-3">Recent Audit &amp; Permission Events</h2>
+            <div className="p-4 rounded-lg bg-[var(--velora-surface)] border border-[var(--velora-border)]">
+              <h2 className="text-sm font-bold text-[var(--velora-ink-strong)] mb-3">Recent Audit &amp; Permission Events</h2>
               <div className="space-y-2 text-xs">
                 {dash.recentAudits.slice(0, 10).map((a) => (
-                  <div key={a.id} className="flex items-center justify-between py-1.5 border-b border-stone-100 dark:border-[#2D293E] last:border-0">
+                  <div key={a.id} className="flex items-center justify-between py-1.5 border-b border-[var(--velora-border)] last:border-0">
                     <div className="truncate pr-2">
-                      <span className="font-mono font-semibold text-[#E6324B] dark:text-[#38BDF8]">{a.action}</span>
-                      <span className="mx-1.5 text-[#8E7E94]">·</span>
+                      <span className="font-mono font-semibold text-[var(--velora-coral)]">{a.action}</span>
+                      <span className="mx-1.5 text-[var(--velora-ink-muted)]">·</span>
                       <span>{a.username}</span>
-                      {a.document_number && <span className="ml-1.5 font-mono text-[#6E5F73]">({a.document_number})</span>}
+                      {a.document_number && <span className="ml-1.5 font-mono text-[var(--velora-ink-muted)]">({a.document_number})</span>}
                     </div>
-                    <span className="font-mono text-[11px] text-[#8E7E94] shrink-0">{formatDateIN(a.created_at, true)}</span>
+                    <span className="font-mono text-[11px] text-[var(--velora-ink-muted)] shrink-0">{formatDateIN(a.created_at, true)}</span>
                   </div>
                 ))}
               </div>
@@ -813,30 +808,30 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
         <div className="space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div className="relative w-full sm:w-72">
-              <Search className="w-4 h-4 text-[#8E7E94] absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="w-3.5 h-3.5 text-[var(--velora-ink-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 placeholder="Search users by name, username, role..."
                 value={userSearch}
                 onChange={(e) => setUserSearch(e.target.value)}
-                className="w-full pl-9 pr-3 py-1.5 rounded-lg border border-[#E5D5DC] dark:border-stone-700 bg-white dark:bg-[#1A1824] text-xs"
+                className="velora-input pl-8"
               />
             </div>
             <button
               type="button"
               onClick={openCreateUser}
-              className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#E6324B] hover:bg-[#C81E45] text-white text-xs font-semibold whitespace-nowrap"
+              className="velora-btn-primary"
             >
-              <UserPlus className="w-4 h-4" />
+              <UserPlus className="w-3.5 h-3.5" />
               <span>Create User</span>
             </button>
           </div>
 
-          <div className="bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] rounded-xl overflow-hidden">
+          <div className="bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-lg overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-xs">
                 <thead>
-                  <tr className="bg-[#FDF6F7] dark:bg-[#131715] border-b border-[#EBDCE2] dark:border-[#2D293E] text-[11px] uppercase text-[#6E5F73]">
+                  <tr className="bg-[var(--velora-surface-tint)] border-b border-[var(--velora-border)] text-[11px] uppercase text-[var(--velora-ink-muted)]">
                     <th className="px-3.5 py-2.5 text-left">User / Emp Code</th>
                     <th className="px-3.5 py-2.5 text-left">Role</th>
                     <th className="px-3.5 py-2.5 text-left">Department</th>
@@ -845,7 +840,7 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
                     <th className="px-3.5 py-2.5 text-right">Admin Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#F3E7EC] dark:divide-[#2D293E]">
+                <tbody className="divide-y divide-[var(--velora-border)]">
                   {filteredUsers.map((u) => (
                     <tr key={u.id}>
                       <td className="px-3.5 py-3">
@@ -928,11 +923,56 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
       {/* TAB 3: ROLES & 22-ACTION HIERARCHICAL PERMISSION MATRIX */}
       {activeTab === 'permissions' && (
         <div className="space-y-4">
-          <div className="p-4 rounded-xl bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] flex flex-wrap items-end justify-between gap-3 text-xs">
-            <div className="flex flex-wrap items-end gap-3">
-              <div>
-                <label className="block font-semibold mb-1">Configure For</label>
-                <div className="flex rounded-lg border border-[#E5D5DC] dark:border-stone-700 overflow-hidden">
+          <ERPFormSection
+            stepNumber="01"
+            tone="coral"
+            icon={<KeyRound className="w-4 h-4" />}
+            title="Role & User Override Permission Controls"
+            subtitle="Configure granular 22-action access across all VELORA modules"
+            rightSlot={
+              <div className="flex flex-wrap items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setNewRoleModal(true)}
+                  className="velora-btn-outline"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>New Role</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isSuperRoleLocked}
+                  onClick={() => setAllGlobal(true)}
+                  className="velora-btn-outline"
+                >
+                  <CheckSquare className="w-3.5 h-3.5 text-[var(--velora-coral)]" />
+                  <span>Select All</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isSuperRoleLocked}
+                  onClick={() => setAllGlobal(false)}
+                  className="velora-btn-outline"
+                >
+                  <Square className="w-3.5 h-3.5 text-[var(--velora-ink-muted)]" />
+                  <span>Clear All</span>
+                </button>
+                <button
+                  type="button"
+                  disabled={isSuperRoleLocked || matrixSaving}
+                  onClick={() => void saveMatrix()}
+                  className="velora-btn-primary"
+                >
+                  <Save className="w-3.5 h-3.5" />
+                  <span>{matrixSaving ? 'Saving...' : 'Save Permissions'}</span>
+                </button>
+              </div>
+            }
+          >
+            <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end text-xs">
+              <div className="md:col-span-3">
+                <label className="velora-label">Configure For</label>
+                <div className="flex rounded-md border border-[var(--velora-border-strong)] overflow-hidden h-[32px]">
                   <button
                     type="button"
                     onClick={() => {
@@ -940,7 +980,7 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
                       const first = roles.find((r) => r.code !== 'SUPER_ADMIN') || roles[0];
                       if (first) setMatrixTargetId(first.id);
                     }}
-                    className={`px-3 py-1.5 font-semibold ${matrixTargetType === 'role' ? 'bg-[#E6324B] text-white' : 'bg-white dark:bg-[#13111B]'}`}
+                    className={`flex-1 px-2.5 text-xs font-semibold transition-colors ${matrixTargetType === 'role' ? 'bg-[#E6324B] text-white' : 'bg-[var(--velora-input-bg)] text-[var(--velora-ink-secondary)]'}`}
                   >
                     Role Template
                   </button>
@@ -950,21 +990,21 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
                       setMatrixTargetType('user');
                       if (users[0]) setMatrixTargetId(users[0].id);
                     }}
-                    className={`px-3 py-1.5 font-semibold ${matrixTargetType === 'user' ? 'bg-[#E6324B] text-white' : 'bg-white dark:bg-[#13111B]'}`}
+                    className={`flex-1 px-2.5 text-xs font-semibold transition-colors ${matrixTargetType === 'user' ? 'bg-[#E6324B] text-white' : 'bg-[var(--velora-input-bg)] text-[var(--velora-ink-secondary)]'}`}
                   >
                     User Override
                   </button>
                 </div>
               </div>
 
-              <div className="min-w-[230px]">
-                <label className="block font-semibold mb-1">
+              <div className="md:col-span-5">
+                <label className="velora-label">
                   {matrixTargetType === 'role' ? 'Select Role' : 'Select User (Explicit Allow/Deny)'}
                 </label>
                 <select
                   value={matrixTargetId}
                   onChange={(e) => setMatrixTargetId(e.target.value)}
-                  className="w-full px-3 py-1.5 rounded-lg border border-[#E5D5DC] dark:border-stone-700 bg-white dark:bg-[#13111B]"
+                  className="velora-input"
                 >
                   {matrixTargetType === 'role'
                     ? roles.map((r) => (
@@ -980,81 +1020,46 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
                 </select>
               </div>
 
-              <div className="relative min-w-[200px]">
-                <Search className="w-3.5 h-3.5 text-[#8E7E94] absolute left-2.5 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  placeholder="Filter module or submodule..."
-                  value={matrixSearch}
-                  onChange={(e) => setMatrixSearch(e.target.value)}
-                  className="w-full pl-8 pr-3 py-1.5 rounded-lg border border-[#E5D5DC] dark:border-stone-700 bg-white dark:bg-[#13111B]"
-                />
+              <div className="md:col-span-4 relative">
+                <label className="velora-label">Filter Hierarchy</label>
+                <div className="relative">
+                  <Search className="w-3.5 h-3.5 text-[var(--velora-ink-muted)] absolute left-2.5 top-1/2 -translate-y-1/2" />
+                  <input
+                    type="text"
+                    placeholder="Filter module or submodule..."
+                    value={matrixSearch}
+                    onChange={(e) => setMatrixSearch(e.target.value)}
+                    className="velora-input pl-8"
+                  />
+                </div>
               </div>
             </div>
-
-            <div className="flex flex-wrap items-center gap-2">
-              <button
-                type="button"
-                onClick={() => setNewRoleModal(true)}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#E5D5DC] dark:border-stone-700 font-medium hover:bg-[#FDF6F7] dark:hover:bg-[#252134] whitespace-nowrap"
-              >
-                <Plus className="w-3.5 h-3.5" />
-                <span>New Role</span>
-              </button>
-              <button
-                type="button"
-                disabled={isSuperRoleLocked}
-                onClick={() => setAllGlobal(true)}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#E5D5DC] dark:border-stone-700 font-medium disabled:opacity-40 whitespace-nowrap"
-              >
-                <CheckSquare className="w-3.5 h-3.5 text-[#E6324B] dark:text-[#38BDF8]" />
-                <span>Select All</span>
-              </button>
-              <button
-                type="button"
-                disabled={isSuperRoleLocked}
-                onClick={() => setAllGlobal(false)}
-                className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-[#E5D5DC] dark:border-stone-700 font-medium disabled:opacity-40 whitespace-nowrap"
-              >
-                <Square className="w-3.5 h-3.5 text-[#8E7E94]" />
-                <span>Clear All</span>
-              </button>
-              <button
-                type="button"
-                disabled={isSuperRoleLocked || matrixSaving}
-                onClick={() => void saveMatrix()}
-                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#E6324B] hover:bg-[#C81E45] text-white font-semibold disabled:opacity-50 whitespace-nowrap"
-              >
-                <Save className="w-3.5 h-3.5" />
-                <span>{matrixSaving ? 'Saving...' : 'Save Permissions'}</span>
-              </button>
-            </div>
-          </div>
+          </ERPFormSection>
 
           {isSuperRoleLocked && (
-            <div className="p-3 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900 text-xs text-amber-950 dark:text-amber-200">
+            <div className="p-3 rounded-lg bg-[var(--velora-cyan-tint)] border border-[#167FA8]/30 text-xs text-[var(--velora-ink)]">
               Super Administrator retains unrestricted system access and cannot be locked out. Select any operational role or specific user to configure granular permissions.
             </div>
           )}
 
           {/* Scrollable 22-Action Matrix Table */}
-          <div className="bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] rounded-xl overflow-hidden">
+          <div className="bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-lg overflow-hidden">
             <div className="overflow-x-auto max-h-[580px]">
               <table className="w-full text-[11px] border-collapse">
-                <thead className="sticky top-0 z-20 bg-[#FDF6F7] dark:bg-[#131715] border-b border-[#EBDCE2] dark:border-[#2D293E]">
+                <thead className="sticky top-0 z-20 bg-[var(--velora-surface-tint)] border-b border-[var(--velora-border)]">
                   <tr>
-                    <th className="sticky left-0 z-30 bg-[#FDF6F7] dark:bg-[#131715] px-3 py-2.5 text-left min-w-[240px] font-bold text-[#1F1926] dark:text-white border-r border-[#EBDCE2] dark:border-[#2D293E]">
+                    <th className="sticky left-0 z-30 bg-[var(--velora-surface-tint)] px-3 py-2.5 text-left min-w-[240px] font-bold text-[var(--velora-ink-strong)] border-r border-[var(--velora-border)]">
                       Module / Submodule Hierarchy
                     </th>
-                    <th className="px-2 py-2.5 text-center font-semibold text-[#6E5F73]">All</th>
+                    <th className="px-2 py-2.5 text-center font-semibold text-[var(--velora-ink-muted)]">All</th>
                     {PERMISSION_ACTIONS.map((a) => (
-                      <th key={a.key} className="px-1.5 py-2.5 text-center font-semibold text-[#5A4C60] dark:text-[#C5B9CE] whitespace-nowrap" title={a.label}>
+                      <th key={a.key} className="px-1.5 py-2.5 text-center font-semibold text-[var(--velora-ink-secondary)] whitespace-nowrap" title={a.label}>
                         {a.short}
                       </th>
                     ))}
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#F3E7EC] dark:divide-[#232825]">
+                <tbody className="divide-y divide-[var(--velora-border)]">
                   {MODULE_TREE.map((group) => {
                     const q = matrixSearch.trim().toLowerCase();
                     const subs = group.submodules.filter(
@@ -1065,16 +1070,16 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
 
                     return (
                       <React.Fragment key={group.code}>
-                        <tr className="bg-[#FDF6F7] dark:bg-[#1A1F1C] font-bold">
-                          <td className="sticky left-0 z-10 bg-[#FDF6F7] dark:bg-[#1A1F1C] px-3 py-2 border-r border-[#EBDCE2] dark:border-[#2D293E]">
+                        <tr className="bg-[var(--velora-lavender-tint)] font-bold">
+                          <td className="sticky left-0 z-10 bg-[var(--velora-lavender-tint)] px-3 py-2 border-r border-[var(--velora-border)]">
                             <button
                               type="button"
                               onClick={() => setExpandedMod((prev) => ({ ...prev, [group.code]: !prev[group.code] }))}
-                              className="flex items-center gap-1.5 text-left text-[#1F1926] dark:text-white"
+                              className="flex items-center gap-1.5 text-left text-[var(--velora-ink-strong)]"
                             >
                               {open ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
                               <span>{group.name}</span>
-                              <span className="font-mono text-[10px] text-[#8E7E94]">({subs.length})</span>
+                              <span className="font-mono text-[10px] text-[var(--velora-ink-muted)]">({subs.length})</span>
                             </button>
                           </td>
                           <td className="px-2 py-2 text-center" colSpan={PERMISSION_ACTIONS.length + 1}>
@@ -1083,16 +1088,16 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
                                 type="button"
                                 disabled={isSuperRoleLocked}
                                 onClick={() => setAllForGroup(group.code, true)}
-                                className="text-[10px] text-[#E6324B] dark:text-[#38BDF8] hover:underline disabled:opacity-40"
+                                className="text-[10px] text-[var(--velora-ocean)] hover:underline disabled:opacity-40"
                               >
                                 Grant Group
                               </button>
-                              <span className="text-stone-300">·</span>
+                              <span className="text-[var(--velora-border-strong)]">·</span>
                               <button
                                 type="button"
                                 disabled={isSuperRoleLocked}
                                 onClick={() => setAllForGroup(group.code, false)}
-                                className="text-[10px] text-red-700 dark:text-red-400 hover:underline disabled:opacity-40"
+                                className="text-[10px] text-[var(--velora-coral)] hover:underline disabled:opacity-40"
                               >
                                 Revoke Group
                               </button>
@@ -1104,10 +1109,10 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
                             const rowMap = matrix[sub.code] || {};
                             const allChecked = PERMISSION_ACTIONS.every((a) => Boolean(rowMap[a.key]));
                             return (
-                              <tr key={sub.code} className="hover:bg-[#FDF6F7]/70 dark:hover:bg-[#1D221F]/60">
-                                <td className="sticky left-0 z-10 bg-white dark:bg-[#1A1824] px-3 py-2 pl-7 border-r border-[#EBDCE2] dark:border-[#2D293E]">
-                                  <div className="font-medium text-[#1F1926] dark:text-[#E7D7DF]">{sub.name}</div>
-                                  <div className="font-mono text-[9px] text-[#8E7E94]">{sub.code.replace(/^MAVERIC_/, 'VELORA_')}</div>
+                              <tr key={sub.code} className="hover:bg-[var(--velora-surface-tint)]/70">
+                                <td className="sticky left-0 z-10 bg-[var(--velora-surface)] px-3 py-2 pl-7 border-r border-[var(--velora-border)]">
+                                  <div className="font-medium text-[var(--velora-ink)]">{sub.name}</div>
+                                  <div className="font-mono text-[9px] text-[var(--velora-ink-muted)]">{sub.code.replace(/^MAVERIC_/, 'VELORA_')}</div>
                                 </td>
                                 <td className="px-2 py-2 text-center">
                                   <input
@@ -1115,7 +1120,7 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
                                     disabled={isSuperRoleLocked}
                                     checked={allChecked}
                                     onChange={(e) => setAllForSubmodule(sub.code, e.target.checked)}
-                                    className="rounded border-[#E5D5DC] accent-[#189AB4]"
+                                    className="rounded border-[var(--velora-border-strong)] accent-[#167FA8]"
                                     title="Toggle all 22 actions for this submodule"
                                   />
                                 </td>
@@ -1126,7 +1131,7 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
                                       disabled={isSuperRoleLocked}
                                       checked={Boolean(rowMap[a.key])}
                                       onChange={() => toggleCell(sub.code, a.key)}
-                                      className="rounded border-[#E5D5DC] accent-[#E6324B]"
+                                      className="rounded border-[var(--velora-border-strong)] accent-[#E6324B]"
                                       title={`${sub.name} — ${a.label}`}
                                     />
                                   </td>
@@ -1164,19 +1169,19 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
 
       {/* TAB 4: SAFE READ-ONLY DATABASE TABLE VIEWER */}
       {activeTab === 'database' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-          <div className="lg:col-span-4 bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] rounded-xl p-3.5 flex flex-col max-h-[680px]">
-            <div className="pb-3 border-b border-[#EBDCE2] dark:border-[#2D293E] space-y-2">
-              <div className="text-xs font-bold text-[#1F1926] dark:text-white">
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div className="lg:col-span-4 bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-lg p-3.5 flex flex-col max-h-[680px]">
+            <div className="pb-3 border-b border-[var(--velora-border)] space-y-2">
+              <div className="text-xs font-bold text-[var(--velora-ink-strong)]">
                 {dbName} ({dbTables.length} Tables)
               </div>
-              <p className="text-[11px] text-[#6E5F73]">Read-only schema inspector. Sensitive columns are masked; arbitrary SQL is disabled.</p>
+              <p className="text-[11px] text-[var(--velora-ink-muted)]">Read-only schema inspector. Sensitive columns are masked; arbitrary SQL is disabled.</p>
               <input
                 type="text"
                 placeholder="Filter Velora tables..."
                 value={dbSearch}
                 onChange={(e) => setDbSearch(e.target.value)}
-                className="w-full px-3 py-1.5 rounded-lg border border-[#E5D5DC] dark:border-stone-700 bg-white dark:bg-[#13111B] text-xs"
+                className="velora-input"
               />
             </div>
             <div className="flex-1 overflow-y-auto mt-2 space-y-1">
@@ -1188,14 +1193,14 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
                     setSelectedTable(t);
                     void loadTablePreview(t.tableName, 1);
                   }}
-                  className={`w-full text-left px-2.5 py-2 rounded-lg text-xs flex items-center justify-between ${
+                  className={`w-full text-left px-2.5 py-1.5 rounded-md text-xs flex items-center justify-between transition-colors ${
                     selectedTable?.tableName === t.tableName
                       ? 'bg-[#E6324B] text-white'
-                      : 'hover:bg-[#FAF0F3] dark:hover:bg-[#252134]'
+                      : 'hover:bg-[var(--velora-surface-tint)] text-[var(--velora-ink)]'
                   }`}
                 >
                   <span className="font-mono font-medium truncate">{t.tableName}</span>
-                  <span className={`font-mono text-[10px] ${selectedTable?.tableName === t.tableName ? 'text-emerald-100' : 'text-[#8E7E94]'}`}>
+                  <span className={`font-mono text-[10px] ${selectedTable?.tableName === t.tableName ? 'text-white/90' : 'text-[var(--velora-ink-muted)]'}`}>
                     {t.recordCount} rows
                   </span>
                 </button>
@@ -1206,46 +1211,46 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
           <div className="lg:col-span-8 space-y-4">
             {selectedTable && (
               <>
-                <div className="p-4 rounded-xl bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E]">
+                <div className="p-4 rounded-lg bg-[var(--velora-surface)] border border-[var(--velora-border)]">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <h2 className="text-base font-bold font-mono text-[#1F1926] dark:text-white">
+                      <h2 className="text-base font-bold font-mono text-[var(--velora-ink-strong)]">
                         {selectedTable.schemaName}.{selectedTable.tableName}
                       </h2>
-                      <p className="text-xs text-[#6E5F73]">
+                      <p className="text-xs text-[var(--velora-ink-muted)]">
                         {selectedTable.recordCount} records · {selectedTable.columnCount} columns · PK: {selectedTable.primaryKeys.join(', ') || '—'} · {selectedTable.foreignKeyCount} FK · {selectedTable.indexCount} Indexes
                       </p>
                     </div>
                   </div>
-                  <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px] font-mono text-[#5A4C60] dark:text-[#C5B9CE]">
+                  <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px] font-mono text-[var(--velora-ink-secondary)]">
                     {selectedTable.columns.map((c) => (
                       <span key={c.name}>
-                        {c.name} <span className="text-[#8E7E94]">({c.type || 'TEXT'})</span>
+                        {c.name} <span className="text-[var(--velora-ink-muted)]">({c.type || 'TEXT'})</span>
                       </span>
                     ))}
                   </div>
                 </div>
 
-                <div className="bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] rounded-xl overflow-hidden">
-                  <div className="px-4 py-2.5 border-b border-[#EBDCE2] dark:border-[#2D293E] text-xs font-semibold flex items-center justify-between">
+                <div className="bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-lg overflow-hidden">
+                  <div className="px-4 py-2.5 border-b border-[var(--velora-border)] text-xs font-semibold flex items-center justify-between">
                     <span>Redacted Record Preview (Page {tablePreview?.page || 1})</span>
-                    <span className="font-mono text-[#8E7E94]">{tablePreview?.total || 0} total</span>
+                    <span className="font-mono text-[var(--velora-ink-muted)]">{tablePreview?.total || 0} total</span>
                   </div>
                   <div className="overflow-x-auto max-h-[420px]">
                     {tablePreview && tablePreview.rows.length > 0 ? (
                       <table className="w-full text-[11px]">
                         <thead>
-                          <tr className="bg-[#FDF6F7] dark:bg-[#131715] border-b border-[#EBDCE2] dark:border-[#2D293E]">
+                          <tr className="bg-[var(--velora-surface-tint)] border-b border-[var(--velora-border)]">
                             {Object.keys(tablePreview.rows[0]).map((col) => (
-                              <th key={col} className="px-3 py-2 text-left font-mono font-semibold text-[#6E5F73] whitespace-nowrap">
+                              <th key={col} className="px-3 py-2 text-left font-mono font-semibold text-[var(--velora-ink-muted)] whitespace-nowrap">
                                 {col}
                               </th>
                             ))}
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-[#F3E7EC] dark:divide-[#232825]">
+                        <tbody className="divide-y divide-[var(--velora-border)]">
                           {tablePreview.rows.map((r, idx) => (
-                            <tr key={idx}>
+                            <tr key={idx} className="hover:bg-[var(--velora-surface-tint)]/60">
                               {Object.values(r).map((val, cIdx) => (
                                 <td key={cIdx} className="px-3 py-2 font-mono whitespace-nowrap max-w-[200px] truncate" title={String(val ?? '')}>
                                   {val === null || val === undefined ? 'NULL' : String(val)}
@@ -1256,7 +1261,7 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
                         </tbody>
                       </table>
                     ) : (
-                      <div className="p-8 text-center text-xs text-[#6E5F73]">Table is currently empty.</div>
+                      <div className="p-8 text-center text-xs text-[var(--velora-ink-muted)]">Table is currently empty.</div>
                     )}
                   </div>
                 </div>
@@ -1280,11 +1285,7 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
                   key={st.key}
                   type="button"
                   onClick={() => setAuditSubTab(st.key)}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-semibold ${
-                    auditSubTab === st.key
-                      ? 'bg-[#1F1926] dark:bg-stone-700 text-white'
-                      : 'bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] text-[#5A4C60] dark:text-[#C5B9CE]'
-                  }`}
+                  className={auditSubTab === st.key ? 'velora-btn-primary' : 'velora-btn-outline'}
                 >
                   {st.label}
                 </button>
@@ -1294,7 +1295,7 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
               type="button"
               disabled={backupBusy}
               onClick={() => void triggerManualBackup()}
-              className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#189AB4] hover:bg-[#92400E] text-white text-xs font-semibold disabled:opacity-50"
+              className="velora-btn-secondary"
             >
               <HardDrive className="w-3.5 h-3.5" />
               <span>{backupBusy ? 'Creating Snapshot...' : 'Run "sale" DB Backup'}</span>
@@ -1302,19 +1303,19 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
           </div>
 
           {auditSubTab === 'logs' && (
-            <div className="bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] rounded-xl overflow-hidden">
-              <div className="p-3.5 border-b border-[#EBDCE2] dark:border-[#2D293E] flex items-center gap-2">
+            <div className="bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-lg overflow-hidden">
+              <div className="p-3 border-b border-[var(--velora-border)] flex items-center gap-2">
                 <input
                   type="text"
                   placeholder="Search audit by username, action, module or document..."
                   value={auditSearch}
                   onChange={(e) => setAuditSearch(e.target.value)}
-                  className="flex-1 max-w-md px-3 py-1.5 rounded-lg border border-[#E5D5DC] dark:border-stone-700 bg-white dark:bg-[#13111B] text-xs"
+                  className="velora-input flex-1 max-w-md"
                 />
                 <button
                   type="button"
                   onClick={() => void loadAudit(auditSearch)}
-                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#E6324B] text-white text-xs font-semibold"
+                  className="velora-btn-primary"
                 >
                   <RefreshCw className="w-3.5 h-3.5" />
                   <span>Filter</span>
@@ -1323,7 +1324,7 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
               <div className="overflow-x-auto">
                 <table className="w-full text-xs">
                   <thead>
-                    <tr className="bg-[#FDF6F7] dark:bg-[#131715] border-b border-[#EBDCE2] dark:border-[#2D293E] text-[11px] uppercase text-[#6E5F73]">
+                    <tr className="bg-[var(--velora-surface-tint)] border-b border-[var(--velora-border)] text-[11px] uppercase text-[var(--velora-ink-muted)]">
                       <th className="px-3.5 py-2.5 text-left">Timestamp</th>
                       <th className="px-3.5 py-2.5 text-left">User</th>
                       <th className="px-3.5 py-2.5 text-left">Action</th>
@@ -1331,17 +1332,17 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
                       <th className="px-3.5 py-2.5 text-left">Result</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#F3E7EC] dark:divide-[#232825]">
+                  <tbody className="divide-y divide-[var(--velora-border)]">
                     {auditLogs.map((log, i) => (
-                      <tr key={String(log.id || i)}>
+                      <tr key={String(log.id || i)} className="hover:bg-[var(--velora-surface-tint)]/50">
                         <td className="px-3.5 py-2 font-mono text-[11px]">{formatDateIN(String(log.created_at), true)}</td>
                         <td className="px-3.5 py-2 font-medium">{String(log.username || 'system')}</td>
-                        <td className="px-3.5 py-2 font-mono font-semibold text-[#E6324B] dark:text-[#38BDF8]">{String(log.action)}</td>
+                        <td className="px-3.5 py-2 font-mono font-semibold text-[var(--velora-coral)]">{String(log.action)}</td>
                         <td className="px-3.5 py-2 font-mono text-[11px]">
                           {String(log.module_code || '—').replace(/^MAVERIC_/, 'VELORA_')} {log.document_number ? `· ${String(log.document_number)}` : ''}
                         </td>
-                        <td className={`px-3.5 py-2 font-semibold ${log.result === 'SUCCESS' ? 'text-emerald-700 dark:text-[#38BDF8]' : 'text-red-600'}`}>
-                          {String(log.result)}
+                        <td className="px-3.5 py-2">
+                          <ErpBadge tone={log.result === 'SUCCESS' ? 'ocean' : 'danger'}>{String(log.result)}</ErpBadge>
                         </td>
                       </tr>
                     ))}
@@ -1352,59 +1353,59 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
           )}
 
           {auditSubTab === 'settings' && (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-              <div className="p-5 rounded-xl bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] space-y-3">
-                <h3 className="text-sm font-bold">Application &amp; Integration Settings</h3>
-                {settings.map((s) => (
-                  <div key={s.key} className="p-3 rounded-lg bg-[#FDF6F7] dark:bg-[#131715] border border-[#EBDCE2] dark:border-[#2D293E] text-xs">
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-mono font-semibold">{s.key}</span>
-                      <span className="text-[10px] text-[#8E7E94] uppercase">{s.category}</span>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+              <ERPFormSection stepNumber="01" tone="lavender" title="Application & Integration Settings" subtitle="Changes auto-save on blur">
+                <div className="space-y-2.5">
+                  {settings.map((s) => (
+                    <div key={s.key} className="p-2.5 rounded-md bg-[var(--velora-surface-tint)] border border-[var(--velora-border)] text-xs">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-mono font-semibold text-[var(--velora-ink-strong)]">{s.key}</span>
+                        <ErpBadge tone="lavender">{s.category}</ErpBadge>
+                      </div>
+                      <p className="text-[11px] text-[var(--velora-ink-muted)] mt-0.5">{s.description}</p>
+                      <div className="mt-1.5 flex gap-2">
+                        <input
+                          type="text"
+                          defaultValue={s.value}
+                          onBlur={(e) => {
+                            if (e.target.value !== s.value) void updateSetting(s.key, e.target.value);
+                          }}
+                          className="velora-mono-input flex-1"
+                        />
+                      </div>
                     </div>
-                    <p className="text-[11px] text-[#6E5F73] mt-0.5">{s.description}</p>
-                    <div className="mt-2 flex gap-2">
-                      <input
-                        type="text"
-                        defaultValue={s.value}
-                        onBlur={(e) => {
-                          if (e.target.value !== s.value) void updateSetting(s.key, e.target.value);
-                        }}
-                        className="flex-1 px-2.5 py-1 rounded border border-[#E5D5DC] dark:border-stone-700 bg-white dark:bg-[#13111B] font-mono text-xs"
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
+                  ))}
+                </div>
+              </ERPFormSection>
 
-              <div className="p-5 rounded-xl bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] space-y-3">
-                <h3 className="text-sm font-bold">Database Snapshot Backup History (Target: sale)</h3>
+              <ERPFormSection stepNumber="02" tone="ocean" title="Database Snapshot Backup History (Target: sale)">
                 {backups.length === 0 ? (
-                  <p className="text-xs text-[#6E5F73]">No backups triggered yet. Click &quot;Run &apos;sale&apos; DB Backup&quot; to create a verified snapshot.</p>
+                  <p className="text-xs text-[var(--velora-ink-muted)]">No backups triggered yet. Click &quot;Run &apos;sale&apos; DB Backup&quot; to create a verified snapshot.</p>
                 ) : (
                   <div className="space-y-2 text-xs">
                     {backups.map((b, i) => (
-                      <div key={String(b.id || i)} className="p-3 rounded-lg bg-[#FDF6F7] dark:bg-[#131715] border border-[#EBDCE2] dark:border-[#2D293E] flex items-center justify-between gap-2">
+                      <div key={String(b.id || i)} className="p-2.5 rounded-md bg-[var(--velora-surface-tint)] border border-[var(--velora-border)] flex items-center justify-between gap-2">
                         <div className="min-w-0">
                           <div className="font-mono font-semibold truncate">{String(b.file_name)}</div>
-                          <div className="text-[11px] text-[#6E5F73]">
+                          <div className="text-[11px] text-[var(--velora-ink-muted)]">
                             Target: {String(b.target_database)} · By {String(b.triggered_by)} · {Math.round(Number(b.size_bytes || 0) / 1024)} KB
                           </div>
                         </div>
-                        <span className="font-semibold text-emerald-700 dark:text-[#38BDF8] shrink-0">{String(b.integrity_status)}</span>
+                        <ErpBadge tone="ocean">{String(b.integrity_status)}</ErpBadge>
                       </div>
                     ))}
                   </div>
                 )}
-              </div>
+              </ERPFormSection>
             </div>
           )}
 
           {auditSubTab === 'traceability' && (
-            <div className="bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] rounded-xl overflow-hidden">
-              <div className="p-4 border-b border-[#EBDCE2] dark:border-[#2D293E] flex flex-wrap items-center justify-between gap-3">
+            <div className="bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-lg overflow-hidden">
+              <div className="p-3.5 border-b border-[var(--velora-border)] flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h3 className="text-sm font-bold">Enterprise Capability Traceability Matrix</h3>
-                  <p className="text-xs text-[#6E5F73]">
+                  <h3 className="text-sm font-bold text-[var(--velora-ink-strong)]">Enterprise Capability Traceability Matrix</h3>
+                  <p className="text-xs text-[var(--velora-ink-muted)]">
                     {REQUIREMENTS_250.filter((r) => r.status === 'Implemented').length} Implemented ·{' '}
                     {REQUIREMENTS_250.filter((r) => r.status === 'Configuration Required').length} External Hardware/GSP/SMTP Configuration Required
                   </p>
@@ -1414,12 +1415,12 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
                   placeholder="Filter capabilities..."
                   value={traceSearch}
                   onChange={(e) => setTraceSearch(e.target.value)}
-                  className="px-3 py-1.5 rounded-lg border border-[#E5D5DC] dark:border-stone-700 bg-white dark:bg-[#13111B] text-xs w-64"
+                  className="velora-input w-64"
                 />
               </div>
               <div className="overflow-x-auto max-h-[540px]">
                 <table className="w-full text-xs">
-                  <thead className="sticky top-0 bg-[#FDF6F7] dark:bg-[#131715] border-b border-[#EBDCE2] dark:border-[#2D293E] text-[11px] uppercase text-[#6E5F73]">
+                  <thead className="sticky top-0 bg-[var(--velora-surface-tint)] border-b border-[var(--velora-border)] text-[11px] uppercase text-[var(--velora-ink-muted)]">
                     <tr>
                       <th className="px-3 py-2 text-left">Req #</th>
                       <th className="px-3 py-2 text-left">Section</th>
@@ -1428,23 +1429,23 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
                       <th className="px-3 py-2 text-left">Status</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#F3E7EC] dark:divide-[#232825]">
+                  <tbody className="divide-y divide-[var(--velora-border)]">
                     {filteredTrace.map((r) => (
-                      <tr key={r.id}>
+                      <tr key={r.id} className="hover:bg-[var(--velora-surface-tint)]/50">
                         <td className="px-3 py-2 font-mono font-bold">#{r.id}</td>
-                        <td className="px-3 py-2 text-[#6E5F73] whitespace-nowrap">{r.section}</td>
+                        <td className="px-3 py-2 text-[var(--velora-ink-muted)] whitespace-nowrap">{r.section}</td>
                         <td className="px-3 py-2">
-                          <div className="font-medium text-[#1F1926] dark:text-white">{r.name}</div>
-                          {r.note && <div className="text-[11px] text-amber-700 dark:text-amber-400">{r.note}</div>}
+                          <div className="font-medium text-[var(--velora-ink-strong)]">{r.name}</div>
+                          {r.note && <div className="text-[11px] text-[var(--velora-ocean)]">{r.note}</div>}
                         </td>
-                        <td className="px-3 py-2 font-mono text-[11px] text-[#6E5F73]">
-                          <button type="button" onClick={() => onNavigate(r.route)} className="text-[#E6324B] dark:text-[#38BDF8] hover:underline">
+                        <td className="px-3 py-2 font-mono text-[11px] text-[var(--velora-ink-muted)]">
+                          <button type="button" onClick={() => onNavigate(r.route)} className="text-[var(--velora-coral)] hover:underline">
                             {r.route}
                           </button>
                           <div className="text-[10px]">{r.api}</div>
                         </td>
-                        <td className={`px-3 py-2 font-semibold whitespace-nowrap ${r.status === 'Implemented' ? 'text-emerald-700 dark:text-[#38BDF8]' : 'text-amber-700 dark:text-amber-400'}`}>
-                          {r.status}
+                        <td className="px-3 py-2 whitespace-nowrap">
+                          <ErpBadge tone={r.status === 'Implemented' ? 'ocean' : 'warning'}>{r.status}</ErpBadge>
                         </td>
                       </tr>
                     ))}
@@ -1458,112 +1459,125 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
 
       {/* Create / Edit User Modal — Single-Mill Bally Jute Company Limited */}
       {userModal.open && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
-          <div className="w-full max-w-xl bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#352F47] rounded-xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
-            <div className="px-5 py-3.5 border-b border-[#EBDCE2] dark:border-[#2D293E] flex items-center justify-between">
-              <h3 className="text-sm font-bold">{userModal.editing ? `Edit User: ${userModal.editing.username}` : 'Create Mill User — Bally Jute Co. Ltd.'}</h3>
-              <button type="button" onClick={() => setUserModal({ open: false, editing: null })}>
-                <X className="w-4 h-4 text-[#8E7E94]" />
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="w-full max-w-2xl bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
+            <div className="h-1 w-full feather-accent-bar shrink-0" />
+            <div className="px-5 py-3 border-b border-[var(--velora-border)] flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <h3 className="text-sm font-bold text-[var(--velora-ink-strong)]">
+                  {userModal.editing ? `Edit User: ${userModal.editing.username}` : 'Create Mill User — Bally Jute Co. Ltd.'}
+                </h3>
+                <ErpBadge tone={userModal.editing ? 'ocean' : 'coral'}>{userModal.editing ? 'Edit' : 'New User'}</ErpBadge>
+              </div>
+              <button type="button" onClick={() => setUserModal({ open: false, editing: null })} className="text-[var(--velora-ink-muted)] hover:text-[var(--velora-ink)]">
+                <X className="w-4 h-4" />
               </button>
             </div>
-            <form onSubmit={saveUser} className="p-5 overflow-y-auto space-y-3 text-xs">
-              <div className="grid grid-cols-2 gap-3">
-                <div>
-                  <label className="block font-semibold mb-1">Employee Code *</label>
-                  <input
-                    type="text"
-                    required
-                    disabled={Boolean(userModal.editing)}
-                    value={uForm.employee_code}
-                    onChange={(e) => setUForm({ ...uForm, employee_code: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg border border-[#E5D5DC] dark:border-stone-700 bg-white dark:bg-[#13111B] font-mono disabled:opacity-60"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold mb-1">Full Name *</label>
-                  <input
-                    type="text"
-                    required
-                    value={uForm.full_name}
-                    onChange={(e) => setUForm({ ...uForm, full_name: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg border border-[#E5D5DC] dark:border-stone-700 bg-white dark:bg-[#13111B]"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold mb-1">Username *</label>
-                  <input
-                    type="text"
-                    required
-                    disabled={Boolean(userModal.editing)}
-                    value={uForm.username}
-                    onChange={(e) => setUForm({ ...uForm, username: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg border border-[#E5D5DC] dark:border-stone-700 bg-white dark:bg-[#13111B] disabled:opacity-60"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold mb-1">Email *</label>
-                  <input
-                    type="email"
-                    required
-                    disabled={Boolean(userModal.editing)}
-                    value={uForm.email}
-                    onChange={(e) => setUForm({ ...uForm, email: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg border border-[#E5D5DC] dark:border-stone-700 bg-white dark:bg-[#13111B] disabled:opacity-60"
-                  />
-                </div>
-                <div>
-                  <label className="block font-semibold mb-1">Role *</label>
-                  <select
-                    value={uForm.role_id}
-                    onChange={(e) => setUForm({ ...uForm, role_id: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg border border-[#E5D5DC] dark:border-stone-700 bg-white dark:bg-[#13111B]"
-                  >
-                    {roles.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block font-semibold mb-1">Department</label>
-                  <select
-                    value={uForm.department_id}
-                    onChange={(e) => setUForm({ ...uForm, department_id: e.target.value })}
-                    className="w-full px-3 py-2 rounded-lg border border-[#E5D5DC] dark:border-stone-700 bg-white dark:bg-[#13111B]"
-                  >
-                    <option value="">Select Department...</option>
-                    {departments.map((d) => (
-                      <option key={d.id} value={d.id}>
-                        {d.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                {!userModal.editing && (
-                  <div className="col-span-2">
-                    <label className="block font-semibold mb-1">Initial Strong Password *</label>
+            <form onSubmit={saveUser} className="p-4 overflow-y-auto space-y-3 text-xs">
+              <ERPFormSection stepNumber="01" tone="coral" title="Identity & Login Credentials">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="velora-label">Employee Code *</label>
                     <input
-                      type="password"
+                      type="text"
                       required
-                      placeholder="Min 8 chars, upper, lower, number, symbol"
-                      value={uForm.password}
-                      onChange={(e) => setUForm({ ...uForm, password: e.target.value })}
-                      className="w-full px-3 py-2 rounded-lg border border-[#E5D5DC] dark:border-stone-700 bg-white dark:bg-[#13111B]"
+                      disabled={Boolean(userModal.editing)}
+                      value={uForm.employee_code}
+                      onChange={(e) => setUForm({ ...uForm, employee_code: e.target.value })}
+                      className={userModal.editing ? 'velora-readonly-input' : 'velora-mono-input'}
                     />
                   </div>
-                )}
-              </div>
+                  <div>
+                    <label className="velora-label">Full Name *</label>
+                    <input
+                      type="text"
+                      required
+                      value={uForm.full_name}
+                      onChange={(e) => setUForm({ ...uForm, full_name: e.target.value })}
+                      className="velora-input"
+                    />
+                  </div>
+                  <div>
+                    <label className="velora-label">Username *</label>
+                    <input
+                      type="text"
+                      required
+                      disabled={Boolean(userModal.editing)}
+                      value={uForm.username}
+                      onChange={(e) => setUForm({ ...uForm, username: e.target.value })}
+                      className={userModal.editing ? 'velora-readonly-input' : 'velora-input'}
+                    />
+                  </div>
+                  <div>
+                    <label className="velora-label">Email *</label>
+                    <input
+                      type="email"
+                      required
+                      disabled={Boolean(userModal.editing)}
+                      value={uForm.email}
+                      onChange={(e) => setUForm({ ...uForm, email: e.target.value })}
+                      className={userModal.editing ? 'velora-readonly-input' : 'velora-input'}
+                    />
+                  </div>
+                </div>
+              </ERPFormSection>
 
-              <div className="flex justify-end gap-2 pt-3 border-t border-[#EBDCE2] dark:border-[#2D293E]">
+              <ERPFormSection stepNumber="02" tone="ocean" title="Role Assignment & Security">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="velora-label">Role *</label>
+                    <select
+                      value={uForm.role_id}
+                      onChange={(e) => setUForm({ ...uForm, role_id: e.target.value })}
+                      className="velora-input"
+                    >
+                      {roles.map((r) => (
+                        <option key={r.id} value={r.id}>
+                          {r.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="velora-label">Department</label>
+                    <select
+                      value={uForm.department_id}
+                      onChange={(e) => setUForm({ ...uForm, department_id: e.target.value })}
+                      className="velora-input"
+                    >
+                      <option value="">Select Department...</option>
+                      {departments.map((d) => (
+                        <option key={d.id} value={d.id}>
+                          {d.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  {!userModal.editing && (
+                    <div className="sm:col-span-2">
+                      <label className="velora-label">Initial Strong Password *</label>
+                      <input
+                        type="password"
+                        required
+                        placeholder="Min 8 chars, upper, lower, number, symbol"
+                        value={uForm.password}
+                        onChange={(e) => setUForm({ ...uForm, password: e.target.value })}
+                        className="velora-input"
+                      />
+                    </div>
+                  )}
+                </div>
+              </ERPFormSection>
+
+              <div className="flex justify-end gap-2 pt-2 border-t border-[var(--velora-border)]">
                 <button
                   type="button"
                   onClick={() => setUserModal({ open: false, editing: null })}
-                  className="px-3.5 py-2 rounded-lg border border-[#E5D5DC] dark:border-stone-700 font-medium"
+                  className="velora-btn-outline"
                 >
                   Cancel
                 </button>
-                <button type="submit" className="px-4 py-2 rounded-lg bg-[#E6324B] hover:bg-[#C81E45] text-white font-semibold">
+                <button type="submit" className="velora-btn-primary">
                   {userModal.editing ? 'Update User' : 'Create User'}
                 </button>
               </div>
@@ -1574,112 +1588,127 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
 
       {/* Reset Password Modal */}
       {resetTarget && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#352F47] rounded-xl p-5 shadow-xl text-xs">
-            <h3 className="text-sm font-bold">Reset Password: {resetTarget.username}</h3>
-            <p className="mt-1 text-[#6E5F73]">All active sessions for this user will be immediately revoked.</p>
-            <form onSubmit={submitResetPassword} className="mt-4 space-y-3">
-              <input
-                type="password"
-                required
-                placeholder="New strong password"
-                value={resetPassword}
-                onChange={(e) => setResetPassword(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-[#E5D5DC] dark:border-stone-700 bg-white dark:bg-[#13111B]"
-              />
-              <div className="flex justify-end gap-2">
-                <button type="button" onClick={() => setResetTarget(null)} className="px-3 py-1.5 rounded-lg border border-[#E5D5DC] dark:border-stone-700">
-                  Cancel
-                </button>
-                <button type="submit" className="px-3.5 py-1.5 rounded-lg bg-[#E6324B] text-white font-semibold">
-                  Reset &amp; Revoke
-                </button>
-              </div>
-            </form>
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-xl overflow-hidden shadow-2xl text-xs">
+            <div className="h-1 w-full feather-accent-bar" />
+            <div className="p-5">
+              <h3 className="text-sm font-bold text-[var(--velora-ink-strong)]">Reset Password: {resetTarget.username}</h3>
+              <p className="mt-1 text-[var(--velora-ink-muted)]">All active sessions for this user will be immediately revoked.</p>
+              <form onSubmit={submitResetPassword} className="mt-4 space-y-3">
+                <div>
+                  <label className="velora-label">New Password *</label>
+                  <input
+                    type="password"
+                    required
+                    placeholder="New strong password"
+                    value={resetPassword}
+                    onChange={(e) => setResetPassword(e.target.value)}
+                    className="velora-input"
+                  />
+                </div>
+                <div className="flex justify-end gap-2 pt-1">
+                  <button type="button" onClick={() => setResetTarget(null)} className="velora-btn-outline">
+                    Cancel
+                  </button>
+                  <button type="submit" className="velora-btn-primary">
+                    Reset &amp; Revoke
+                  </button>
+                </div>
+              </form>
+            </div>
           </div>
         </div>
       )}
 
       {/* Copy Permissions Modal */}
       {copyTarget && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
-          <div className="w-full max-w-sm bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#352F47] rounded-xl p-5 shadow-xl text-xs">
-            <h3 className="text-sm font-bold">Copy Permissions to {copyTarget.username}</h3>
-            <form onSubmit={submitCopyPermissions} className="mt-4 space-y-3">
-              <select
-                required
-                value={copySourceId}
-                onChange={(e) => setCopySourceId(e.target.value)}
-                className="w-full px-3 py-2 rounded-lg border border-[#E5D5DC] dark:border-stone-700 bg-white dark:bg-[#13111B]"
-              >
-                <option value="">Select source user...</option>
-                {users
-                  .filter((u) => u.id !== copyTarget.id)
-                  .map((u) => (
-                    <option key={u.id} value={u.id}>
-                      {u.full_name} ({u.role_name})
-                    </option>
-                  ))}
-              </select>
-              <div className="flex justify-end gap-2">
-                <button type="button" onClick={() => setCopyTarget(null)} className="px-3 py-1.5 rounded-lg border border-[#E5D5DC] dark:border-stone-700">
-                  Cancel
-                </button>
-                <button type="submit" className="px-3.5 py-1.5 rounded-lg bg-[#E6324B] text-white font-semibold">
-                  Copy Access
-                </button>
-              </div>
-            </form>
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="w-full max-w-sm bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-xl overflow-hidden shadow-2xl text-xs">
+            <div className="h-1 w-full feather-accent-bar" />
+            <div className="p-5">
+              <h3 className="text-sm font-bold text-[var(--velora-ink-strong)]">Copy Permissions to {copyTarget.username}</h3>
+              <form onSubmit={submitCopyPermissions} className="mt-4 space-y-3">
+                <div>
+                  <label className="velora-label">Source User *</label>
+                  <select
+                    required
+                    value={copySourceId}
+                    onChange={(e) => setCopySourceId(e.target.value)}
+                    className="velora-input"
+                  >
+                    <option value="">Select source user...</option>
+                    {users
+                      .filter((u) => u.id !== copyTarget.id)
+                      .map((u) => (
+                        <option key={u.id} value={u.id}>
+                          {u.full_name} ({u.role_name})
+                        </option>
+                      ))}
+                  </select>
+                </div>
+                <div className="flex justify-end gap-2 pt-1">
+                  <button type="button" onClick={() => setCopyTarget(null)} className="velora-btn-outline">
+                    Cancel
+                  </button>
+                  <button type="submit" className="velora-btn-primary">
+                    Copy Access
+                  </button>
+                </div>
+              </form>
+            </div>
           </div>
         </div>
       )}
 
       {/* New Role Modal */}
       {newRoleModal && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#352F47] rounded-xl p-5 shadow-xl text-xs">
-            <h3 className="text-sm font-bold">Create Custom Enterprise Role</h3>
-            <form onSubmit={createRole} className="mt-4 space-y-3">
-              <div>
-                <label className="block font-semibold mb-1">Role Code *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. REGIONAL_JUTE_HEAD"
-                  value={newRoleForm.code}
-                  onChange={(e) => setNewRoleForm({ ...newRoleForm, code: e.target.value.toUpperCase() })}
-                  className="w-full px-3 py-2 rounded-lg border border-[#E5D5DC] dark:border-stone-700 bg-white dark:bg-[#13111B] font-mono"
-                />
-              </div>
-              <div>
-                <label className="block font-semibold mb-1">Role Name *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Regional Jute Commercial Head"
-                  value={newRoleForm.name}
-                  onChange={(e) => setNewRoleForm({ ...newRoleForm, name: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-[#E5D5DC] dark:border-stone-700 bg-white dark:bg-[#13111B]"
-                />
-              </div>
-              <div>
-                <label className="block font-semibold mb-1">Description</label>
-                <input
-                  type="text"
-                  value={newRoleForm.description}
-                  onChange={(e) => setNewRoleForm({ ...newRoleForm, description: e.target.value })}
-                  className="w-full px-3 py-2 rounded-lg border border-[#E5D5DC] dark:border-stone-700 bg-white dark:bg-[#13111B]"
-                />
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <button type="button" onClick={() => setNewRoleModal(false)} className="px-3 py-1.5 rounded-lg border border-[#E5D5DC] dark:border-stone-700">
-                  Cancel
-                </button>
-                <button type="submit" className="px-4 py-1.5 rounded-lg bg-[#E6324B] text-white font-semibold">
-                  Create Role
-                </button>
-              </div>
-            </form>
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-xl overflow-hidden shadow-2xl text-xs">
+            <div className="h-1 w-full feather-accent-bar" />
+            <div className="p-5">
+              <h3 className="text-sm font-bold text-[var(--velora-ink-strong)]">Create Custom Enterprise Role</h3>
+              <form onSubmit={createRole} className="mt-3 space-y-2.5">
+                <div>
+                  <label className="velora-label">Role Code *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. REGIONAL_JUTE_HEAD"
+                    value={newRoleForm.code}
+                    onChange={(e) => setNewRoleForm({ ...newRoleForm, code: e.target.value.toUpperCase() })}
+                    className="velora-mono-input"
+                  />
+                </div>
+                <div>
+                  <label className="velora-label">Role Name *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Regional Jute Commercial Head"
+                    value={newRoleForm.name}
+                    onChange={(e) => setNewRoleForm({ ...newRoleForm, name: e.target.value })}
+                    className="velora-input"
+                  />
+                </div>
+                <div>
+                  <label className="velora-label">Description</label>
+                  <input
+                    type="text"
+                    value={newRoleForm.description}
+                    onChange={(e) => setNewRoleForm({ ...newRoleForm, description: e.target.value })}
+                    className="velora-input"
+                  />
+                </div>
+                <div className="flex justify-end gap-2 pt-2 border-t border-[var(--velora-border)]">
+                  <button type="button" onClick={() => setNewRoleModal(false)} className="velora-btn-outline">
+                    Cancel
+                  </button>
+                  <button type="submit" className="velora-btn-primary">
+                    Create Role
+                  </button>
+                </div>
+              </form>
+            </div>
           </div>
         </div>
       )}

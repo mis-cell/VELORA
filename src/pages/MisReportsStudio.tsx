@@ -4,6 +4,7 @@ import { BarChart3, Bookmark, CalendarClock, Play, Search, Table2, Grid2x2 } fro
 import { useAuth } from '../context/AuthContext';
 import { apiGet, apiPost } from '../lib/api';
 import { EnterpriseTable, type TableColumnDef } from '../components/EnterpriseTable';
+import { ERPFormSection, ErpBadge } from '../components/ErpFormPrimitives';
 import { formatDateIN, formatINR, formatQuantity, roundDecimal } from '../shared/formatters';
 
 interface MisReportMeta {
@@ -162,121 +163,138 @@ export function MisReportsStudio() {
     }
   };
 
-  const axisColor = theme === 'dark' ? '#A8A29E' : '#57534E';
-  const gridColor = theme === 'dark' ? '#2D293E' : '#EBDCE2';
-  const tooltipBg = theme === 'dark' ? '#1F1926' : '#FFFFFF';
+  const axisColor = theme === 'dark' ? '#9D93B0' : '#646E85';
+  const gridColor = theme === 'dark' ? '#312B44' : '#E7D5DF';
+  const tooltipBg = theme === 'dark' ? '#191625' : '#FFFFFF';
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-[#1F1926] dark:text-[#F6F3F8] tracking-tight">
+          <h1 className="text-xl font-bold text-[var(--velora-ink)] tracking-tight">
             Enterprise MIS Reports Studio (All 50 Reports · #171–#220)
           </h1>
-          <p className="text-xs text-[#6E5F73] dark:text-[#8E7E94] mt-0.5">
+          <p className="text-xs text-[var(--velora-ink-muted)] mt-0.5">
             Bally Jute Company Limited · Live database reports with dynamic grouping, pivot analysis, visual charts, and Excel/PDF/CSV export
           </p>
         </div>
         <button
           type="button"
           onClick={() => setSaveOpen(true)}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-[#E5D5DC] dark:border-[#2D293E] bg-white dark:bg-[#1A1824] text-xs font-medium text-[#3B3042] dark:text-[#E7D7DF] hover:bg-[#FDF6F7] dark:hover:bg-[#252134] whitespace-nowrap"
+          className="velora-btn-outline"
         >
-          <Bookmark className="w-3.5 h-3.5 text-[#E6324B] dark:text-[#38BDF8]" />
+          <Bookmark className="w-3.5 h-3.5 text-[var(--velora-coral)]" />
           <span>Save / Schedule View</span>
         </button>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
         {/* Left Catalog Sidebar */}
-        <div className="lg:col-span-3 bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] rounded-xl p-3.5 flex flex-col max-h-[760px] no-print">
-          <div className="space-y-2 pb-3 border-b border-[#EBDCE2] dark:border-[#2D293E]">
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 text-[#8E7E94] absolute left-2.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                placeholder="Search 50 MIS reports..."
-                value={reportSearch}
-                onChange={(e) => setReportSearch(e.target.value)}
-                className="w-full pl-8 pr-2.5 py-1.5 rounded-lg border border-[#E5D5DC] dark:border-[#2D293E] bg-white dark:bg-[#1F1926] text-xs"
-              />
-            </div>
-            <select
-              value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
-              className="w-full px-2.5 py-1.5 rounded-lg border border-[#E5D5DC] dark:border-[#2D293E] bg-white dark:bg-[#1F1926] text-xs"
-            >
-              {categories.map((c) => (
-                <option key={c} value={c}>
-                  {c === 'ALL' ? `All Categories (${catalog.length})` : c}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          <div className="flex-1 overflow-y-auto mt-2 space-y-1 pr-1">
-            {filteredCatalog.map((r) => (
-              <button
-                key={r.code}
-                type="button"
-                onClick={() => setSelectedCode(r.code)}
-                className={`w-full text-left px-2.5 py-2 rounded-lg text-xs transition-colors ${
-                  selectedCode === r.code
-                    ? 'bg-[#E6324B] text-white'
-                    : 'hover:bg-[#FAF0F3] dark:hover:bg-[#252134] text-[#3B3042] dark:text-[#E7D7DF]'
-                }`}
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="font-semibold truncate">{r.name}</span>
-                  <span className={`font-mono text-[10px] shrink-0 ${selectedCode === r.code ? 'text-emerald-200' : 'text-[#8E7E94]'}`}>
-                    {r.code}
-                  </span>
-                </div>
-                <div className={`text-[10px] mt-0.5 truncate ${selectedCode === r.code ? 'text-emerald-200' : 'text-[#8E7E94]'}`}>
-                  {r.category}
-                </div>
-              </button>
-            ))}
-          </div>
-
-          {savedReports.length > 0 && (
-            <div className="mt-3 pt-3 border-t border-[#EBDCE2] dark:border-[#2D293E]">
-              <div className="text-[10px] font-semibold uppercase tracking-wider text-[#8E7E94] mb-1.5">Saved Configurations</div>
-              <div className="space-y-1 max-h-28 overflow-y-auto">
-                {savedReports.map((s) => (
-                  <button
-                    key={s.id}
-                    type="button"
-                    onClick={() => setSelectedCode(s.report_code)}
-                    className="w-full text-left px-2 py-1 rounded text-[11px] hover:bg-[#FAF0F3] dark:hover:bg-[#252134] flex items-center justify-between gap-1"
-                  >
-                    <span className="truncate font-medium">{s.name}</span>
-                    <span className="font-mono text-[10px] text-[#8E7E94]">{s.report_code}</span>
-                  </button>
-                ))}
+        <div className="lg:col-span-3 no-print">
+          <ERPFormSection
+            stepNumber={filteredCatalog.length}
+            title="MIS Catalog"
+            tone="ocean"
+            bodyClassName="flex flex-col max-h-[730px]"
+          >
+            <div className="space-y-2 pb-2.5 border-b border-[var(--velora-border)]">
+              <div className="relative">
+                <Search className="w-3.5 h-3.5 text-[var(--velora-ink-muted)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <input
+                  type="text"
+                  placeholder="Search 50 MIS reports..."
+                  value={reportSearch}
+                  onChange={(e) => setReportSearch(e.target.value)}
+                  className="velora-input pl-8"
+                />
               </div>
+              <select
+                value={categoryFilter}
+                onChange={(e) => setCategoryFilter(e.target.value)}
+                className="velora-input"
+              >
+                {categories.map((c) => (
+                  <option key={c} value={c}>
+                    {c === 'ALL' ? `All Categories (${catalog.length})` : c}
+                  </option>
+                ))}
+              </select>
             </div>
-          )}
+
+            <div className="flex-1 overflow-y-auto mt-2 space-y-1 pr-1">
+              {filteredCatalog.map((r) => (
+                <button
+                  key={r.code}
+                  type="button"
+                  onClick={() => setSelectedCode(r.code)}
+                  className={`w-full text-left px-2.5 py-2 rounded-md text-xs transition-colors ${
+                    selectedCode === r.code
+                      ? 'bg-[#E6324B] text-white'
+                      : 'hover:bg-[var(--velora-rose-tint)] text-[var(--velora-ink)]'
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-semibold truncate">{r.name}</span>
+                    <span
+                      className={`font-mono text-[10px] shrink-0 ${
+                        selectedCode === r.code ? 'text-white/90' : 'text-[var(--velora-ink-muted)]'
+                      }`}
+                    >
+                      {r.code}
+                    </span>
+                  </div>
+                  <div
+                    className={`text-[10px] mt-0.5 truncate ${
+                      selectedCode === r.code ? 'text-white/80' : 'text-[var(--velora-ink-muted)]'
+                    }`}
+                  >
+                    {r.category}
+                  </div>
+                </button>
+              ))}
+            </div>
+
+            {savedReports.length > 0 && (
+              <div className="mt-2.5 pt-2.5 border-t border-[var(--velora-border)]">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--velora-ink-muted)] mb-1.5">
+                  Saved Configurations
+                </div>
+                <div className="space-y-1 max-h-28 overflow-y-auto">
+                  {savedReports.map((s) => (
+                    <button
+                      key={s.id}
+                      type="button"
+                      onClick={() => setSelectedCode(s.report_code)}
+                      className="w-full text-left px-2 py-1 rounded text-[11px] hover:bg-[var(--velora-cyan-tint)] flex items-center justify-between gap-1 text-[var(--velora-ink)]"
+                    >
+                      <span className="truncate font-medium">{s.name}</span>
+                      <span className="font-mono text-[10px] text-[var(--velora-ink-muted)]">{s.report_code}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+          </ERPFormSection>
         </div>
 
         {/* Right Report Workspace */}
         <div className="lg:col-span-9 space-y-4">
           {/* Active Report Header + Filters + Mode Switch */}
-          <div className="p-4 rounded-xl bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] space-y-3">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <div>
-                <div className="text-[11px] font-mono text-[#E6324B] dark:text-[#38BDF8] font-semibold">
-                  {result?.meta.code || selectedCode} · {result?.meta.category}
-                </div>
-                <h2 className="text-base font-bold text-[#1F1926] dark:text-[#F6F3F8] mt-0.5">{result?.meta.name || 'Loading Report...'}</h2>
-                <p className="text-xs text-[#6E5F73] dark:text-[#8E7E94]">{result?.meta.description}</p>
-              </div>
-              <div className="flex items-center gap-1 p-1 rounded-lg bg-[#FDF6F7] dark:bg-[#1F1926] no-print">
+          <ERPFormSection
+            stepNumber={1}
+            title={result?.meta.name || 'Loading Report...'}
+            subtitle={result?.meta.description}
+            tone="coral"
+            badge={<ErpBadge tone="ocean">{result?.meta.code || selectedCode} · {result?.meta.category || 'MIS'}</ErpBadge>}
+            rightSlot={
+              <div className="flex items-center gap-1 p-0.5 rounded-md bg-[var(--velora-surface-tint)] border border-[var(--velora-border)] no-print">
                 <button
                   type="button"
                   onClick={() => setViewMode('table')}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold ${
-                    viewMode === 'table' ? 'bg-white dark:bg-[#252134] text-[#1F1926] dark:text-[#F6F3F8] shadow-xs' : 'text-[#6E5F73]'
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-semibold transition-colors ${
+                    viewMode === 'table'
+                      ? 'bg-[var(--velora-surface)] text-[var(--velora-coral)] shadow-2xs'
+                      : 'text-[var(--velora-ink-muted)] hover:text-[var(--velora-ink)]'
                   }`}
                 >
                   <Table2 className="w-3.5 h-3.5" />
@@ -285,8 +303,10 @@ export function MisReportsStudio() {
                 <button
                   type="button"
                   onClick={() => setViewMode('pivot')}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold ${
-                    viewMode === 'pivot' ? 'bg-white dark:bg-[#252134] text-[#1F1926] dark:text-[#F6F3F8] shadow-xs' : 'text-[#6E5F73]'
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-semibold transition-colors ${
+                    viewMode === 'pivot'
+                      ? 'bg-[var(--velora-surface)] text-[var(--velora-coral)] shadow-2xs'
+                      : 'text-[var(--velora-ink-muted)] hover:text-[var(--velora-ink)]'
                   }`}
                 >
                   <Grid2x2 className="w-3.5 h-3.5" />
@@ -295,50 +315,52 @@ export function MisReportsStudio() {
                 <button
                   type="button"
                   onClick={() => setViewMode('chart')}
-                  className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-xs font-semibold ${
-                    viewMode === 'chart' ? 'bg-white dark:bg-[#252134] text-[#1F1926] dark:text-[#F6F3F8] shadow-xs' : 'text-[#6E5F73]'
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-semibold transition-colors ${
+                    viewMode === 'chart'
+                      ? 'bg-[var(--velora-surface)] text-[var(--velora-coral)] shadow-2xs'
+                      : 'text-[var(--velora-ink-muted)] hover:text-[var(--velora-ink)]'
                   }`}
                 >
                   <BarChart3 className="w-3.5 h-3.5" />
                   <span>Chart</span>
                 </button>
               </div>
-            </div>
-
-            <div className="flex flex-wrap items-end gap-3 pt-2 border-t border-stone-100 dark:border-[#2D293E] no-print">
-              <div>
-                <label className="block text-[10px] font-semibold uppercase text-[#6E5F73] mb-1">From Date</label>
+            }
+          >
+            <div className="flex flex-wrap items-end gap-3 no-print">
+              <div className="w-40">
+                <label className="velora-label">From Date</label>
                 <input
                   type="date"
                   value={startDate}
                   onChange={(e) => setStartDate(e.target.value)}
-                  className="px-2.5 py-1.5 rounded-lg border border-[#E5D5DC] dark:border-[#2D293E] bg-white dark:bg-[#1F1926] text-xs font-mono"
+                  className="velora-mono-input"
                 />
               </div>
-              <div>
-                <label className="block text-[10px] font-semibold uppercase text-[#6E5F73] mb-1">To Date</label>
+              <div className="w-40">
+                <label className="velora-label">To Date</label>
                 <input
                   type="date"
                   value={endDate}
                   onChange={(e) => setEndDate(e.target.value)}
-                  className="px-2.5 py-1.5 rounded-lg border border-[#E5D5DC] dark:border-[#2D293E] bg-white dark:bg-[#1F1926] text-xs font-mono"
+                  className="velora-mono-input"
                 />
               </div>
               <button
                 type="button"
                 onClick={() => void runReport(selectedCode)}
-                className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-[#E6324B] hover:bg-[#C81E45] text-white text-xs font-semibold"
+                className="velora-btn-primary h-[32px]"
               >
                 <Play className="w-3.5 h-3.5" />
                 <span>Run Report</span>
               </button>
               {result && (
-                <span className="ml-auto text-[11px] font-mono text-[#8E7E94]">
+                <span className="ml-auto text-[11px] font-mono tabular-nums text-[var(--velora-ink-muted)]">
                   {result.rows.length} row(s) · {formatDateIN(result.refreshedAt, true)}
                 </span>
               )}
             </div>
-          </div>
+          </ERPFormSection>
 
           {/* Mode: Tabular */}
           {viewMode === 'table' && result && (
@@ -354,14 +376,19 @@ export function MisReportsStudio() {
 
           {/* Mode: Interactive Pivot Table Analysis */}
           {viewMode === 'pivot' && result && (
-            <div className="p-5 rounded-xl bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] space-y-4">
-              <div className="flex flex-wrap items-center gap-4 text-xs">
-                <div className="flex items-center gap-2">
-                  <span className="font-semibold text-[#5A4C60] dark:text-[#C5B9CE]">Row Dimension:</span>
+            <ERPFormSection
+              stepNumber={2}
+              title="Interactive Pivot Table Analysis"
+              subtitle="Dynamic row dimension grouping & sum aggregation"
+              tone="lavender"
+            >
+              <div className="flex flex-wrap items-end gap-3 mb-3">
+                <div className="min-w-[200px]">
+                  <label className="velora-label">Row Dimension</label>
                   <select
                     value={pivotRowKey}
                     onChange={(e) => setPivotRowKey(e.target.value)}
-                    className="px-2.5 py-1.5 rounded-lg border border-[#E5D5DC] dark:border-[#2D293E] bg-white dark:bg-[#1F1926]"
+                    className="velora-input"
                   >
                     {result.columns.map((c) => (
                       <option key={c.key} value={c.key}>
@@ -370,12 +397,12 @@ export function MisReportsStudio() {
                     ))}
                   </select>
                 </div>
-                <div className="flex items-center gap-2">
-                  <span className="font-semibold text-[#5A4C60] dark:text-[#C5B9CE]">Value Metric (SUM):</span>
+                <div className="min-w-[200px]">
+                  <label className="velora-label">Value Metric (SUM)</label>
                   <select
                     value={pivotValKey}
                     onChange={(e) => setPivotValKey(e.target.value)}
-                    className="px-2.5 py-1.5 rounded-lg border border-[#E5D5DC] dark:border-[#2D293E] bg-white dark:bg-[#1F1926]"
+                    className="velora-input"
                   >
                     {result.columns
                       .filter((c) => c.type === 'currency' || c.type === 'number' || c.type === 'percent')
@@ -389,23 +416,25 @@ export function MisReportsStudio() {
               </div>
 
               {pivotRows.length === 0 ? (
-                <p className="text-xs text-[#6E5F73] py-8 text-center">Select a numeric value column to compute pivot aggregation.</p>
+                <p className="text-xs text-[var(--velora-ink-muted)] py-8 text-center">
+                  Select a numeric value column to compute pivot aggregation.
+                </p>
               ) : (
                 <div className="overflow-x-auto">
                   <table className="w-full text-xs">
                     <thead>
-                      <tr className="border-b border-[#EBDCE2] dark:border-[#2D293E] text-[11px] uppercase text-[#6E5F73]">
+                      <tr className="border-b border-[var(--velora-border)] text-[11px] uppercase text-[var(--velora-ink-muted)]">
                         <th className="py-2 text-left">Dimension Group</th>
                         <th className="py-2 text-right">Records</th>
                         <th className="py-2 text-right">Sum ({pivotValCol?.label})</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-[#F3E7EC] dark:divide-[#2D293E]">
+                    <tbody className="divide-y divide-[var(--velora-border)]/60">
                       {pivotRows.map((p) => (
                         <tr key={p.group}>
-                          <td className="py-2.5 font-medium text-[#1F1926] dark:text-[#F6F3F8]">{p.group}</td>
-                          <td className="py-2.5 text-right font-mono">{p.count}</td>
-                          <td className="py-2.5 text-right font-mono font-semibold">
+                          <td className="py-2 font-medium text-[var(--velora-ink)]">{p.group}</td>
+                          <td className="py-2 text-right font-mono tabular-nums text-[var(--velora-ink-secondary)]">{p.count}</td>
+                          <td className="py-2 text-right font-mono tabular-nums font-semibold text-[var(--velora-ink)]">
                             {pivotValCol?.type === 'currency' ? formatINR(p.total, numberMode) : formatQuantity(p.total)}
                           </td>
                         </tr>
@@ -414,19 +443,24 @@ export function MisReportsStudio() {
                   </table>
                 </div>
               )}
-            </div>
+            </ERPFormSection>
           )}
 
           {/* Mode: Visual Chart */}
           {viewMode === 'chart' && result && (
-            <div className="p-5 rounded-xl bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] space-y-4">
-              <div className="flex flex-wrap items-center gap-4 text-xs">
-                <div className="flex items-center gap-2">
-                  <span className="font-semibold">X-Axis:</span>
+            <ERPFormSection
+              stepNumber={2}
+              title="MIS Visual Chart Breakdown"
+              subtitle="Top 15 grouped dimensions"
+              tone="ocean"
+            >
+              <div className="flex flex-wrap items-end gap-3 mb-4">
+                <div className="min-w-[200px]">
+                  <label className="velora-label">X-Axis Dimension</label>
                   <select
                     value={pivotRowKey}
                     onChange={(e) => setPivotRowKey(e.target.value)}
-                    className="px-2.5 py-1.5 rounded-lg border border-[#E5D5DC] dark:border-[#2D293E] bg-white dark:bg-[#1F1926]"
+                    className="velora-input"
                   >
                     {result.columns.map((c) => (
                       <option key={c.key} value={c.key}>
@@ -435,12 +469,12 @@ export function MisReportsStudio() {
                     ))}
                   </select>
                 </div>
-                <div className="flex items-center gap-2">
-                  <span className="font-semibold">Y-Axis Metric:</span>
+                <div className="min-w-[200px]">
+                  <label className="velora-label">Y-Axis Metric</label>
                   <select
                     value={pivotValKey}
                     onChange={(e) => setPivotValKey(e.target.value)}
-                    className="px-2.5 py-1.5 rounded-lg border border-[#E5D5DC] dark:border-[#2D293E] bg-white dark:bg-[#1F1926]"
+                    className="velora-input"
                   >
                     {result.columns
                       .filter((c) => c.type === 'currency' || c.type === 'number' || c.type === 'percent')
@@ -464,71 +498,74 @@ export function MisReportsStudio() {
                         pivotValCol?.type === 'currency' ? formatINR(Number(v), numberMode) : formatQuantity(Number(v))
                       }
                     />
-                    <Bar dataKey="total" fill="#C81E45" radius={[4, 4, 0, 0]} name={pivotValCol?.label || 'Total'} />
+                    <Bar dataKey="total" fill="#E6324B" radius={[4, 4, 0, 0]} name={pivotValCol?.label || 'Total'} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
-            </div>
+            </ERPFormSection>
           )}
         </div>
       </div>
 
       {/* Save / Schedule Report Modal */}
       {saveOpen && (
-        <div className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 no-print">
-          <div className="w-full max-w-md bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] rounded-xl p-6 shadow-xl">
-            <h3 className="text-base font-bold text-[#1F1926] dark:text-[#F6F3F8] flex items-center gap-2">
-              <CalendarClock className="w-4 h-4 text-[#E6324B] dark:text-[#38BDF8]" />
-              <span>Save Report &amp; Distribution Schedule</span>
-            </h3>
-            <p className="mt-1 text-xs text-[#6E5F73]">
-              Saves current report ({selectedCode}) filters. Automated email dispatch requires SMTP configuration in environment variables.
-            </p>
-            <form onSubmit={handleSaveConfig} className="mt-4 space-y-3 text-xs">
-              <div>
-                <label className="block font-semibold mb-1">Saved View Name *</label>
-                <input
-                  type="text"
-                  required
-                  placeholder="e.g. Weekly Bally Jute Mill Receivable Ageing"
-                  value={saveName}
-                  onChange={(e) => setSaveName(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-[#E5D5DC] dark:border-[#2D293E] bg-white dark:bg-[#1F1926]"
-                />
-              </div>
-              <div>
-                <label className="block font-semibold mb-1">Cron Schedule (Optional)</label>
-                <input
-                  type="text"
-                  placeholder="e.g. 0 9 * * 1 (Mondays 9 AM IST)"
-                  value={scheduleCron}
-                  onChange={(e) => setScheduleCron(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-[#E5D5DC] dark:border-[#2D293E] bg-white dark:bg-[#1F1926] font-mono"
-                />
-              </div>
-              <div>
-                <label className="block font-semibold mb-1">Recipient Emails (Optional)</label>
-                <input
-                  type="text"
-                  placeholder="cfo@ballyjute.co.in, sales@ballyjute.co.in"
-                  value={recipients}
-                  onChange={(e) => setRecipients(e.target.value)}
-                  className="w-full px-3 py-2 rounded-lg border border-[#E5D5DC] dark:border-[#2D293E] bg-white dark:bg-[#1F1926]"
-                />
-              </div>
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setSaveOpen(false)}
-                  className="px-3.5 py-2 rounded-lg border border-[#E5D5DC] dark:border-[#2D293E] font-medium"
-                >
-                  Cancel
-                </button>
-                <button type="submit" className="px-4 py-2 rounded-lg bg-[#E6324B] hover:bg-[#C81E45] text-white font-semibold">
-                  Save Configuration
-                </button>
-              </div>
-            </form>
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[1px] flex items-center justify-center p-4 no-print">
+          <div className="w-full max-w-md bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-xl overflow-hidden shadow-xl">
+            <div className="h-1.5 feather-accent-bar" />
+            <div className="p-5">
+              <h3 className="text-base font-bold text-[var(--velora-ink)] flex items-center gap-2">
+                <CalendarClock className="w-4 h-4 text-[var(--velora-coral)]" />
+                <span>Save Report &amp; Distribution Schedule</span>
+              </h3>
+              <p className="mt-1 text-xs text-[var(--velora-ink-muted)]">
+                Saves current report ({selectedCode}) filters. Automated email dispatch requires SMTP configuration in environment variables.
+              </p>
+              <form onSubmit={handleSaveConfig} className="mt-4 space-y-3 text-xs">
+                <div>
+                  <label className="velora-label">Saved View Name *</label>
+                  <input
+                    type="text"
+                    required
+                    placeholder="e.g. Weekly Bally Jute Mill Receivable Ageing"
+                    value={saveName}
+                    onChange={(e) => setSaveName(e.target.value)}
+                    className="velora-input"
+                  />
+                </div>
+                <div>
+                  <label className="velora-label">Cron Schedule (Optional)</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. 0 9 * * 1 (Mondays 9 AM IST)"
+                    value={scheduleCron}
+                    onChange={(e) => setScheduleCron(e.target.value)}
+                    className="velora-mono-input"
+                  />
+                </div>
+                <div>
+                  <label className="velora-label">Recipient Emails (Optional)</label>
+                  <input
+                    type="text"
+                    placeholder="cfo@ballyjute.co.in, sales@ballyjute.co.in"
+                    value={recipients}
+                    onChange={(e) => setRecipients(e.target.value)}
+                    className="velora-input"
+                  />
+                </div>
+                <div className="flex justify-end gap-2 pt-2">
+                  <button
+                    type="button"
+                    onClick={() => setSaveOpen(false)}
+                    className="velora-btn-outline"
+                  >
+                    Cancel
+                  </button>
+                  <button type="submit" className="velora-btn-primary">
+                    Save Configuration
+                  </button>
+                </div>
+              </form>
+            </div>
           </div>
         </div>
       )}

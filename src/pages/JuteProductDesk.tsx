@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Layers, RefreshCw } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { apiGet } from '../lib/api';
+import { ERPFormSection } from '../components/ErpFormPrimitives';
 import { formatINR, formatQuantity } from '../shared/formatters';
 
 interface JuteProductRow {
@@ -64,20 +65,20 @@ export function JuteProductDesk() {
   const current = categories.find((c) => c.category === activeCat) || categories[0];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-[#1F1926] dark:text-[#F6F3F8] tracking-tight">
+          <h1 className="text-xl font-bold text-[var(--velora-ink)] tracking-tight">
             Jute Product Category Workbench (Req #59–#63)
           </h1>
-          <p className="text-xs text-[#6E5F73] dark:text-[#8E7E94] mt-0.5">
+          <p className="text-xs text-[var(--velora-ink-muted)] mt-0.5">
             Bally Jute Company Limited · Dedicated commercial desk across Jute Yarn, Hessian, Sacking, Raw Jute, and Jute Waste / By-Products
           </p>
         </div>
         <button
           type="button"
           onClick={() => void load()}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#E6324B] hover:bg-[#C81E45] text-white text-xs font-semibold"
+          className="velora-btn-primary"
         >
           <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
           <span>Refresh</span>
@@ -91,11 +92,7 @@ export function JuteProductDesk() {
             key={cat.category}
             type="button"
             onClick={() => setActiveCat(cat.category)}
-            className={`px-3.5 py-2 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
-              current?.category === cat.category
-                ? 'bg-[#E6324B] text-white'
-                : 'bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] text-[#3B3042] dark:text-[#E7D7DF] hover:bg-[#FDF6F7] dark:hover:bg-[#252134]'
-            }`}
+            className={current?.category === cat.category ? 'velora-btn-primary' : 'velora-btn-outline'}
           >
             {cat.category} ({cat.skuCount})
           </button>
@@ -104,42 +101,44 @@ export function JuteProductDesk() {
 
       {current && (
         <>
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="p-4 rounded-xl bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E]">
-              <div className="text-[11px] font-semibold uppercase text-[#6E5F73]">Billed Revenue</div>
-              <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-[#1F1926] dark:text-[#F6F3F8]">{formatINR(current.billedValueInr, numberMode)}</div>
-              <div className="mt-1 text-xs text-[#6E5F73]">{formatQuantity(current.billedQtyMt, 'MT')} invoiced</div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <div className="p-3.5 rounded-lg bg-[var(--velora-surface)] border border-[var(--velora-border)]">
+              <div className="text-[11px] font-semibold uppercase text-[var(--velora-ink-muted)]">Billed Revenue</div>
+              <div className="mt-1 text-2xl font-bold font-mono tabular-nums text-[var(--velora-ink)]">{formatINR(current.billedValueInr, numberMode)}</div>
+              <div className="mt-1 text-xs text-[var(--velora-ink-muted)]">{formatQuantity(current.billedQtyMt, 'MT')} invoiced</div>
             </div>
-            <div className="p-4 rounded-xl bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E]">
-              <div className="text-[11px] font-semibold uppercase text-[#6E5F73]">Unreserved ATP Stock</div>
-              <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-[#E6324B] dark:text-[#38BDF8]">
+            <div className="p-3.5 rounded-lg bg-[var(--velora-surface)] border border-[var(--velora-border)]">
+              <div className="text-[11px] font-semibold uppercase text-[var(--velora-ink-muted)]">Unreserved ATP Stock</div>
+              <div className="mt-1 text-2xl font-bold font-mono tabular-nums text-[var(--velora-coral)]">
                 {formatQuantity(current.availableStockMt, 'MT')}
               </div>
-              <div className="mt-1 text-xs text-[#6E5F73]">{formatQuantity(current.balesInStock, 'Bales/Packs', 0)}</div>
+              <div className="mt-1 text-xs text-[var(--velora-ink-muted)]">{formatQuantity(current.balesInStock, 'Bales/Packs', 0)}</div>
             </div>
-            <div className="p-4 rounded-xl bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E]">
-              <div className="text-[11px] font-semibold uppercase text-[#6E5F73]">Reserved Stock</div>
-              <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-[#1F1926] dark:text-[#F6F3F8]">{formatQuantity(current.reservedStockMt, 'MT')}</div>
-              <div className="mt-1 text-xs text-[#6E5F73]">Locked for active release orders</div>
+            <div className="p-3.5 rounded-lg bg-[var(--velora-surface)] border border-[var(--velora-border)]">
+              <div className="text-[11px] font-semibold uppercase text-[var(--velora-ink-muted)]">Reserved Stock</div>
+              <div className="mt-1 text-2xl font-bold font-mono tabular-nums text-[var(--velora-ink)]">{formatQuantity(current.reservedStockMt, 'MT')}</div>
+              <div className="mt-1 text-xs text-[var(--velora-ink-muted)]">Locked for active release orders</div>
             </div>
-            <div className="p-4 rounded-xl bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E]">
-              <div className="text-[11px] font-semibold uppercase text-[#6E5F73]">Open Contract Balance</div>
-              <div className="mt-1.5 text-2xl font-bold font-mono tabular-nums text-[#189AB4] dark:text-amber-400">
+            <div className="p-3.5 rounded-lg bg-[var(--velora-surface)] border border-[var(--velora-border)]">
+              <div className="text-[11px] font-semibold uppercase text-[var(--velora-ink-muted)]">Open Contract Balance</div>
+              <div className="mt-1 text-2xl font-bold font-mono tabular-nums text-[var(--velora-ocean)]">
                 {formatQuantity(current.pendingContractMt, 'MT')}
               </div>
-              <div className="mt-1 text-xs text-[#6E5F73]">Pending dispatch obligation</div>
+              <div className="mt-1 text-xs text-[var(--velora-ink-muted)]">Pending dispatch obligation</div>
             </div>
           </div>
 
-          <div className="bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] rounded-xl overflow-hidden">
-            <div className="px-5 py-3.5 border-b border-[#EBDCE2] dark:border-[#2D293E] flex items-center gap-2">
-              <Layers className="w-4 h-4 text-[#C81E45] dark:text-[#38BDF8]" />
-              <h2 className="text-sm font-bold text-[#1F1926] dark:text-[#F6F3F8]">{current.category} — Technical SKUs &amp; Standards</h2>
-            </div>
+          <ERPFormSection
+            stepNumber={current.products.length}
+            title={`${current.category} — Technical SKUs & Standards`}
+            tone="ocean"
+            icon={<Layers className="w-3.5 h-3.5 text-[var(--velora-coral)]" />}
+            bodyClassName="p-0"
+          >
             <div className="overflow-x-auto">
               <table className="w-full text-xs">
                 <thead>
-                  <tr className="bg-[#FDF6F7] dark:bg-[#1F1926]/80 border-b border-[#EBDCE2] dark:border-[#2D293E] text-[11px] uppercase text-[#6E5F73]">
+                  <tr className="bg-[var(--velora-surface-tint)] border-b border-[var(--velora-border)] text-[11px] uppercase text-[var(--velora-ink-muted)]">
                     <th className="px-4 py-2.5 text-left">SKU / Product</th>
                     <th className="px-4 py-2.5 text-left">Grade</th>
                     <th className="px-4 py-2.5 text-left">Technical Spec</th>
@@ -148,10 +147,10 @@ export function JuteProductDesk() {
                     <th className="px-4 py-2.5 text-right">Std Rate (INR/MT)</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#F3E7EC] dark:divide-[#2D293E]">
+                <tbody className="divide-y divide-[var(--velora-border)]/60">
                   {current.products.length === 0 ? (
                     <tr>
-                      <td colSpan={6} className="px-4 py-8 text-center text-[#6E5F73]">No SKUs registered in this jute category.</td>
+                      <td colSpan={6} className="px-4 py-8 text-center text-[var(--velora-ink-muted)]">No SKUs registered in this jute category.</td>
                     </tr>
                   ) : (
                     current.products.map((p) => {
@@ -166,19 +165,21 @@ export function JuteProductDesk() {
                         .join(' · ');
                       return (
                         <tr key={p.id}>
-                          <td className="px-4 py-3">
-                            <div className="font-semibold text-[#1F1926] dark:text-[#F6F3F8]">{p.name}</div>
-                            <div className="font-mono text-[11px] text-[#8E7E94]">{p.code}</div>
+                          <td className="px-4 py-2.5">
+                            <div className="font-semibold text-[var(--velora-ink)]">{p.name}</div>
+                            <div className="font-mono text-[11px] text-[var(--velora-ink-muted)]">{p.code}</div>
                           </td>
-                          <td className="px-4 py-3">{p.grade_name || 'Standard'}</td>
-                          <td className="px-4 py-3 text-[#5A4C60] dark:text-[#C5B9CE]">{specs || 'Commercial Grade'}</td>
-                          <td className="px-4 py-3 font-mono">
+                          <td className="px-4 py-2.5 text-[var(--velora-ink-secondary)]">{p.grade_name || 'Standard'}</td>
+                          <td className="px-4 py-2.5 text-[var(--velora-ink-secondary)]">{specs || 'Commercial Grade'}</td>
+                          <td className="px-4 py-2.5 font-mono tabular-nums">
                             {p.hsn_code} · {p.gst_rate_pct}%
                           </td>
-                          <td className="px-4 py-3 text-right font-mono">
+                          <td className="px-4 py-2.5 text-right font-mono tabular-nums">
                             {p.kg_per_secondary_unit} KG/{p.secondary_uom}
                           </td>
-                          <td className="px-4 py-3 text-right font-mono font-semibold">{formatINR(p.standard_rate_inr, numberMode)}</td>
+                          <td className="px-4 py-2.5 text-right font-mono tabular-nums font-semibold text-[var(--velora-ink)]">
+                            {formatINR(p.standard_rate_inr, numberMode)}
+                          </td>
                         </tr>
                       );
                     })
@@ -186,7 +187,7 @@ export function JuteProductDesk() {
                 </tbody>
               </table>
             </div>
-          </div>
+          </ERPFormSection>
         </>
       )}
     </div>

@@ -88,6 +88,7 @@ interface AuthContextValue {
   numberMode: NumberDisplayMode;
   setNumberMode: (mode: NumberDisplayMode) => void;
   theme: 'light' | 'dark';
+  themePreset: 'velora-feather';
   toggleTheme: () => void;
   lookups: LookupsMap;
   refreshLookups: () => Promise<void>;
@@ -139,6 +140,8 @@ const ACTIVITY_DEBOUNCE_MS = 1000;
 const SERVER_KEEPALIVE_INTERVAL_MS = 60 * 1000;
 const SESSION_META_KEY = 'velora_session_meta_v1';
 const WORKSPACE_CTX_KEY = 'velora_workspace_ctx_v1';
+const THEME_MODE_KEY = 'velora_theme_mode_v1';
+const THEME_PRESET_KEY = 'velora_theme_preset_v1';
 const BROADCAST_CHANNEL_NAME = 'velora_session_sync';
 
 function readSharedMeta(): SharedSessionMeta | null {
@@ -202,7 +205,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [selectedFyId, setSelectedFyIdState] = useState<string>(savedCtx.fyId || 'fy-2627');
 
   const [numberMode, setNumberModeState] = useState<NumberDisplayMode>('standard');
-  const [theme, setTheme] = useState<'light' | 'dark'>('light');
+  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+    try {
+      return localStorage.getItem(THEME_MODE_KEY) === 'dark' ? 'dark' : 'light';
+    } catch {
+      return 'light';
+    }
+  });
+  const themePreset = 'velora-feather' as const;
   const [lookups, setLookups] = useState<LookupsMap>({});
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [sessionWarningSeconds, setSessionWarningSeconds] = useState<number | null>(null);
@@ -257,12 +267,19 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const root = document.documentElement;
+    root.setAttribute('data-velora-theme', themePreset);
     if (theme === 'dark') {
       root.classList.add('dark');
     } else {
       root.classList.remove('dark');
     }
-  }, [theme]);
+    try {
+      localStorage.setItem(THEME_MODE_KEY, theme);
+      localStorage.setItem(THEME_PRESET_KEY, themePreset);
+    } catch {
+      // ignore storage failure
+    }
+  }, [theme, themePreset]);
 
   const broadcastSessionEvent = useCallback((meta: SharedSessionMeta) => {
     writeSharedMeta(meta.eventType === 'logout' || meta.eventType === 'expired' ? null : meta);
@@ -908,6 +925,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         numberMode,
         setNumberMode,
         theme,
+        themePreset,
         toggleTheme,
         lookups,
         refreshLookups,

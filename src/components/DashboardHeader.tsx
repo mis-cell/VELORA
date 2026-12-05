@@ -42,18 +42,18 @@ export function DashboardHeader({
     <div className="flex flex-wrap items-center justify-between gap-3 pb-1">
       <div>
         <div className="flex items-center gap-2.5">
-          <h1 className="text-xl font-bold text-[#1F1926] dark:text-white tracking-tight">{title}</h1>
-          <span className="inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 border border-emerald-200 dark:border-emerald-800">
+          <h1 className="text-lg font-bold text-[var(--velora-ink-strong)] tracking-tight">{title}</h1>
+          <span className="inline-flex items-center px-2 py-0.5 rounded-[4px] text-[11px] font-mono font-bold bg-[var(--velora-cyan-tint)] text-[var(--velora-ocean)] border border-[#167FA8]/25">
             {displayCount} {displayCount === 1 ? 'record' : 'records'}
           </span>
         </div>
         {subtitle && (
-          <p className="text-xs text-[#6E5F73] dark:text-[#A99BB0] mt-0.5">{subtitle}</p>
+          <p className="text-xs text-[var(--velora-ink-muted)] mt-0.5">{subtitle}</p>
         )}
-        <div className="flex flex-wrap items-center gap-2 mt-1 text-xs text-[#6E5F73] dark:text-[#A99BB0]">
-          <span className="font-medium text-[#3B3042] dark:text-[#E7D7DF]">{companyName}</span>
-          <span className="text-[#C5B9CE] dark:text-[#4A435C]">•</span>
-          <span className="inline-flex items-center gap-1 font-mono font-medium text-[#189AB4] dark:text-[#38BDF8]">
+        <div className="flex flex-wrap items-center gap-2 mt-1 text-xs text-[var(--velora-ink-muted)]">
+          <span className="font-semibold text-[var(--velora-ink-secondary)]">{companyName}</span>
+          <span className="text-[var(--velora-border-strong)]">•</span>
+          <span className="inline-flex items-center gap-1 font-mono font-semibold text-[var(--velora-ocean)]">
             <Calendar className="w-3.5 h-3.5" />
             {financialYear}
           </span>
@@ -66,10 +66,10 @@ export function DashboardHeader({
             type="button"
             onClick={() => void onRefresh()}
             disabled={isRefreshing}
-            className="p-2 rounded-lg border border-[#DFCED6] dark:border-[#352F47] hover:bg-white dark:hover:bg-[#252134] text-[#6E5F73] dark:text-[#A99BB0] transition-colors disabled:opacity-50"
+            className="velora-btn-outline p-2"
             title="Refresh records"
           >
-            <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-[#E6324B]' : ''}`} />
+            <RefreshCw className={`w-3.5 h-3.5 ${isRefreshing ? 'animate-spin text-[var(--velora-coral)]' : ''}`} />
           </button>
         )}
 
@@ -79,7 +79,7 @@ export function DashboardHeader({
           <button
             type="button"
             onClick={handleNew}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#E6324B] hover:bg-[#C81E45] text-white text-xs font-semibold whitespace-nowrap shadow-xs hover:shadow transition-all shrink-0 cursor-pointer"
+            className="velora-btn-primary cursor-pointer"
           >
             <Plus className="w-4 h-4" />
             <span>{label}</span>

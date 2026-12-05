@@ -256,12 +256,12 @@ export function EnterpriseTable({
   const canPrint = can(moduleCode, 'print');
 
   return (
-    <div className="bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] rounded-xl shadow-xs overflow-hidden">
+    <div className="bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-xl shadow-xs overflow-hidden">
       {/* Toolbar */}
-      <div className="p-4 border-b border-[#EBDCE2] dark:border-[#2D293E] flex flex-wrap items-center justify-between gap-3 no-print">
-        <div className="flex flex-wrap items-center gap-2.5 flex-1 min-w-[240px]">
+      <div className="p-3 border-b border-[var(--velora-border)] flex flex-wrap items-center justify-between gap-2.5 no-print">
+        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[240px]">
           <div className="relative flex-1 max-w-xs min-w-[180px]">
-            <Search className="w-4 h-4 text-[#8E7E94] absolute left-3 top-1/2 -translate-y-1/2" />
+            <Search className="w-3.5 h-3.5 text-[var(--velora-ink-muted)] absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input
               type="text"
               placeholder="Search table..."
@@ -270,7 +270,7 @@ export function EnterpriseTable({
                 setSearch(e.target.value);
                 setPage(1);
               }}
-              className="w-full pl-9 pr-3 py-1.5 rounded-lg border border-[#E5D5DC] dark:border-stone-700 bg-white dark:bg-[#13111B] text-xs text-[#1F1926] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#C81E45]"
+              className="velora-input pl-8"
             />
           </div>
 
@@ -281,7 +281,7 @@ export function EnterpriseTable({
                 setStatusFilter(e.target.value);
                 setPage(1);
               }}
-              className="px-2.5 py-1.5 rounded-lg border border-[#E5D5DC] dark:border-stone-700 bg-white dark:bg-[#13111B] text-xs text-[#3B3042] dark:text-[#E7D7DF]"
+              className="velora-input w-auto min-w-[125px]"
             >
               <option value="ALL">All Statuses</option>
               {statusFilterOptions.map((st) => (
@@ -294,12 +294,12 @@ export function EnterpriseTable({
 
           {/* Group By */}
           <div className="flex items-center gap-1.5">
-            <Layers className="w-3.5 h-3.5 text-[#8E7E94]" />
+            <Layers className="w-3.5 h-3.5 text-[var(--velora-ocean)] shrink-0" />
             <select
               aria-label="Group rows by"
               value={groupBy}
               onChange={(e) => setGroupBy(e.target.value)}
-              className="px-2 py-1.5 rounded-lg border border-[#E5D5DC] dark:border-stone-700 bg-white dark:bg-[#13111B] text-xs text-[#3B3042] dark:text-[#E7D7DF]"
+              className="velora-input w-auto min-w-[130px]"
             >
               <option value="">No Grouping</option>
               {effectiveColumns
@@ -317,23 +317,23 @@ export function EnterpriseTable({
             <button
               type="button"
               onClick={() => setColMenuOpen((v) => !v)}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#E5D5DC] dark:border-stone-700 text-xs font-medium text-[#3B3042] dark:text-[#E7D7DF] hover:bg-[#FDF6F7] dark:hover:bg-[#252134] whitespace-nowrap"
+              className="velora-btn-outline h-[32px]"
             >
               <Columns3 className="w-3.5 h-3.5" />
               <span>Columns</span>
             </button>
             {colMenuOpen && (
-              <div className="absolute left-0 mt-1.5 w-52 max-h-64 overflow-y-auto bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#352F47] rounded-lg shadow-xl p-2 z-30">
+              <div className="absolute left-0 mt-1.5 w-52 max-h-64 overflow-y-auto bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-lg shadow-xl p-2 z-30">
                 {effectiveColumns.map((c) => (
                   <label
                     key={c.key}
-                    className="flex items-center gap-2 px-2 py-1 text-xs text-[#3B3042] dark:text-[#E7D7DF] hover:bg-[#FDF6F7] dark:hover:bg-[#252134] rounded cursor-pointer"
+                    className="flex items-center gap-2 px-2 py-1 text-xs text-[var(--velora-ink)] hover:bg-[var(--velora-rose-tint)] rounded cursor-pointer"
                   >
                     <input
                       type="checkbox"
                       checked={!hiddenCols[c.key]}
                       onChange={() => setHiddenCols((prev) => ({ ...prev, [c.key]: !prev[c.key] }))}
-                      className="rounded border-[#E5D5DC] accent-[#E6324B]"
+                      className="rounded border-[var(--velora-border-strong)] accent-[#E6324B]"
                     />
                     <span className="truncate">{c.label}</span>
                   </label>
@@ -343,12 +343,12 @@ export function EnterpriseTable({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
+        <div className="flex flex-wrap items-center gap-1.5 shrink-0">
           {canExcel && (
             <button
               type="button"
               onClick={() => exportToExcel(buildExportPayload())}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#E5D5DC] dark:border-stone-700 text-xs font-medium text-emerald-700 dark:text-[#38BDF8] hover:bg-emerald-50 dark:hover:bg-emerald-950/30 whitespace-nowrap"
+              className="velora-btn-outline h-[32px] text-[var(--velora-ocean)]"
               title="Export to Excel (.xlsx)"
             >
               <FileSpreadsheet className="w-3.5 h-3.5" />
@@ -359,7 +359,7 @@ export function EnterpriseTable({
             <button
               type="button"
               onClick={() => exportToPdf(buildExportPayload())}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#E5D5DC] dark:border-stone-700 text-xs font-medium text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/30 whitespace-nowrap"
+              className="velora-btn-outline h-[32px] text-[var(--velora-coral)]"
               title="Export branded PDF"
             >
               <FileText className="w-3.5 h-3.5" />
@@ -370,7 +370,7 @@ export function EnterpriseTable({
             <button
               type="button"
               onClick={() => exportToCsv(buildExportPayload())}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#E5D5DC] dark:border-stone-700 text-xs font-medium text-[#3B3042] dark:text-[#C5B9CE] hover:bg-[#FDF6F7] dark:hover:bg-[#252134] whitespace-nowrap"
+              className="velora-btn-outline h-[32px]"
               title="Export formula-safe CSV"
             >
               <Download className="w-3.5 h-3.5" />
@@ -381,7 +381,7 @@ export function EnterpriseTable({
             <button
               type="button"
               onClick={() => triggerPrint()}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#E5D5DC] dark:border-stone-700 text-xs font-medium text-[#3B3042] dark:text-[#C5B9CE] hover:bg-[#FDF6F7] dark:hover:bg-[#252134] whitespace-nowrap"
+              className="velora-btn-outline h-[32px]"
             >
               <Printer className="w-3.5 h-3.5" />
               <span>Print</span>
@@ -395,12 +395,12 @@ export function EnterpriseTable({
       <div className="overflow-x-auto">
         <table className="w-full text-left border-collapse">
           <thead>
-            <tr className="bg-[#FDF6F7] dark:bg-[#131715] border-b border-[#EBDCE2] dark:border-[#2D293E]">
+            <tr className="bg-[var(--velora-surface-tint)] border-b border-[var(--velora-border)]">
               {visibleCols.map((col) => (
                 <th
                   key={col.key}
                   onClick={() => toggleSort(col.key)}
-                  className={`px-3.5 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-[#5A4C60] dark:text-[#8E7E94] cursor-pointer select-none whitespace-nowrap ${
+                  className={`px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--velora-ink-muted)] cursor-pointer select-none whitespace-nowrap ${
                     col.type === 'number' || col.type === 'currency' || col.align === 'right' ? 'text-right' : 'text-left'
                   }`}
                 >
@@ -411,44 +411,44 @@ export function EnterpriseTable({
                 </th>
               ))}
               {rowActions && (
-                <th className="px-3.5 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-[#5A4C60] dark:text-[#8E7E94] text-right whitespace-nowrap no-print">
+                <th className="px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--velora-ink-muted)] text-right whitespace-nowrap no-print">
                   Actions
                 </th>
               )}
             </tr>
           </thead>
 
-          <tbody className="divide-y divide-[#F3E7EC] dark:divide-[#232825] text-xs">
+          <tbody className="divide-y divide-[var(--velora-border)] text-xs">
             {loading ? (
               <tr>
-                <td colSpan={visibleCols.length + (rowActions ? 1 : 0)} className="px-4 py-10 text-center text-[#6E5F73]">
+                <td colSpan={visibleCols.length + (rowActions ? 1 : 0)} className="px-4 py-10 text-center text-[var(--velora-ink-muted)]">
                   Loading records...
                 </td>
               </tr>
             ) : sortedRows.length === 0 ? (
               <tr>
-                <td colSpan={visibleCols.length + (rowActions ? 1 : 0)} className="px-4 py-10 text-center text-[#6E5F73]">
+                <td colSpan={visibleCols.length + (rowActions ? 1 : 0)} className="px-4 py-10 text-center text-[var(--velora-ink-muted)]">
                   {emptyMessage}
                 </td>
               </tr>
             ) : groupedData ? (
               groupedData.map(([groupVal, groupRows]) => (
                 <React.Fragment key={groupVal}>
-                  <tr className="bg-[#FAF0F3]/80 dark:bg-[#1D221F] font-semibold">
-                    <td colSpan={visibleCols.length + (rowActions ? 1 : 0)} className="px-3.5 py-2 text-xs text-[#1F1926] dark:text-white">
-                      {groupVal} · <span className="font-mono text-[#6E5F73] dark:text-[#8E7E94]">{groupRows.length} record(s)</span>
+                  <tr className="bg-[var(--velora-rose-tint)] font-semibold">
+                    <td colSpan={visibleCols.length + (rowActions ? 1 : 0)} className="px-3 py-2 text-xs text-[var(--velora-ink-strong)]">
+                      {groupVal} · <span className="font-mono text-[var(--velora-ink-muted)]">{groupRows.length} record(s)</span>
                     </td>
                   </tr>
                   {groupRows.map((row, idx) => (
                     <tr
                       key={String(row.id || idx)}
                       onClick={() => onRowClick?.(row)}
-                      className={`hover:bg-[#FDF6F7] dark:hover:bg-[#1D221F]/60 ${onRowClick ? 'cursor-pointer' : ''}`}
+                      className={`hover:bg-[var(--velora-rose-tint)]/60 ${onRowClick ? 'cursor-pointer' : ''}`}
                     >
                       {visibleCols.map((col) => (
                         <td
                           key={col.key}
-                          className={`px-3.5 py-2.5 text-[#3B3042] dark:text-[#E7D7DF] whitespace-nowrap ${
+                          className={`px-3 py-2 text-[var(--velora-ink)] whitespace-nowrap ${
                             col.type === 'number' || col.type === 'currency' || col.align === 'right' ? 'text-right' : 'text-left'
                           }`}
                         >
@@ -457,7 +457,7 @@ export function EnterpriseTable({
                       ))}
                       {rowActions && (
                         <td
-                          className="px-3.5 py-2.5 text-right whitespace-nowrap no-print"
+                          className="px-3 py-2 text-right whitespace-nowrap no-print"
                           onClick={(e) => e.stopPropagation()}
                         >
                           {renderRowActionsCell(row)}
@@ -472,12 +472,12 @@ export function EnterpriseTable({
                 <tr
                   key={String(row.id || idx)}
                   onClick={() => onRowClick?.(row)}
-                  className={`hover:bg-[#FDF6F7] dark:hover:bg-[#1D221F]/60 ${onRowClick ? 'cursor-pointer' : ''}`}
+                  className={`hover:bg-[var(--velora-rose-tint)]/60 ${onRowClick ? 'cursor-pointer' : ''}`}
                 >
                   {visibleCols.map((col) => (
                     <td
                       key={col.key}
-                      className={`px-3.5 py-2.5 text-[#3B3042] dark:text-[#E7D7DF] whitespace-nowrap ${
+                      className={`px-3 py-2 text-[var(--velora-ink)] whitespace-nowrap ${
                         col.type === 'number' || col.type === 'currency' || col.align === 'right' ? 'text-right' : 'text-left'
                       }`}
                     >
@@ -486,7 +486,7 @@ export function EnterpriseTable({
                   ))}
                   {rowActions && (
                     <td
-                      className="px-3.5 py-2.5 text-right whitespace-nowrap no-print"
+                      className="px-3 py-2 text-right whitespace-nowrap no-print"
                       onClick={(e) => e.stopPropagation()}
                     >
                       {renderRowActionsCell(row)}
@@ -500,18 +500,18 @@ export function EnterpriseTable({
           {/* Grand Totals Footer */}
           {Object.keys(grandTotals).length > 0 && sortedRows.length > 0 && (
             <tfoot>
-              <tr className="bg-[#FDF6F7] dark:bg-[#131715] border-t-2 border-[#EBDCE2] dark:border-[#352F47] font-semibold text-xs">
+              <tr className="bg-[var(--velora-cyan-tint)]/60 border-t-2 border-[var(--velora-border-strong)] font-semibold text-xs">
                 {visibleCols.map((col, idx) => (
                   <td
                     key={col.key}
-                    className={`px-3.5 py-2.5 whitespace-nowrap ${
+                    className={`px-3 py-2 whitespace-nowrap ${
                       col.type === 'number' || col.type === 'currency' || col.align === 'right' ? 'text-right' : 'text-left'
                     }`}
                   >
                     {idx === 0 ? (
-                      <span className="text-[#1F1926] dark:text-white uppercase tracking-wide">Total ({sortedRows.length})</span>
+                      <span className="text-[var(--velora-ink-strong)] uppercase tracking-wide">Total ({sortedRows.length})</span>
                     ) : col.summable ? (
-                      <span className="font-mono tabular-nums text-[#1F1926] dark:text-white">
+                      <span className="font-mono tabular-nums text-[var(--velora-ink-strong)]">
                         {col.type === 'currency'
                           ? formatINR(grandTotals[col.key], numberMode)
                           : formatQuantity(grandTotals[col.key])}
@@ -528,14 +528,14 @@ export function EnterpriseTable({
 
       {/* Pagination Bar */}
       {!groupBy && sortedRows.length > 0 && (
-        <div className="px-4 py-2.5 border-t border-[#EBDCE2] dark:border-[#2D293E] flex flex-wrap items-center justify-between gap-2 text-xs text-[#6E5F73] dark:text-[#8E7E94] no-print">
+        <div className="px-4 py-2 border-t border-[var(--velora-border)] flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--velora-ink-muted)] no-print">
           <div className="flex items-center gap-2">
             <span>
-              Showing <span className="font-mono font-semibold text-[#3B3042] dark:text-[#E7D7DF]">{(safePage - 1) * pageSize + 1}</span>–
-              <span className="font-mono font-semibold text-[#3B3042] dark:text-[#E7D7DF]">
+              Showing <span className="font-mono font-semibold text-[var(--velora-ink)]">{(safePage - 1) * pageSize + 1}</span>–
+              <span className="font-mono font-semibold text-[var(--velora-ink)]">
                 {Math.min(safePage * pageSize, sortedRows.length)}
               </span>{' '}
-              of <span className="font-mono font-semibold text-[#3B3042] dark:text-[#E7D7DF]">{sortedRows.length}</span>
+              of <span className="font-mono font-semibold text-[var(--velora-ink)]">{sortedRows.length}</span>
             </span>
             <select
               value={pageSize}
@@ -543,7 +543,7 @@ export function EnterpriseTable({
                 setPageSize(Number(e.target.value));
                 setPage(1);
               }}
-              className="px-2 py-1 rounded border border-[#E5D5DC] dark:border-stone-700 bg-white dark:bg-[#13111B] text-xs"
+              className="velora-input w-auto h-[28px] py-0.5 text-xs"
             >
               {[15, 25, 50, 100].map((n) => (
                 <option key={n} value={n}>
@@ -558,7 +558,7 @@ export function EnterpriseTable({
               type="button"
               disabled={safePage <= 1}
               onClick={() => setPage((p) => Math.max(1, p - 1))}
-              className="px-2.5 py-1 rounded border border-[#E5D5DC] dark:border-stone-700 disabled:opacity-40 hover:bg-[#FDF6F7] dark:hover:bg-[#252134]"
+              className="velora-btn-outline h-[28px] px-2.5 py-0.5 disabled:opacity-40"
             >
               Prev
             </button>
@@ -569,7 +569,7 @@ export function EnterpriseTable({
               type="button"
               disabled={safePage >= totalPages}
               onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-              className="px-2.5 py-1 rounded border border-[#E5D5DC] dark:border-stone-700 disabled:opacity-40 hover:bg-[#FDF6F7] dark:hover:bg-[#252134]"
+              className="velora-btn-outline h-[28px] px-2.5 py-0.5 disabled:opacity-40"
             >
               Next
             </button>

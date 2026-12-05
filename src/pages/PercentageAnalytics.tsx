@@ -4,6 +4,7 @@ import { Download, FileSpreadsheet, FileText, RefreshCw, Search } from 'lucide-r
 import { useAuth } from '../context/AuthContext';
 import { apiGet } from '../lib/api';
 import { exportToCsv, exportToExcel, exportToPdf } from '../lib/exports';
+import { ERPFormSection, ErpBadge } from '../components/ErpFormPrimitives';
 import { formatDateIN, formatPercentage, formatQuantity } from '../shared/formatters';
 
 interface PercentageMetric {
@@ -105,18 +106,18 @@ export function PercentageAnalytics() {
     })),
   });
 
-  const axisColor = theme === 'dark' ? '#A8A29E' : '#57534E';
-  const gridColor = theme === 'dark' ? '#2D293E' : '#EBDCE2';
-  const tooltipBg = theme === 'dark' ? '#1F1926' : '#FFFFFF';
+  const axisColor = theme === 'dark' ? '#9D93B0' : '#646E85';
+  const gridColor = theme === 'dark' ? '#312B44' : '#E7D5DF';
+  const tooltipBg = theme === 'dark' ? '#191625' : '#FFFFFF';
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-[#1F1926] dark:text-[#F6F3F8] tracking-tight">
+          <h1 className="text-xl font-bold text-[var(--velora-ink)] tracking-tight">
             50 Advanced Percentage Analytics (Req #121–#170)
           </h1>
-          <p className="text-xs text-[#6E5F73] dark:text-[#8E7E94] mt-0.5">
+          <p className="text-xs text-[var(--velora-ink-muted)] mt-0.5">
             Computed from underlying SQL sums (never averaged percentages; zero denominators shown as N/A) ·{' '}
             {data ? `Refreshed ${formatDateIN(data.refreshedAt, true)}` : ''}
           </p>
@@ -126,7 +127,7 @@ export function PercentageAnalytics() {
             <button
               type="button"
               onClick={() => exportToExcel(exportPayload())}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#E5D5DC] dark:border-[#2D293E] bg-white dark:bg-[#1A1824] text-xs font-medium text-[#E6324B] dark:text-[#38BDF8]"
+              className="velora-btn-outline text-[var(--velora-ocean)]"
             >
               <FileSpreadsheet className="w-3.5 h-3.5" />
               <span>Excel</span>
@@ -136,7 +137,7 @@ export function PercentageAnalytics() {
             <button
               type="button"
               onClick={() => exportToPdf(exportPayload())}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#E5D5DC] dark:border-[#2D293E] bg-white dark:bg-[#1A1824] text-xs font-medium text-[#B91C1C] dark:text-red-400"
+              className="velora-btn-outline text-[var(--velora-coral)]"
             >
               <FileText className="w-3.5 h-3.5" />
               <span>PDF</span>
@@ -146,7 +147,7 @@ export function PercentageAnalytics() {
             <button
               type="button"
               onClick={() => exportToCsv(exportPayload())}
-              className="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#E5D5DC] dark:border-[#2D293E] bg-white dark:bg-[#1A1824] text-xs font-medium text-[#3B3042] dark:text-[#E7D7DF]"
+              className="velora-btn-outline"
             >
               <Download className="w-3.5 h-3.5" />
               <span>CSV</span>
@@ -155,7 +156,7 @@ export function PercentageAnalytics() {
           <button
             type="button"
             onClick={() => void load()}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#E6324B] hover:bg-[#C81E45] text-white text-xs font-semibold"
+            className="velora-btn-primary"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>Recalculate</span>
@@ -171,32 +172,32 @@ export function PercentageAnalytics() {
               key={cat}
               type="button"
               onClick={() => setCategory(cat)}
-              className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors whitespace-nowrap ${
-                category === cat
-                  ? 'bg-[#E6324B] text-white'
-                  : 'bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] text-[#5A4C60] dark:text-[#C5B9CE] hover:bg-[#FDF6F7] dark:hover:bg-[#252134]'
-              }`}
+              className={category === cat ? 'velora-btn-primary' : 'velora-btn-outline'}
             >
               {cat}
             </button>
           ))}
         </div>
         <div className="relative w-full sm:w-64">
-          <Search className="w-4 h-4 text-[#8E7E94] absolute left-3 top-1/2 -translate-y-1/2" />
+          <Search className="w-3.5 h-3.5 text-[var(--velora-ink-muted)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             placeholder="Filter KPIs by name, # or formula..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full pl-9 pr-3 py-1.5 rounded-lg border border-[#E5D5DC] dark:border-[#2D293E] bg-white dark:bg-[#1A1824] text-xs"
+            className="velora-input pl-8"
           />
         </div>
       </div>
 
       {/* Comparison Bar Chart */}
       {chartData.length > 0 && (
-        <div className="p-5 rounded-xl bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E]">
-          <h2 className="text-sm font-bold text-[#1F1926] dark:text-[#F6F3F8] mb-3">KPI Comparison Snapshot ({category})</h2>
+        <ERPFormSection
+          stepNumber={1}
+          title={`KPI Comparison Snapshot (${category})`}
+          subtitle="Top 12 bounded percentage KPIs"
+          tone="ocean"
+        >
           <div className="h-52">
             <ResponsiveContainer width="100%" height="100%">
               <BarChart data={chartData}>
@@ -211,66 +212,67 @@ export function PercentageAnalytics() {
                     return hit ? `${hit.code} · ${hit.name}` : String(label);
                   }}
                 />
-                <Bar dataKey="valuePct" fill="#C81E45" radius={[4, 4, 0, 0]} name="Percentage %" />
+                <Bar dataKey="valuePct" fill="#E6324B" radius={[4, 4, 0, 0]} name="Percentage %" />
               </BarChart>
             </ResponsiveContainer>
           </div>
-        </div>
+        </ERPFormSection>
       )}
 
       {/* 50 Metrics Cards / Audit Table */}
       {loading && !data ? (
-        <div className="py-12 text-center text-sm text-[#6E5F73]">Computing 50 SQL percentage formulas...</div>
+        <div className="py-12 text-center text-sm text-[var(--velora-ink-muted)]">Computing 50 SQL percentage formulas...</div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3.5">
           {filtered.map((m) => (
             <div
               key={m.id}
-              className="p-4 rounded-xl bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] flex flex-col justify-between"
+              className="p-3.5 rounded-lg bg-[var(--velora-surface)] border border-[var(--velora-border)] flex flex-col justify-between"
             >
               <div>
                 <div className="flex items-start justify-between gap-2">
                   <div>
-                    <div className="text-[11px] font-mono text-[#6E5F73] dark:text-[#8E7E94]">
-                      #{m.id} · {m.category}
+                    <div className="flex items-center gap-1.5 mb-1">
+                      <ErpBadge tone="coral">#{m.id}</ErpBadge>
+                      <span className="text-[11px] font-medium text-[var(--velora-ink-muted)]">{m.category}</span>
                     </div>
-                    <h3 className="text-sm font-bold text-[#1F1926] dark:text-[#F6F3F8] mt-0.5">{m.name}</h3>
+                    <h3 className="text-sm font-bold text-[var(--velora-ink)]">{m.name}</h3>
                   </div>
                   <div
                     className={`text-xl font-bold font-mono tabular-nums shrink-0 ${
                       m.valuePct === null
-                        ? 'text-[#8E7E94]'
+                        ? 'text-[var(--velora-ink-muted)]'
                         : m.valuePct < 0
-                        ? 'text-[#B91C1C] dark:text-red-400'
-                        : 'text-[#E6324B] dark:text-[#38BDF8]'
+                        ? 'text-rose-700 dark:text-rose-400'
+                        : 'text-[var(--velora-coral)]'
                     }`}
                   >
                     {formatPercentage(m.valuePct)}
                   </div>
                 </div>
 
-                <div className="mt-3 p-2.5 rounded-lg bg-[#FDF6F7] dark:bg-[#1F1926]/80 text-[11px] space-y-1">
+                <div className="mt-2.5 p-2 rounded-md bg-[var(--velora-surface-tint)] border border-[var(--velora-border)]/70 text-[11px] space-y-1">
                   <div className="flex justify-between gap-2">
-                    <span className="text-[#6E5F73] truncate">{m.numeratorLabel}:</span>
-                    <span className="font-mono tabular-nums font-semibold text-stone-800 dark:text-[#E7D7DF] shrink-0">
+                    <span className="text-[var(--velora-ink-muted)] truncate">{m.numeratorLabel}:</span>
+                    <span className="font-mono tabular-nums font-semibold text-[var(--velora-ink)] shrink-0">
                       {formatQuantity(m.numeratorValue)} {m.unit}
                     </span>
                   </div>
                   <div className="flex justify-between gap-2">
-                    <span className="text-[#6E5F73] truncate">{m.denominatorLabel}:</span>
-                    <span className="font-mono tabular-nums font-semibold text-stone-800 dark:text-[#E7D7DF] shrink-0">
+                    <span className="text-[var(--velora-ink-muted)] truncate">{m.denominatorLabel}:</span>
+                    <span className="font-mono tabular-nums font-semibold text-[var(--velora-ink)] shrink-0">
                       {formatQuantity(m.denominatorValue)} {m.unit}
                     </span>
                   </div>
                 </div>
               </div>
 
-              <div className="mt-3 pt-2.5 border-t border-stone-100 dark:border-[#2D293E] text-[11px] text-[#6E5F73] dark:text-[#8E7E94] space-y-0.5">
+              <div className="mt-2.5 pt-2 border-t border-[var(--velora-border)] text-[11px] text-[var(--velora-ink-muted)] space-y-0.5">
                 <div>
-                  <span className="font-semibold text-[#5A4C60] dark:text-[#C5B9CE]">Formula:</span> {m.formula}
+                  <span className="font-semibold text-[var(--velora-ink-secondary)]">Formula:</span> {m.formula}
                 </div>
                 <div>
-                  <span className="font-semibold text-[#5A4C60] dark:text-[#C5B9CE]">Source:</span> {m.dataSource} · {m.eligiblePopulation}
+                  <span className="font-semibold text-[var(--velora-ink-secondary)]">Source:</span> {m.dataSource} · {m.eligiblePopulation}
                 </div>
               </div>
             </div>
