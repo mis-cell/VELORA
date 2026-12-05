@@ -480,7 +480,7 @@ export function SalesAllocationPage({ onNavigate }: MavericPageProps) {
                     title: 'Jute Quality / Product Master',
                     rows: (lookups?.products || []) as Array<Record<string, unknown>>,
                     columns: [
-                      { key: 'code', label: 'Code' },
+                      { key: 'code', label: 'Quality ID' },
                       { key: 'name', label: 'Quality Name' },
                       { key: 'category', label: 'Group' },
                       { key: 'hsn_code', label: 'HSN' },
@@ -2054,9 +2054,9 @@ export function ProformaInvoicePage({ onNavigate }: MavericPageProps) {
                 value={form.quality_name}
                 onChange={(quality_name) => setForm({ ...form, quality_name })}
                 onOpenLookup={() => setLookupModal({
-                  title: 'Product / Quality Master',
+                  title: 'Jute Quality / Product Master',
                   rows: lookups?.products || [],
-                  columns: [{ key: 'code', label: 'Code' }, { key: 'name', label: 'Quality' }, { key: 'hsn_code', label: 'HSN Code' }],
+                  columns: [{ key: 'code', label: 'Quality ID' }, { key: 'name', label: 'Quality Name' }, { key: 'hsn_code', label: 'HSN Code' }],
                   onSelect: (r) => setForm((current) => ({
                     ...current,
                     product_id: String(r.id),
@@ -3237,7 +3237,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
                       title: 'Jute Quality / Product Master',
                       rows: (lookups?.products || []) as Array<Record<string, unknown>>,
                       columns: [
-                        { key: 'code', label: 'Code' },
+                        { key: 'code', label: 'Quality ID' },
                         { key: 'name', label: 'Quality Name' },
                         { key: 'hsn_code', label: 'HSN' },
                         { key: 'standard_rate_inr', label: 'Std Rate' },

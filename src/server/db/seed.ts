@@ -236,19 +236,45 @@ export function seedEnterpriseDatabase(): void {
           ('spec-td4', 'SPC-TD4', 'Raw Jute Tossa TD-4 Balings', 'Raw Jute', NULL, NULL, NULL, NULL, NULL, 180000, 2.5, 'Standard Cut')`
       ).run();
 
-      // 6. Products (all under Bally Jute Company Limited)
+      // 6. Buyer Quality / Jute Product Master (19 approved Buyer Qualities active; legacy sample SKUs kept Inactive for FK history)
       tx.prepare(
-        `INSERT INTO products (id, company_id, code, name, category, grade_id, spec_id, primary_uom, secondary_uom, kg_per_secondary_unit, hsn_code, gst_rate_pct, standard_rate_inr)
+        `INSERT INTO products (id, company_id, code, name, category, grade_id, spec_id, primary_uom, secondary_uom, kg_per_secondary_unit, hsn_code, gst_rate_pct, standard_rate_inr, status)
          VALUES
-          ('prod-bt580', 'comp-bjcl', 'BJL-SK-580', 'B-Twill Sacking Bags 580g (50kg Foodgrain)', 'Sacking', 'grd-bt580', 'spec-bt580', 'MT', 'BALE', 290, '63051040', 5.0, 118500),
-          ('prod-bt665', 'comp-bjcl', 'BJL-SK-665', 'B-Twill Heavy Sacking Bags 665g', 'Sacking', 'grd-bt580', 'spec-bt665', 'MT', 'BALE', 332.5, '63051040', 5.0, 115200),
-          ('prod-hes10', 'comp-bjcl', 'BJL-HS-1040', 'Hessian Cloth 10oz / 40" Export Prime', 'Hessian', 'grd-h1040', 'spec-h1040', 'MT', 'ROLL', 520, '53101013', 5.0, 134000),
-          ('prod-hes75', 'comp-bjcl', 'BJL-HS-7540', 'Hydrocarbon-Free Hessian 7.5oz / 40"', 'Hessian', 'grd-h1040', 'spec-h1040', 'MT', 'ROLL', 440, '53101013', 5.0, 146500),
-          ('prod-yrn8', 'comp-bjcl', 'BJL-YN-081', 'Jute Yarn 8lb / 1-Ply CB Quality (Cones)', 'Jute Yarn', 'grd-cb8', 'spec-y8p1', 'MT', 'BALE', 350, '53071010', 5.0, 141000),
-          ('prod-yrn12', 'comp-bjcl', 'BJL-YN-122', 'Jute Yarn 12lb / 2-Ply Commercial Twine', 'Jute Yarn', 'grd-cb8', 'spec-y12p2', 'MT', 'BALE', 320, '53072000', 5.0, 126000),
-          ('prod-raw4', 'comp-bjcl', 'BJL-RW-TD4', 'Raw Jute Fibre Tossa TD-4 Baled', 'Raw Jute', 'grd-td4', 'spec-td4', 'MT', 'BALE', 180, '53031010', 0.0, 62500),
-          ('prod-waste', 'comp-bjcl', 'BJL-WS-CAD', 'Jute Caddies & Loom Thread Waste', 'Jute Waste & By-Product', 'grd-cad', NULL, 'MT', 'BALE', 160, '53039090', 5.0, 34500)`
+          ('prod-bt580', 'comp-bjcl', 'BJL-SK-580', 'B-Twill Sacking Bags 580g (50kg Foodgrain)', 'Sacking', 'grd-bt580', 'spec-bt580', 'MT', 'BALE', 290, '63051040', 5.0, 118500, 'Inactive'),
+          ('prod-bt665', 'comp-bjcl', 'BJL-SK-665', 'B-Twill Heavy Sacking Bags 665g', 'Sacking', 'grd-bt580', 'spec-bt665', 'MT', 'BALE', 332.5, '63051040', 5.0, 115200, 'Inactive'),
+          ('prod-hes10', 'comp-bjcl', 'BJL-HS-1040', 'Hessian Cloth 10oz / 40" Export Prime', 'Hessian', 'grd-h1040', 'spec-h1040', 'MT', 'ROLL', 520, '53101013', 5.0, 134000, 'Inactive'),
+          ('prod-hes75', 'comp-bjcl', 'BJL-HS-7540', 'Hydrocarbon-Free Hessian 7.5oz / 40"', 'Hessian', 'grd-h1040', 'spec-h1040', 'MT', 'ROLL', 440, '53101013', 5.0, 146500, 'Inactive'),
+          ('prod-yrn8', 'comp-bjcl', 'BJL-YN-081', 'Jute Yarn 8lb / 1-Ply CB Quality (Cones)', 'Jute Yarn', 'grd-cb8', 'spec-y8p1', 'MT', 'BALE', 350, '53071010', 5.0, 141000, 'Inactive'),
+          ('prod-yrn12', 'comp-bjcl', 'BJL-YN-122', 'Jute Yarn 12lb / 2-Ply Commercial Twine', 'Jute Yarn', 'grd-cb8', 'spec-y12p2', 'MT', 'BALE', 320, '53072000', 5.0, 126000, 'Inactive'),
+          ('prod-raw4', 'comp-bjcl', 'BJL-RW-TD4', 'Raw Jute Fibre Tossa TD-4 Baled', 'Raw Jute', 'grd-td4', 'spec-td4', 'MT', 'BALE', 180, '53031010', 0.0, 62500, 'Inactive'),
+          ('prod-waste', 'comp-bjcl', 'BJL-WS-CAD', 'Jute Caddies & Loom Thread Waste', 'Jute Waste & By-Product', 'grd-cad', NULL, 'MT', 'BALE', 160, '53039090', 5.0, 34500, 'Inactive')`
       ).run();
+      const buyerQualitySeed: Array<[string, string, string, string, string | null, string | null, string, string, number, string, number, number]> = [
+        ['bq-123', '123', "TYPE 'A' B-TWILL JUTE BAGS 94 CMS X 57CMS - 580GMS/BAG", 'Sacking', 'grd-bt580', 'spec-bt580', 'MT', 'BALE', 290, '63051040', 5.0, 118500],
+        ['bq-124', '124', "TYPE 'B'- B-TWILL JUTE BAGS 94 CMS X 57CMS - 580GMS/BAG", 'Sacking', 'grd-bt580', 'spec-bt580', 'MT', 'BALE', 290, '63051040', 5.0, 118500],
+        ['bq-152', '152', '8 lbs.  X  1 Ply', 'Jute Yarn', 'grd-cb8', 'spec-y8p1', 'MT', 'BALE', 350, '53071010', 5.0, 141000],
+        ['bq-178', '178', '94 cms X 57.15 cms - 580gms/bag', 'Sacking', 'grd-bt580', 'spec-bt580', 'MT', 'BALE', 290, '63051040', 5.0, 118500],
+        ['bq-223', '223', '36 lbs.  X  1 Ply', 'Jute Yarn', 'grd-cb8', null, 'MT', 'BALE', 350, '53071010', 5.0, 126000],
+        ['bq-248', '248', 'Dwo-96.52 CMS - 94  X  51 - 427.487gms/mtr - 442.9GSM', 'Hessian', 'grd-h1040', 'spec-h1040', 'MT', 'ROLL', 500, '53101013', 5.0, 134000],
+        ['bq-322', '322', 'Damage Hessian Cloth', 'Jute Waste & By-Product', 'grd-cad', null, 'MT', 'ROLL', 400, '53039090', 5.0, 42000],
+        ['bq-385', '385', 'Non Woven Felt (Dark Grey) 6 ft width and 45 mt length', 'Diversified Jute', null, null, 'MT', 'ROLL', 200, '56021000', 5.0, 95000],
+        ['bq-455', '455', 'Jute Cutting', 'Raw Jute', 'grd-td4', null, 'MT', 'BALE', 180, '53031010', 0.0, 52000],
+        ['bq-493', '493', 'Dwo 76.2 CMS - 85  X  47 - 337.49gms/mtr - 442.9GSM', 'Hessian', 'grd-h1040', null, 'MT', 'ROLL', 500, '53101013', 5.0, 134000],
+        ['bq-495', '495', 'Dwo 86.36 CMS - 94 X 51 - 382.488 gms/mtr - 442.9GSM', 'Hessian', 'grd-h1040', null, 'MT', 'ROLL', 500, '53101013', 5.0, 134000],
+        ['bq-505', '505', '111.76 cms X 67.31cms - 1134gms/bag', 'Sacking', 'grd-bt580', 'spec-bt665', 'MT', 'BALE', 567, '63051040', 5.0, 115200],
+        ['bq-580', '580', 'HESSIAN FABRIC 150"-8 OZS/36"-14X12 (381 CMS-55X47-1032.51gms/mtr-271GSM)', 'Hessian', 'grd-h1040', null, 'MT', 'ROLL', 520, '53101013', 5.0, 136000],
+        ['bq-1259', '1259', '129.54 CMS - 51  X  51 - 336.8gms/mtr - 260GSM', 'Hessian', 'grd-h1040', null, 'MT', 'ROLL', 500, '53101013', 5.0, 134000],
+        ['bq-1274', '1274', '127 CMS - 48  X  36 - 301gms/mtr - 237GSM', 'Hessian', 'grd-h1040', null, 'MT', 'ROLL', 500, '53101013', 5.0, 132000],
+        ['bq-1561', '1561', '129.54 CMS - 59  X  55 - 375.67gms/mtr - 290GSM', 'Hessian', 'grd-h1040', null, 'MT', 'ROLL', 500, '53101013', 5.0, 135000],
+        ['bq-1619', '1619', '129.54 cms X 114.3cms - 900gms/bag', 'Sacking', 'grd-bt580', null, 'MT', 'BALE', 450, '63051040', 5.0, 116500],
+        ['bq-1646', '1646', '248.92 CMS - 8  X  8 - 112.014gms/mtr - 45GSM', 'Hessian', 'grd-h1040', null, 'MT', 'ROLL', 400, '53101013', 5.0, 146500],
+        ['bq-1714', '1714', '216 CMS - 59  X  55 - 732.23', 'Hessian', 'grd-h1040', null, 'MT', 'ROLL', 500, '53101013', 5.0, 138000],
+      ];
+      const insertBq = tx.prepare(
+        `INSERT INTO products (id, company_id, code, name, category, grade_id, spec_id, primary_uom, secondary_uom, kg_per_secondary_unit, hsn_code, gst_rate_pct, standard_rate_inr, status)
+         VALUES (?, 'comp-bjcl', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Active')`
+      );
+      for (const row of buyerQualitySeed) insertBq.run(...row);
 
       // 7. Payment, Commercial, Price Conditions & Currencies
       tx.prepare(
@@ -1001,6 +1027,62 @@ export function seedEnterpriseDatabase(): void {
       tx.prepare(
         `INSERT OR REPLACE INTO application_settings (key, value, category, description, updated_by)
          VALUES ('uom_v2_reconciled', '1', 'system', 'Units & UOM Master v2 reconciled with Pieces, Yards, Kg, Meter', 'system')`
+      ).run();
+    });
+  }
+
+  // One-time Buyer Quality Master v1 reconciliation for pre-existing databases
+  const bqSetting = db
+    .prepare(`SELECT value FROM application_settings WHERE key = 'buyer_quality_v1_reconciled'`)
+    .get() as { value: string } | undefined;
+  if (!bqSetting) {
+    const buyerQualities: Array<[string, string, string, string, string | null, string | null, string, string, number, string, number, number]> = [
+      ['bq-123', '123', "TYPE 'A' B-TWILL JUTE BAGS 94 CMS X 57CMS - 580GMS/BAG", 'Sacking', 'grd-bt580', 'spec-bt580', 'MT', 'BALE', 290, '63051040', 5.0, 118500],
+      ['bq-124', '124', "TYPE 'B'- B-TWILL JUTE BAGS 94 CMS X 57CMS - 580GMS/BAG", 'Sacking', 'grd-bt580', 'spec-bt580', 'MT', 'BALE', 290, '63051040', 5.0, 118500],
+      ['bq-152', '152', '8 lbs.  X  1 Ply', 'Jute Yarn', 'grd-cb8', 'spec-y8p1', 'MT', 'BALE', 350, '53071010', 5.0, 141000],
+      ['bq-178', '178', '94 cms X 57.15 cms - 580gms/bag', 'Sacking', 'grd-bt580', 'spec-bt580', 'MT', 'BALE', 290, '63051040', 5.0, 118500],
+      ['bq-223', '223', '36 lbs.  X  1 Ply', 'Jute Yarn', 'grd-cb8', null, 'MT', 'BALE', 350, '53071010', 5.0, 126000],
+      ['bq-248', '248', 'Dwo-96.52 CMS - 94  X  51 - 427.487gms/mtr - 442.9GSM', 'Hessian', 'grd-h1040', 'spec-h1040', 'MT', 'ROLL', 500, '53101013', 5.0, 134000],
+      ['bq-322', '322', 'Damage Hessian Cloth', 'Jute Waste & By-Product', 'grd-cad', null, 'MT', 'ROLL', 400, '53039090', 5.0, 42000],
+      ['bq-385', '385', 'Non Woven Felt (Dark Grey) 6 ft width and 45 mt length', 'Diversified Jute', null, null, 'MT', 'ROLL', 200, '56021000', 5.0, 95000],
+      ['bq-455', '455', 'Jute Cutting', 'Raw Jute', 'grd-td4', null, 'MT', 'BALE', 180, '53031010', 0.0, 52000],
+      ['bq-493', '493', 'Dwo 76.2 CMS - 85  X  47 - 337.49gms/mtr - 442.9GSM', 'Hessian', 'grd-h1040', null, 'MT', 'ROLL', 500, '53101013', 5.0, 134000],
+      ['bq-495', '495', 'Dwo 86.36 CMS - 94 X 51 - 382.488 gms/mtr - 442.9GSM', 'Hessian', 'grd-h1040', null, 'MT', 'ROLL', 500, '53101013', 5.0, 134000],
+      ['bq-505', '505', '111.76 cms X 67.31cms - 1134gms/bag', 'Sacking', 'grd-bt580', 'spec-bt665', 'MT', 'BALE', 567, '63051040', 5.0, 115200],
+      ['bq-580', '580', 'HESSIAN FABRIC 150"-8 OZS/36"-14X12 (381 CMS-55X47-1032.51gms/mtr-271GSM)', 'Hessian', 'grd-h1040', null, 'MT', 'ROLL', 520, '53101013', 5.0, 136000],
+      ['bq-1259', '1259', '129.54 CMS - 51  X  51 - 336.8gms/mtr - 260GSM', 'Hessian', 'grd-h1040', null, 'MT', 'ROLL', 500, '53101013', 5.0, 134000],
+      ['bq-1274', '1274', '127 CMS - 48  X  36 - 301gms/mtr - 237GSM', 'Hessian', 'grd-h1040', null, 'MT', 'ROLL', 500, '53101013', 5.0, 132000],
+      ['bq-1561', '1561', '129.54 CMS - 59  X  55 - 375.67gms/mtr - 290GSM', 'Hessian', 'grd-h1040', null, 'MT', 'ROLL', 500, '53101013', 5.0, 135000],
+      ['bq-1619', '1619', '129.54 cms X 114.3cms - 900gms/bag', 'Sacking', 'grd-bt580', null, 'MT', 'BALE', 450, '63051040', 5.0, 116500],
+      ['bq-1646', '1646', '248.92 CMS - 8  X  8 - 112.014gms/mtr - 45GSM', 'Hessian', 'grd-h1040', null, 'MT', 'ROLL', 400, '53101013', 5.0, 146500],
+      ['bq-1714', '1714', '216 CMS - 59  X  55 - 732.23', 'Hessian', 'grd-h1040', null, 'MT', 'ROLL', 500, '53101013', 5.0, 138000],
+    ];
+    runInTransaction((tx) => {
+      tx.prepare(
+        `UPDATE products SET status = 'Inactive'
+         WHERE id IN ('prod-bt580','prod-bt665','prod-hes10','prod-hes75','prod-yrn8','prod-yrn12','prod-raw4','prod-waste')`
+      ).run();
+      const upsertBq = tx.prepare(
+        `INSERT INTO products (id, company_id, code, name, category, grade_id, spec_id, primary_uom, secondary_uom, kg_per_secondary_unit, hsn_code, gst_rate_pct, standard_rate_inr, status)
+         VALUES (?, 'comp-bjcl', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Active')
+         ON CONFLICT(id) DO UPDATE SET
+           code = excluded.code,
+           name = excluded.name,
+           category = excluded.category,
+           grade_id = excluded.grade_id,
+           spec_id = excluded.spec_id,
+           primary_uom = excluded.primary_uom,
+           secondary_uom = excluded.secondary_uom,
+           kg_per_secondary_unit = excluded.kg_per_secondary_unit,
+           hsn_code = excluded.hsn_code,
+           gst_rate_pct = excluded.gst_rate_pct,
+           standard_rate_inr = excluded.standard_rate_inr,
+           status = 'Active'`
+      );
+      for (const row of buyerQualities) upsertBq.run(...row);
+      tx.prepare(
+        `INSERT OR REPLACE INTO application_settings (key, value, category, description, updated_by)
+         VALUES ('buyer_quality_v1_reconciled', '1', 'system', 'Buyer Quality Master reconciled with 19 approved buyer quality IDs', 'system')`
       ).run();
     });
   }

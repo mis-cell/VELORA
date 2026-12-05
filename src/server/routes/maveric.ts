@@ -81,7 +81,12 @@ mavericRouter.get('/lookups', (_req: VeloraRequest, res) => {
       .prepare(`SELECT id, code, name, gstin, substr(COALESCE(gstin, '19'), 1, 2) AS state_code, commission_basis, commission_rate FROM brokers WHERE company_id = ? ORDER BY name`)
       .all(COMPANY_ID),
     products: db
-      .prepare(`SELECT id, code, name, category, hsn_code, gst_rate_pct, standard_rate_inr, primary_uom, secondary_uom, kg_per_secondary_unit FROM products WHERE company_id = ? ORDER BY name`)
+      .prepare(
+        `SELECT id, code, name, category, hsn_code, gst_rate_pct, standard_rate_inr, primary_uom, secondary_uom, kg_per_secondary_unit
+         FROM products
+         WHERE company_id = ? AND status = 'Active'
+         ORDER BY CASE WHEN code GLOB '[0-9]*' THEN CAST(code AS INTEGER) ELSE 999999 END ASC, name ASC`
+      )
       .all(COMPANY_ID),
     packaging_types: db.prepare(`SELECT id, code, name, standard_bale_weight_kg, pieces_per_bale FROM packaging_types ORDER BY name`).all(),
     allocations: db.prepare(`SELECT * FROM sales_allocations WHERE is_deleted = 0 ORDER BY allocation_no DESC`).all(),
@@ -216,7 +221,7 @@ mavericRouter.post('/contracts', requirePermission('MAVERIC_CONTRACT', 'add'), (
   const docNo = String(b.document_number || '').trim() || nextSeqCode('sales_contracts', 'document_number', 'C/26-27/', 5);
   const id = `con-${crypto.randomUUID().slice(0, 8)}`;
   const customerId = b.customer_id || (db.prepare(`SELECT id FROM customers LIMIT 1`).get() as { id: string }).id;
-  const productId = b.product_id || (db.prepare(`SELECT id FROM products LIMIT 1`).get() as { id: string }).id;
+  const productId = b.product_id || (db.prepare(`SELECT id FROM products WHERE status = 'Active' ORDER BY CASE WHEN code GLOB '[0-9]*' THEN CAST(code AS INTEGER) ELSE 999999 END ASC LIMIT 1`).get() as { id: string }).id;
   const qtyMt = Number(b.net_contract_qty_mt ?? b.cont_weight_mt ?? b.original_qty_mt) || 0;
   const rateMt = Number(b.rate_per_mt_actual ?? b.rate_per_mt ?? b.cont_rate) || 0;
   const contractDate = String(b.contract_date || new Date().toISOString().slice(0, 10));
@@ -294,7 +299,7 @@ mavericRouter.post('/contracts/upload', requirePermission('MAVERIC_CONTRACT_UPLO
   }
 
   const customers = db.prepare(`SELECT id, name, code FROM customers`).all() as Array<{ id: string; name: string; code: string }>;
-  const products = db.prepare(`SELECT id, name, code FROM products`).all() as Array<{ id: string; name: string; code: string }>;
+  const products = db.prepare(`SELECT id, name, code FROM products WHERE status = 'Active' ORDER BY CASE WHEN code GLOB '[0-9]*' THEN CAST(code AS INTEGER) ELSE 999999 END ASC`).all() as Array<{ id: string; name: string; code: string }>;
   const imported: string[] = [];
 
   runInTransaction(() => {
@@ -658,7 +663,7 @@ mavericRouter.post('/tax-invoices', requirePermission('MAVERIC_TAX_INVOICE', 'ad
   const custRow = db.prepare(`SELECT id, name, gst_state_code FROM customers WHERE id = ?`).get(customerId) as
     | { id: string; name: string; gst_state_code: string | null }
     | undefined;
-  const productId = (b.product_id as string) || (db.prepare(`SELECT id FROM products LIMIT 1`).get() as { id: string }).id;
+  const productId = (b.product_id as string) || (db.prepare(`SELECT id FROM products WHERE status = 'Active' ORDER BY CASE WHEN code GLOB '[0-9]*' THEN CAST(code AS INTEGER) ELSE 999999 END ASC LIMIT 1`).get() as { id: string }).id;
   const invDate = String(b.invoice_date || new Date().toISOString().slice(0, 10));
 
   const partyName = b.party_name !== undefined && String(b.party_name) !== '' ? String(b.party_name) : (custRow?.name || null);
@@ -914,7 +919,7 @@ mavericRouter.post('/pcso-orders', requirePermission('MAVERIC_PCSO_ENTRY', 'add'
     return;
   }
   const prod = db.prepare(`SELECT id FROM products WHERE id = ? OR name = ? LIMIT 1`).get(b.product_id || '', b.quality_name || '') as { id: string } | undefined
-    || (db.prepare(`SELECT id FROM products LIMIT 1`).get() as { id: string });
+    || (db.prepare(`SELECT id FROM products WHERE status = 'Active' ORDER BY CASE WHEN code GLOB '[0-9]*' THEN CAST(code AS INTEGER) ELSE 999999 END ASC LIMIT 1`).get() as { id: string });
   const qtyBales = Number(b.allocated_bales ?? b.quantity) || 0;
   const qtyMt = roundDecimal((qtyBales * 290) / 1000, 2);
   const price = Number(b.rate_per_mt_inr ?? b.price) || 0;

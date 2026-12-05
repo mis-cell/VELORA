@@ -237,13 +237,32 @@ function createInitialState(): StaticState {
         { id: 'spec-y8p1', code: 'SPC-Y8P1', name: 'Precision Yarn 8lb / 1-Ply CB Quality', category: 'Jute Yarn', gsm: null, yarn_count: '8 lb', ply: 1, width_inch: null, length_inch: null, standard_weight_g: 5000, weight_tolerance_pct: 1.0, porter_shot: 'Precision Cone' },
       ],
       products: [
-        { id: 'prod-bt580', code: 'BJL-SK-580', name: 'B-Twill Sacking Bags 580g (50kg Foodgrain)', category: 'Sacking', grade_id: 'grd-bt580', spec_id: 'spec-bt580', primary_uom: 'MT', secondary_uom: 'BALE', kg_per_secondary_unit: 290, hsn_code: '63051040', gst_rate_pct: 5.0, standard_rate_inr: 118500, status: 'Active' },
-        { id: 'prod-bt665', code: 'BJL-SK-665', name: 'B-Twill Heavy Sacking Bags 665g', category: 'Sacking', grade_id: 'grd-bt580', spec_id: 'spec-bt665', primary_uom: 'MT', secondary_uom: 'BALE', kg_per_secondary_unit: 332.5, hsn_code: '63051040', gst_rate_pct: 5.0, standard_rate_inr: 115200, status: 'Active' },
-        { id: 'prod-hes10', code: 'BJL-HS-1040', name: 'Hessian Cloth 10oz / 40" Export Prime', category: 'Hessian', grade_id: 'grd-h1040', spec_id: 'spec-h1040', primary_uom: 'MT', secondary_uom: 'ROLL', kg_per_secondary_unit: 520, hsn_code: '53101013', gst_rate_pct: 5.0, standard_rate_inr: 134000, status: 'Active' },
-        { id: 'prod-hes75', code: 'BJL-HS-7540', name: 'Hydrocarbon-Free Hessian 7.5oz / 40"', category: 'Hessian', grade_id: 'grd-h1040', spec_id: 'spec-h1040', primary_uom: 'MT', secondary_uom: 'ROLL', kg_per_secondary_unit: 440, hsn_code: '53101013', gst_rate_pct: 5.0, standard_rate_inr: 146500, status: 'Active' },
-        { id: 'prod-yrn8', code: 'BJL-YN-081', name: 'Jute Yarn 8lb / 1-Ply CB Quality (Cones)', category: 'Jute Yarn', grade_id: 'grd-cb8', spec_id: 'spec-y8p1', primary_uom: 'MT', secondary_uom: 'BALE', kg_per_secondary_unit: 350, hsn_code: '53071010', gst_rate_pct: 5.0, standard_rate_inr: 141000, status: 'Active' },
-        { id: 'prod-raw4', code: 'BJL-RW-TD4', name: 'Raw Jute Fibre Tossa TD-4 Baled', category: 'Raw Jute', grade_id: 'grd-td4', spec_id: null, primary_uom: 'MT', secondary_uom: 'BALE', kg_per_secondary_unit: 180, hsn_code: '53031010', gst_rate_pct: 0.0, standard_rate_inr: 62500, status: 'Active' },
-        { id: 'prod-waste', code: 'BJL-WS-CAD', name: 'Jute Caddies & Loom Thread Waste', category: 'Jute Waste & By-Product', grade_id: 'grd-cad', spec_id: null, primary_uom: 'MT', secondary_uom: 'BALE', kg_per_secondary_unit: 160, hsn_code: '53039090', gst_rate_pct: 5.0, standard_rate_inr: 34500, status: 'Active' },
+        { id: 'prod-bt580', code: 'BJL-SK-580', name: 'B-Twill Sacking Bags 580g (50kg Foodgrain)', category: 'Sacking', grade_id: 'grd-bt580', spec_id: 'spec-bt580', primary_uom: 'MT', secondary_uom: 'BALE', kg_per_secondary_unit: 290, hsn_code: '63051040', gst_rate_pct: 5.0, standard_rate_inr: 118500, status: 'Inactive' },
+        { id: 'prod-bt665', code: 'BJL-SK-665', name: 'B-Twill Heavy Sacking Bags 665g', category: 'Sacking', grade_id: 'grd-bt580', spec_id: 'spec-bt665', primary_uom: 'MT', secondary_uom: 'BALE', kg_per_secondary_unit: 332.5, hsn_code: '63051040', gst_rate_pct: 5.0, standard_rate_inr: 115200, status: 'Inactive' },
+        { id: 'prod-hes10', code: 'BJL-HS-1040', name: 'Hessian Cloth 10oz / 40" Export Prime', category: 'Hessian', grade_id: 'grd-h1040', spec_id: 'spec-h1040', primary_uom: 'MT', secondary_uom: 'ROLL', kg_per_secondary_unit: 520, hsn_code: '53101013', gst_rate_pct: 5.0, standard_rate_inr: 134000, status: 'Inactive' },
+        { id: 'prod-hes75', code: 'BJL-HS-7540', name: 'Hydrocarbon-Free Hessian 7.5oz / 40"', category: 'Hessian', grade_id: 'grd-h1040', spec_id: 'spec-h1040', primary_uom: 'MT', secondary_uom: 'ROLL', kg_per_secondary_unit: 440, hsn_code: '53101013', gst_rate_pct: 5.0, standard_rate_inr: 146500, status: 'Inactive' },
+        { id: 'prod-yrn8', code: 'BJL-YN-081', name: 'Jute Yarn 8lb / 1-Ply CB Quality (Cones)', category: 'Jute Yarn', grade_id: 'grd-cb8', spec_id: 'spec-y8p1', primary_uom: 'MT', secondary_uom: 'BALE', kg_per_secondary_unit: 350, hsn_code: '53071010', gst_rate_pct: 5.0, standard_rate_inr: 141000, status: 'Inactive' },
+        { id: 'prod-raw4', code: 'BJL-RW-TD4', name: 'Raw Jute Fibre Tossa TD-4 Baled', category: 'Raw Jute', grade_id: 'grd-td4', spec_id: null, primary_uom: 'MT', secondary_uom: 'BALE', kg_per_secondary_unit: 180, hsn_code: '53031010', gst_rate_pct: 0.0, standard_rate_inr: 62500, status: 'Inactive' },
+        { id: 'prod-waste', code: 'BJL-WS-CAD', name: 'Jute Caddies & Loom Thread Waste', category: 'Jute Waste & By-Product', grade_id: 'grd-cad', spec_id: null, primary_uom: 'MT', secondary_uom: 'BALE', kg_per_secondary_unit: 160, hsn_code: '53039090', gst_rate_pct: 5.0, standard_rate_inr: 34500, status: 'Inactive' },
+        { id: 'bq-123', code: '123', name: "TYPE 'A' B-TWILL JUTE BAGS 94 CMS X 57CMS - 580GMS/BAG", category: 'Sacking', grade_id: 'grd-bt580', spec_id: 'spec-bt580', primary_uom: 'MT', secondary_uom: 'BALE', kg_per_secondary_unit: 290, hsn_code: '63051040', gst_rate_pct: 5.0, standard_rate_inr: 118500, status: 'Active' },
+        { id: 'bq-124', code: '124', name: "TYPE 'B'- B-TWILL JUTE BAGS 94 CMS X 57CMS - 580GMS/BAG", category: 'Sacking', grade_id: 'grd-bt580', spec_id: 'spec-bt580', primary_uom: 'MT', secondary_uom: 'BALE', kg_per_secondary_unit: 290, hsn_code: '63051040', gst_rate_pct: 5.0, standard_rate_inr: 118500, status: 'Active' },
+        { id: 'bq-152', code: '152', name: '8 lbs.  X  1 Ply', category: 'Jute Yarn', grade_id: 'grd-cb8', spec_id: 'spec-y8p1', primary_uom: 'MT', secondary_uom: 'BALE', kg_per_secondary_unit: 350, hsn_code: '53071010', gst_rate_pct: 5.0, standard_rate_inr: 141000, status: 'Active' },
+        { id: 'bq-178', code: '178', name: '94 cms X 57.15 cms - 580gms/bag', category: 'Sacking', grade_id: 'grd-bt580', spec_id: 'spec-bt580', primary_uom: 'MT', secondary_uom: 'BALE', kg_per_secondary_unit: 290, hsn_code: '63051040', gst_rate_pct: 5.0, standard_rate_inr: 118500, status: 'Active' },
+        { id: 'bq-223', code: '223', name: '36 lbs.  X  1 Ply', category: 'Jute Yarn', grade_id: 'grd-cb8', spec_id: null, primary_uom: 'MT', secondary_uom: 'BALE', kg_per_secondary_unit: 350, hsn_code: '53071010', gst_rate_pct: 5.0, standard_rate_inr: 126000, status: 'Active' },
+        { id: 'bq-248', code: '248', name: 'Dwo-96.52 CMS - 94  X  51 - 427.487gms/mtr - 442.9GSM', category: 'Hessian', grade_id: 'grd-h1040', spec_id: 'spec-h1040', primary_uom: 'MT', secondary_uom: 'ROLL', kg_per_secondary_unit: 500, hsn_code: '53101013', gst_rate_pct: 5.0, standard_rate_inr: 134000, status: 'Active' },
+        { id: 'bq-322', code: '322', name: 'Damage Hessian Cloth', category: 'Jute Waste & By-Product', grade_id: 'grd-cad', spec_id: null, primary_uom: 'MT', secondary_uom: 'ROLL', kg_per_secondary_unit: 400, hsn_code: '53039090', gst_rate_pct: 5.0, standard_rate_inr: 42000, status: 'Active' },
+        { id: 'bq-385', code: '385', name: 'Non Woven Felt (Dark Grey) 6 ft width and 45 mt length', category: 'Diversified Jute', grade_id: null, spec_id: null, primary_uom: 'MT', secondary_uom: 'ROLL', kg_per_secondary_unit: 200, hsn_code: '56021000', gst_rate_pct: 5.0, standard_rate_inr: 95000, status: 'Active' },
+        { id: 'bq-455', code: '455', name: 'Jute Cutting', category: 'Raw Jute', grade_id: 'grd-td4', spec_id: null, primary_uom: 'MT', secondary_uom: 'BALE', kg_per_secondary_unit: 180, hsn_code: '53031010', gst_rate_pct: 0.0, standard_rate_inr: 52000, status: 'Active' },
+        { id: 'bq-493', code: '493', name: 'Dwo 76.2 CMS - 85  X  47 - 337.49gms/mtr - 442.9GSM', category: 'Hessian', grade_id: 'grd-h1040', spec_id: null, primary_uom: 'MT', secondary_uom: 'ROLL', kg_per_secondary_unit: 500, hsn_code: '53101013', gst_rate_pct: 5.0, standard_rate_inr: 134000, status: 'Active' },
+        { id: 'bq-495', code: '495', name: 'Dwo 86.36 CMS - 94 X 51 - 382.488 gms/mtr - 442.9GSM', category: 'Hessian', grade_id: 'grd-h1040', spec_id: null, primary_uom: 'MT', secondary_uom: 'ROLL', kg_per_secondary_unit: 500, hsn_code: '53101013', gst_rate_pct: 5.0, standard_rate_inr: 134000, status: 'Active' },
+        { id: 'bq-505', code: '505', name: '111.76 cms X 67.31cms - 1134gms/bag', category: 'Sacking', grade_id: 'grd-bt580', spec_id: 'spec-bt665', primary_uom: 'MT', secondary_uom: 'BALE', kg_per_secondary_unit: 567, hsn_code: '63051040', gst_rate_pct: 5.0, standard_rate_inr: 115200, status: 'Active' },
+        { id: 'bq-580', code: '580', name: 'HESSIAN FABRIC 150"-8 OZS/36"-14X12 (381 CMS-55X47-1032.51gms/mtr-271GSM)', category: 'Hessian', grade_id: 'grd-h1040', spec_id: null, primary_uom: 'MT', secondary_uom: 'ROLL', kg_per_secondary_unit: 520, hsn_code: '53101013', gst_rate_pct: 5.0, standard_rate_inr: 136000, status: 'Active' },
+        { id: 'bq-1259', code: '1259', name: '129.54 CMS - 51  X  51 - 336.8gms/mtr - 260GSM', category: 'Hessian', grade_id: 'grd-h1040', spec_id: null, primary_uom: 'MT', secondary_uom: 'ROLL', kg_per_secondary_unit: 500, hsn_code: '53101013', gst_rate_pct: 5.0, standard_rate_inr: 134000, status: 'Active' },
+        { id: 'bq-1274', code: '1274', name: '127 CMS - 48  X  36 - 301gms/mtr - 237GSM', category: 'Hessian', grade_id: 'grd-h1040', spec_id: null, primary_uom: 'MT', secondary_uom: 'ROLL', kg_per_secondary_unit: 500, hsn_code: '53101013', gst_rate_pct: 5.0, standard_rate_inr: 132000, status: 'Active' },
+        { id: 'bq-1561', code: '1561', name: '129.54 CMS - 59  X  55 - 375.67gms/mtr - 290GSM', category: 'Hessian', grade_id: 'grd-h1040', spec_id: null, primary_uom: 'MT', secondary_uom: 'ROLL', kg_per_secondary_unit: 500, hsn_code: '53101013', gst_rate_pct: 5.0, standard_rate_inr: 135000, status: 'Active' },
+        { id: 'bq-1619', code: '1619', name: '129.54 cms X 114.3cms - 900gms/bag', category: 'Sacking', grade_id: 'grd-bt580', spec_id: null, primary_uom: 'MT', secondary_uom: 'BALE', kg_per_secondary_unit: 450, hsn_code: '63051040', gst_rate_pct: 5.0, standard_rate_inr: 116500, status: 'Active' },
+        { id: 'bq-1646', code: '1646', name: '248.92 CMS - 8  X  8 - 112.014gms/mtr - 45GSM', category: 'Hessian', grade_id: 'grd-h1040', spec_id: null, primary_uom: 'MT', secondary_uom: 'ROLL', kg_per_secondary_unit: 400, hsn_code: '53101013', gst_rate_pct: 5.0, standard_rate_inr: 146500, status: 'Active' },
+        { id: 'bq-1714', code: '1714', name: '216 CMS - 59  X  55 - 732.23', category: 'Hessian', grade_id: 'grd-h1040', spec_id: null, primary_uom: 'MT', secondary_uom: 'ROLL', kg_per_secondary_unit: 500, hsn_code: '53101013', gst_rate_pct: 5.0, standard_rate_inr: 138000, status: 'Active' },
       ],
       unit_master: [
         { id: 'um-pcs', code: 'PCS', name: 'Pieces', unit_type: 'Measurement', category: 'Count', base_factor_kg: null, sort_order: 1, status: 'Active' },
@@ -851,7 +870,9 @@ export async function handleStaticApiRequest<T>(method: string, rawPath: string,
       territories: getEntities(st, 'territories'),
       customers: getEntities(st, 'customers'),
       brokers: getEntities(st, 'brokers'),
-      products: getEntities(st, 'products'),
+      products: getEntities(st, 'products')
+        .filter((p) => (p.status || 'Active') === 'Active')
+        .sort((a, b) => (Number(a.code) || 999999) - (Number(b.code) || 999999)),
       product_grades: getEntities(st, 'product_grades'),
       product_specifications: getEntities(st, 'product_specifications'),
       payment_terms: getEntities(st, 'payment_terms'),
@@ -1660,11 +1681,15 @@ export async function handleStaticApiRequest<T>(method: string, rawPath: string,
     const arns = getEntities(st, 'export_arn_entries');
     const packStock = getEntities(st, 'pack_stock_entries');
 
+    const activeProducts = products
+      .filter((p) => (p.status || 'Active') === 'Active')
+      .sort((a, b) => (Number(a.code) || 999999) - (Number(b.code) || 999999));
+
     if (method === 'GET' && subPath === '/lookups') {
       return {
         customers,
         brokers,
-        products,
+        products: activeProducts,
         packaging_types: packaging,
         allocations,
         contracts: contracts.map((c) => ({

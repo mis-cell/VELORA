@@ -258,6 +258,20 @@ async function run() {
         body: payload ? JSON.stringify(payload) : undefined,
       });
 
+    await test('F11 Jute Quality / Product Master returns the exact 19 Buyer Quality Master items and excludes legacy SKUs', async () => {
+      const res = await mavericRequest('/lookups');
+      assert.equal(res.status, 200);
+      const data = (await res.json()) as { products: Array<{ id: string; code: string; name: string }> };
+      assert.equal(data.products.length, 19);
+      assert.equal(data.products[0].code, '123');
+      assert.equal(data.products[0].name, "TYPE 'A' B-TWILL JUTE BAGS 94 CMS X 57CMS - 580GMS/BAG");
+      assert.equal(data.products[2].code, '152');
+      assert.equal(data.products[2].name, '8 lbs.  X  1 Ply');
+      assert.equal(data.products[18].code, '1714');
+      assert.equal(data.products[18].name, '216 CMS - 59  X  55 - 732.23');
+      assert.equal(data.products.some((p) => p.code.startsWith('BJL-')), false);
+    });
+
     await test('Proforma goods and transport fields round-trip across create and update', async () => {
       const details = { hsn_code: '63051040', transport_mode: 'Rail', shipping_state_code: '09', handling_amount: '7660.80' };
       const payload = { party_name: 'Test buyer', gst_percent: 0, details };

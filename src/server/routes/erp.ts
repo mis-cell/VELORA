@@ -53,7 +53,7 @@ erpRouter.get('/lookups', (req: VeloraRequest, res) => {
     territories: db.prepare(`SELECT id, code, name FROM territories WHERE company_id IN (${cIn}) ORDER BY name`).all(...cIds),
     customers: db.prepare(`SELECT id, company_id, code, name, segment, state, credit_limit_inr, credit_exposure_inr FROM customers WHERE company_id IN (${cIn}) ORDER BY name`).all(...cIds),
     brokers: db.prepare(`SELECT id, company_id, code, name, commission_basis, commission_rate FROM brokers WHERE company_id IN (${cIn}) ORDER BY name`).all(...cIds),
-    products: db.prepare(`SELECT id, company_id, code, name, category, hsn_code, gst_rate_pct, standard_rate_inr, secondary_uom, kg_per_secondary_unit FROM products WHERE company_id IN (${cIn}) ORDER BY name`).all(...cIds),
+    products: db.prepare(`SELECT id, company_id, code, name, category, hsn_code, gst_rate_pct, standard_rate_inr, secondary_uom, kg_per_secondary_unit FROM products WHERE company_id IN (${cIn}) AND status = 'Active' ORDER BY CASE WHEN code GLOB '[0-9]*' THEN CAST(code AS INTEGER) ELSE 999999 END ASC, name ASC`).all(...cIds),
     product_grades: db.prepare(`SELECT id, code, name, category FROM product_grades ORDER BY name`).all(),
     product_specifications: db.prepare(`SELECT id, code, name, category FROM product_specifications ORDER BY name`).all(),
     unit_master: db.prepare(`SELECT id, code, name, unit_type, category, base_factor_kg, sort_order, status FROM unit_master ORDER BY sort_order ASC, name ASC`).all(),
@@ -351,7 +351,7 @@ erpRouter.get('/jute/workbench', requirePermission('JUTE_PRODUCTS', 'view'), (re
          FROM products p
          LEFT JOIN product_grades g ON g.id = p.grade_id
          LEFT JOIN product_specifications s ON s.id = p.spec_id
-         WHERE p.category = ? AND p.company_id IN (${cIn})`
+         WHERE p.category = ? AND p.status = 'Active' AND p.company_id IN (${cIn})`
       )
       .all(cat, ...scope.companyIds);
 
@@ -635,7 +635,7 @@ erpRouter.get('/search', (req: VeloraRequest, res) => {
   }
   if (hasPermission(req.user, 'MASTER_PRODUCTS', 'view')) {
     const rows = db
-      .prepare(`SELECT id, code, name, category FROM products WHERE company_id IN (${cIn}) AND (lower(name) LIKE ? OR lower(code) LIKE ?) LIMIT 5`)
+      .prepare(`SELECT id, code, name, category FROM products WHERE company_id IN (${cIn}) AND status = 'Active' AND (lower(name) LIKE ? OR lower(code) LIKE ?) LIMIT 5`)
       .all(...req.user!.allowedCompanyIds, like, like) as Array<Record<string, string>>;
     for (const r of rows) results.push({ type: 'Product', id: r.id, title: `${r.code} · ${r.name}`, subtitle: r.category, route: '/master/products' });
   }
@@ -908,6 +908,8 @@ erpRouter.get('/entities/:entityKey', (req: VeloraRequest, res) => {
 
   const orderBy = cfg.key === 'unit_master' || cfg.key === 'units_of_measure'
     ? 'sort_order ASC, name ASC'
+    : cfg.key === 'products'
+    ? `CASE WHEN status = 'Active' THEN 0 ELSE 1 END ASC, CASE WHEN code GLOB '[0-9]*' THEN CAST(code AS INTEGER) ELSE 999999 END ASC, name ASC`
     : 'rowid DESC';
   const rows = db.prepare(`SELECT * FROM "${cfg.table}" WHERE ${where.join(' AND ')} ORDER BY ${orderBy} LIMIT 500`).all(...params);
   res.json({ rows, total: rows.length });

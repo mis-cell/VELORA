@@ -652,7 +652,7 @@ export function PcsoOrderEntryPage() {
                     title: 'Jute Quality / Product Master',
                     rows: (lookups?.products || []) as Array<Record<string, unknown>>,
                     columns: [
-                      { key: 'code', label: 'Code' },
+                      { key: 'code', label: 'Quality ID' },
                       { key: 'name', label: 'Quality Name' },
                       { key: 'standard_rate_inr', label: 'Std Rate' },
                     ],
@@ -2073,7 +2073,7 @@ export function PackStockEntryPage() {
                     title: 'Jute Quality / Product Master',
                     rows: (lookups?.products || []) as Array<Record<string, unknown>>,
                     columns: [
-                      { key: 'code', label: 'Code' },
+                      { key: 'code', label: 'Quality ID' },
                       { key: 'name', label: 'Quality Name' },
                       { key: 'category', label: 'Group' },
                     ],
