@@ -3,7 +3,7 @@ import { Search, X } from 'lucide-react';
 import { apiGet } from '../../lib/api';
 import { sanitizeCsvCell } from '../../shared/formatters';
 
-export interface MavericLookups {
+export interface VeloraLookups {
   customers: Array<{
     id: string;
     code: string;
@@ -75,14 +75,14 @@ export interface MavericLookups {
   }>;
 }
 
-export function useMavericLookups() {
-  const [lookups, setLookups] = useState<MavericLookups | null>(null);
+export function useVeloraLookups() {
+  const [lookups, setLookups] = useState<VeloraLookups | null>(null);
   const [loading, setLoading] = useState(true);
 
   const reload = async () => {
     setLoading(true);
     try {
-      const data = await apiGet<MavericLookups>('/maveric/lookups');
+      const data = await apiGet<VeloraLookups>('/velora/lookups');
       setLookups(data);
     } finally {
       setLoading(false);
@@ -265,7 +265,7 @@ export function F11TriggerInput({
   );
 }
 
-export function MavericShellCard({
+export function VeloraShellCard({
   title,
   subtitle,
   rightSlot,

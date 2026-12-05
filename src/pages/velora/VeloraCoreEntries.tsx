@@ -51,11 +51,11 @@ import {
   calcInputCls,
   inputCls,
   monoInputCls,
-  useMavericLookups,
+  useVeloraLookups,
   type LookupColumn,
-} from './MavericShared';
+} from './VeloraShared';
 
-interface MavericPageProps {
+interface VeloraPageProps {
   onNavigate: (route: string) => void;
 }
 
@@ -69,9 +69,9 @@ type LookupSpec = {
 // ============================================================================
 // 1. SALES ALLOCATION ENTRY (G/26-27/XXXXX)
 // ============================================================================
-export function SalesAllocationPage({ onNavigate }: MavericPageProps) {
+export function SalesAllocationPage({ onNavigate }: VeloraPageProps) {
   const { notify, can } = useAuth();
-  const { lookups, reload: reloadLookups } = useMavericLookups();
+  const { lookups, reload: reloadLookups } = useVeloraLookups();
   const [rows, setRows] = useState<Array<Record<string, unknown>>>([]);
   const [nextNo, setNextNo] = useState('G/26-27/00293');
   const [idx, setIdx] = useState<number>(-1);
@@ -120,7 +120,7 @@ export function SalesAllocationPage({ onNavigate }: MavericPageProps) {
   const [form, setForm] = useState(() => blankForm('G/26-27/00293'));
 
   const loadData = async () => {
-    const res = await apiGet<{ rows: Array<Record<string, unknown>>; nextNo: string }>('/maveric/allocations');
+    const res = await apiGet<{ rows: Array<Record<string, unknown>>; nextNo: string }>('/velora/allocations');
     setRows(res.rows || []);
     setNextNo(res.nextNo || 'G/26-27/00293');
     if (idx === -1) {
@@ -197,10 +197,10 @@ export function SalesAllocationPage({ onNavigate }: MavericPageProps) {
     setBusy(true);
     try {
       if (form.id) {
-        await apiPut(`/maveric/allocations/${form.id}`, form);
+        await apiPut(`/velora/allocations/${form.id}`, form);
         notify('success', `Allocation ${form.allocation_no} updated.`);
       } else {
-        const created = await apiPost<Record<string, unknown>>('/maveric/allocations', form);
+        const created = await apiPost<Record<string, unknown>>('/velora/allocations', form);
         notify('success', `Allocation ${String(created.allocation_no)} saved.`);
       }
       setIsDirty(false);
@@ -223,7 +223,7 @@ export function SalesAllocationPage({ onNavigate }: MavericPageProps) {
     if (!confirmDelete?.id) return;
     setBusy(true);
     try {
-      await apiDelete(`/maveric/allocations/${confirmDelete.id}`);
+      await apiDelete(`/velora/allocations/${confirmDelete.id}`);
       notify('success', `Allocation ${String(confirmDelete.allocation_no)} deleted.`);
       setConfirmDelete(null);
       setDeleteReason('');
@@ -289,9 +289,9 @@ export function SalesAllocationPage({ onNavigate }: MavericPageProps) {
     },
   ], []);
 
-  const canAdd = can('MAVERIC_ALLOCATION', 'add');
-  const canEdit = can('MAVERIC_ALLOCATION', 'edit');
-  const canDelete = can('MAVERIC_ALLOCATION', 'delete');
+  const canAdd = can('VELORA_ALLOCATION', 'add');
+  const canEdit = can('VELORA_ALLOCATION', 'edit');
+  const canDelete = can('VELORA_ALLOCATION', 'delete');
 
   return (
     <div className="space-y-4">
@@ -873,9 +873,9 @@ export function SalesAllocationPage({ onNavigate }: MavericPageProps) {
 // ============================================================================
 // 2. SALES CONTRACT ENTRY (C/26-27/XXXXX)
 // ============================================================================
-export function SalesContractPage({ onNavigate }: MavericPageProps) {
+export function SalesContractPage({ onNavigate }: VeloraPageProps) {
   const { notify, can } = useAuth();
-  const { lookups, reload: reloadLookups } = useMavericLookups();
+  const { lookups, reload: reloadLookups } = useVeloraLookups();
   const [rows, setRows] = useState<Array<Record<string, unknown>>>([]);
   const [nextNo, setNextNo] = useState('C/26-27/00295');
   const [idx, setIdx] = useState<number>(-1);
@@ -920,7 +920,7 @@ export function SalesContractPage({ onNavigate }: MavericPageProps) {
   const [form, setForm] = useState(() => blankForm('C/26-27/00295'));
 
   const loadData = async () => {
-    const res = await apiGet<{ rows: Array<Record<string, unknown>>; nextNo: string }>('/maveric/contracts');
+    const res = await apiGet<{ rows: Array<Record<string, unknown>>; nextNo: string }>('/velora/contracts');
     setRows(res.rows || []);
     setNextNo(res.nextNo || 'C/26-27/00295');
     if (idx === -1) setForm(blankForm(res.nextNo || 'C/26-27/00295'));
@@ -975,10 +975,10 @@ export function SalesContractPage({ onNavigate }: MavericPageProps) {
     setBusy(true);
     try {
       if (form.id) {
-        await apiPut(`/maveric/contracts/${form.id}`, form);
+        await apiPut(`/velora/contracts/${form.id}`, form);
         notify('success', `Sales Contract ${form.document_number} updated.`);
       } else {
-        const created = await apiPost<Record<string, unknown>>('/maveric/contracts', form);
+        const created = await apiPost<Record<string, unknown>>('/velora/contracts', form);
         notify('success', `Sales Contract ${String(created.document_number)} saved.`);
       }
       setIsDirty(false);
@@ -1006,7 +1006,7 @@ export function SalesContractPage({ onNavigate }: MavericPageProps) {
     if (!confirmDelete?.id) return;
     setBusy(true);
     try {
-      await apiDelete(`/maveric/contracts/${confirmDelete.id}`);
+      await apiDelete(`/velora/contracts/${confirmDelete.id}`);
       notify('success', `Sales Contract ${String(confirmDelete.document_number)} deleted.`);
       setConfirmDelete(null);
       await loadData();
@@ -1058,9 +1058,9 @@ export function SalesContractPage({ onNavigate }: MavericPageProps) {
     },
   ], []);
 
-  const canAdd = can('MAVERIC_CONTRACT', 'add');
-  const canEdit = can('MAVERIC_CONTRACT', 'edit');
-  const canDelete = can('MAVERIC_CONTRACT', 'delete');
+  const canAdd = can('VELORA_CONTRACT', 'add');
+  const canEdit = can('VELORA_CONTRACT', 'edit');
+  const canDelete = can('VELORA_CONTRACT', 'delete');
 
   return (
     <div className="space-y-4">
@@ -1596,9 +1596,9 @@ export function SalesContractPage({ onNavigate }: MavericPageProps) {
 // ============================================================================
 // 3. PROFORMA INVOICE CUM DELIVERY INSTRUCTION (LORRY PASS) (H/26-27/XXXXX)
 // ============================================================================
-export function ProformaInvoicePage({ onNavigate }: MavericPageProps) {
+export function ProformaInvoicePage({ onNavigate }: VeloraPageProps) {
   const { notify, can } = useAuth();
-  const { lookups, reload: reloadLookups } = useMavericLookups();
+  const { lookups, reload: reloadLookups } = useVeloraLookups();
   const [rows, setRows] = useState<Array<Record<string, unknown>>>([]);
   const [nextNo, setNextNo] = useState('H/26-27/00311');
   const [idx, setIdx] = useState<number>(-1);
@@ -1670,7 +1670,7 @@ export function ProformaInvoicePage({ onNavigate }: MavericPageProps) {
   const [form, setForm] = useState(() => blankForm('H/26-27/00311'));
 
   const loadData = async () => {
-    const res = await apiGet<{ rows: Array<Record<string, unknown>>; nextNo: string }>('/maveric/proformas');
+    const res = await apiGet<{ rows: Array<Record<string, unknown>>; nextNo: string }>('/velora/proformas');
     setRows(res.rows || []);
     setNextNo(res.nextNo || 'H/26-27/00311');
     if (idx === -1) setForm(blankForm(res.nextNo || 'H/26-27/00311'));
@@ -1816,10 +1816,10 @@ export function ProformaInvoicePage({ onNavigate }: MavericPageProps) {
     setBusy(true);
     try {
       if (form.id) {
-        await apiPut(`/maveric/proformas/${form.id}`, form);
+        await apiPut(`/velora/proformas/${form.id}`, form);
         notify('success', `Proforma Invoice ${form.prof_inv_no} updated.`);
       } else {
-        const created = await apiPost<Record<string, unknown>>('/maveric/proformas', form);
+        const created = await apiPost<Record<string, unknown>>('/velora/proformas', form);
         notify('success', `Proforma Invoice ${String(created.prof_inv_no)} saved.`);
       }
       setIsDirty(false);
@@ -1847,7 +1847,7 @@ export function ProformaInvoicePage({ onNavigate }: MavericPageProps) {
     if (!confirmDelete?.id) return;
     setBusy(true);
     try {
-      await apiDelete(`/maveric/proformas/${confirmDelete.id}`);
+      await apiDelete(`/velora/proformas/${confirmDelete.id}`);
       notify('success', `Proforma ${String(confirmDelete.prof_inv_no)} deleted.`);
       setConfirmDelete(null);
       await loadData();
@@ -1899,9 +1899,9 @@ export function ProformaInvoicePage({ onNavigate }: MavericPageProps) {
     },
   ], []);
 
-  const canAdd = can('MAVERIC_PROFORMA', 'add');
-  const canEdit = can('MAVERIC_PROFORMA', 'edit');
-  const canDelete = can('MAVERIC_PROFORMA', 'delete');
+  const canAdd = can('VELORA_PROFORMA', 'add');
+  const canEdit = can('VELORA_PROFORMA', 'edit');
+  const canDelete = can('VELORA_PROFORMA', 'delete');
 
   return (
     <div className="space-y-4">
@@ -2523,9 +2523,9 @@ const HIDDEN_DISPATCH_KEYS = new Set([
 const readOnlyInputCls = 'velora-readonly-input font-sans';
 const readOnlyMonoInputCls = 'velora-readonly-input';
 
-export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
+export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
   const { notify, can } = useAuth();
-  const { lookups, reload: reloadLookups } = useMavericLookups();
+  const { lookups, reload: reloadLookups } = useVeloraLookups();
   const [rows, setRows] = useState<Array<Record<string, unknown>>>([]);
   const [nextLocalNo, setNextLocalNo] = useState('GH/26-27/0430');
   const [nextExportNo, setNextExportNo] = useState('EXP/26-27/0007');
@@ -2663,7 +2663,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
 
   const loadData = async () => {
     const res = await apiGet<{ rows: Array<Record<string, unknown>>; nextLocalNo: string; nextExportNo: string }>(
-      '/maveric/tax-invoices'
+      '/velora/tax-invoices'
     );
     setRows(res.rows || []);
     setNextLocalNo(res.nextLocalNo || 'GH/26-27/0430');
@@ -2910,10 +2910,10 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
     setBusy(true);
     try {
       if (form.id) {
-        await apiPut(`/maveric/tax-invoices/${form.id}`, payload);
+        await apiPut(`/velora/tax-invoices/${form.id}`, payload);
         notify('success', `Tax Invoice ${form.document_number} updated.`);
       } else {
-        const created = await apiPost<Record<string, unknown>>('/maveric/tax-invoices', payload);
+        const created = await apiPost<Record<string, unknown>>('/velora/tax-invoices', payload);
         notify('success', `Tax Invoice ${String(created.document_number)} posted.`);
       }
       setIsDirty(false);
@@ -2944,7 +2944,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
     if (!confirmDelete?.id) return;
     setBusy(true);
     try {
-      await apiDelete(`/maveric/tax-invoices/${confirmDelete.id}`);
+      await apiDelete(`/velora/tax-invoices/${confirmDelete.id}`);
       notify('success', `Tax Invoice ${String(confirmDelete.document_number)} deleted.`);
       setConfirmDelete(null);
       await loadData();
@@ -3004,9 +3004,9 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
     { key: 'remarks', label: 'Remarks' },
   ], []);
 
-  const canAdd = can('MAVERIC_TAX_INVOICE', 'add');
-  const canEdit = can('MAVERIC_TAX_INVOICE', 'edit');
-  const canDelete = can('MAVERIC_TAX_INVOICE', 'delete');
+  const canAdd = can('VELORA_TAX_INVOICE', 'add');
+  const canEdit = can('VELORA_TAX_INVOICE', 'edit');
+  const canDelete = can('VELORA_TAX_INVOICE', 'delete');
 
   const updatePSht = (inputVal: number, unit: 'MT' | 'Kg') => {
     const safeInput = Number.isFinite(inputVal) && inputVal >= 0 ? inputVal : 0;

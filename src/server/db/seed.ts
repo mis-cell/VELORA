@@ -28,16 +28,34 @@ const DEFAULT_ROLES = [
 function syncModulesAndDefaultPermissions(): void {
   const db = getDb();
 
-  const insertMod = db.prepare(
-    `INSERT OR REPLACE INTO modules (code, parent_code, name, route, section_label, is_admin_only, sort_order)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`
+  const upsertMod = db.prepare(
+    `INSERT INTO modules (code, parent_code, name, route, section_label, is_admin_only, sort_order)
+     VALUES (?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(code) DO UPDATE SET
+       parent_code = excluded.parent_code,
+       name = excluded.name,
+       route = excluded.route,
+       section_label = excluded.section_label,
+       is_admin_only = excluded.is_admin_only,
+       sort_order = excluded.sort_order`
   );
 
+  const validCodes = new Set<string>();
   let order = 1;
   for (const group of MODULE_TREE) {
-    insertMod.run(group.code, null, group.name, null, group.sectionLabel, group.isAdminOnly ? 1 : 0, order++);
+    validCodes.add(group.code);
+    upsertMod.run(group.code, null, group.name, null, group.sectionLabel, group.isAdminOnly ? 1 : 0, order++);
     for (const sub of group.submodules) {
-      insertMod.run(sub.code, group.code, sub.name, sub.route, group.sectionLabel, sub.isAdminOnly ? 1 : 0, order++);
+      validCodes.add(sub.code);
+      upsertMod.run(sub.code, group.code, sub.name, sub.route, group.sectionLabel, sub.isAdminOnly ? 1 : 0, order++);
+    }
+  }
+
+  const existingModules = db.prepare(`SELECT code FROM modules`).all() as Array<{ code: string }>;
+  const delMod = db.prepare(`DELETE FROM modules WHERE code = ?`);
+  for (const row of existingModules) {
+    if (!validCodes.has(row.code)) {
+      delMod.run(row.code);
     }
   }
 
@@ -72,17 +90,17 @@ function syncModulesAndDefaultPermissions(): void {
     grantSet('role-director', (_c, p) => p !== 'ADMIN', mgrActions);
     grantSet('role-md', (_c, p) => p !== 'ADMIN', mgrActions);
     grantSet('role-gm', (_c, p) => p !== 'ADMIN', mgrActions);
-    grantSet('role-sales-mgr', (_c, p) => ['EXEC', 'MAVERIC', 'MASTER', 'CRM', 'CONTRACTS', 'TRADE', 'FINANCE', 'ANALYTICS'].includes(p), mgrActions);
-    grantSet('role-sales-exec', (_c, p) => ['EXEC', 'MAVERIC', 'CRM', 'CONTRACTS'].includes(p), opsStandard);
-    grantSet('role-contract-exec', (_c, p) => ['EXEC', 'MAVERIC', 'MASTER', 'CONTRACTS', 'TRADE'].includes(p), opsStandard);
-    grantSet('role-dispatch-mgr', (_c, p) => ['EXEC', 'MAVERIC', 'LOGISTICS', 'PROD_INV', 'CONTRACTS', 'TRADE'].includes(p), mgrActions);
+    grantSet('role-sales-mgr', (_c, p) => ['EXEC', 'VELORA', 'MASTER', 'CRM', 'CONTRACTS', 'TRADE', 'FINANCE', 'ANALYTICS'].includes(p), mgrActions);
+    grantSet('role-sales-exec', (_c, p) => ['EXEC', 'VELORA', 'CRM', 'CONTRACTS'].includes(p), opsStandard);
+    grantSet('role-contract-exec', (_c, p) => ['EXEC', 'VELORA', 'MASTER', 'CONTRACTS', 'TRADE'].includes(p), opsStandard);
+    grantSet('role-dispatch-mgr', (_c, p) => ['EXEC', 'VELORA', 'LOGISTICS', 'PROD_INV', 'CONTRACTS', 'TRADE'].includes(p), mgrActions);
     grantSet('role-dispatch-exec', (_c, p) => ['LOGISTICS', 'PROD_INV'].includes(p), opsStandard);
     grantSet('role-prod-mgr', (_c, p) => ['EXEC', 'PROD_INV', 'QUALITY'].includes(p), mgrActions);
     grantSet('role-inv-mgr', (_c, p) => ['EXEC', 'MASTER', 'PROD_INV', 'LOGISTICS'].includes(p), mgrActions);
     grantSet('role-qual-mgr', (_c, p) => ['EXEC', 'QUALITY', 'PROD_INV', 'TRADE'].includes(p), mgrActions);
-    grantSet('role-acc-mgr', (_c, p) => ['EXEC', 'MAVERIC', 'FINANCE', 'CONTRACTS', 'ANALYTICS'].includes(p), mgrActions);
-    grantSet('role-acc-exec', (_c, p) => ['MAVERIC', 'FINANCE'].includes(p), [...opsStandard, 'view_financial']);
-    grantSet('role-export-mgr', (_c, p) => ['EXEC', 'MAVERIC', 'TRADE', 'CONTRACTS', 'LOGISTICS', 'FINANCE', 'ANALYTICS'].includes(p), mgrActions);
+    grantSet('role-acc-mgr', (_c, p) => ['EXEC', 'VELORA', 'FINANCE', 'CONTRACTS', 'ANALYTICS'].includes(p), mgrActions);
+    grantSet('role-acc-exec', (_c, p) => ['VELORA', 'FINANCE'].includes(p), [...opsStandard, 'view_financial']);
+    grantSet('role-export-mgr', (_c, p) => ['EXEC', 'VELORA', 'TRADE', 'CONTRACTS', 'LOGISTICS', 'FINANCE', 'ANALYTICS'].includes(p), mgrActions);
     grantSet('role-mis-exec', (_c, p) => ['EXEC', 'ANALYTICS'].includes(p), [...readActions, 'view_financial']);
     grantSet('role-auditor', (_c, p) => p !== 'ADMIN', [...readActions, 'view_audit', 'view_financial']);
     grantSet('role-readonly', (c) => ['EXEC_DASHBOARD', 'CONTRACTS_SALES', 'BI_MIS_REPORTS'].includes(c), ['access', 'view']);
@@ -101,7 +119,7 @@ function syncModulesAndDefaultPermissions(): void {
       const cnt = (hasModRp.get(sub.code) as { cnt: number }).cnt;
       if (cnt > 0) continue;
       for (const act of allActions) insertRp.run(crypto.randomUUID(), 'role-admin', sub.code, act);
-      if (sub.parentCode === 'MAVERIC' || sub.parentCode === 'MASTER') {
+      if (sub.parentCode === 'VELORA' || sub.parentCode === 'MASTER') {
         for (const rId of ['role-director', 'role-md', 'role-gm', 'role-sales-mgr', 'role-dispatch-mgr', 'role-acc-mgr', 'role-export-mgr', 'role-inv-mgr']) {
           for (const act of mgrActions) insertRp.run(crypto.randomUUID(), rId, sub.code, act);
         }
@@ -843,11 +861,11 @@ export function seedEnterpriseDatabase(): void {
     });
   }
 
-  // Idempotent MAVERIC Transaction Parity Seed (Safe for both fresh and existing databases)
+  // Idempotent VELORA Transaction Parity Seed (Safe for both fresh and existing databases)
   const allocCount = (db.prepare(`SELECT COUNT(*) AS cnt FROM sales_allocations`).get() as { cnt: number }).cnt;
   if (allocCount === 0) {
     runInTransaction((tx) => {
-      // Enrich customers with MAVERIC TDS/TCS, Above-50L & GST state code fields
+      // Enrich customers with VELORA TDS/TCS, Above-50L & GST state code fields
       tx.prepare(`UPDATE customers SET gst_state_code = substr(gstin, 1, 2) WHERE gst_state_code IS NULL AND gstin IS NOT NULL AND length(gstin) >= 2`).run();
       tx.prepare(`UPDATE customers SET address = city || ', ' || state WHERE address IS NULL`).run();
       tx.prepare(
@@ -856,7 +874,7 @@ export function seedEnterpriseDatabase(): void {
                               tds_tcs_flag = CASE WHEN segment = 'Government' THEN 'TDS' WHEN segment = 'Domestic' THEN 'TCS' ELSE 'None' END`
       ).run();
 
-      // Enrich existing invoices with MAVERIC fields if missing
+      // Enrich existing invoices with VELORA fields if missing
       tx.prepare(
         `UPDATE sales_invoices SET
           net_weight_mt = CASE WHEN net_weight_mt = 0 THEN billed_qty_mt ELSE net_weight_mt END,
@@ -1062,6 +1080,12 @@ export function seedEnterpriseDatabase(): void {
         `UPDATE products SET status = 'Inactive'
          WHERE id IN ('prod-bt580','prod-bt665','prod-hes10','prod-hes75','prod-yrn8','prod-yrn12','prod-raw4','prod-waste')`
       ).run();
+      const findProductByCode = tx.prepare(`SELECT id FROM products WHERE code = ?`);
+      const updateProductByCode = tx.prepare(
+        `UPDATE products SET name = ?, category = ?, grade_id = ?, spec_id = ?, primary_uom = ?, secondary_uom = ?,
+                             kg_per_secondary_unit = ?, hsn_code = ?, gst_rate_pct = ?, standard_rate_inr = ?, status = 'Active'
+         WHERE id = ?`
+      );
       const upsertBq = tx.prepare(
         `INSERT INTO products (id, company_id, code, name, category, grade_id, spec_id, primary_uom, secondary_uom, kg_per_secondary_unit, hsn_code, gst_rate_pct, standard_rate_inr, status)
          VALUES (?, 'comp-bjcl', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Active')
@@ -1079,7 +1103,14 @@ export function seedEnterpriseDatabase(): void {
            standard_rate_inr = excluded.standard_rate_inr,
            status = 'Active'`
       );
-      for (const row of buyerQualities) upsertBq.run(...row);
+      for (const row of buyerQualities) {
+        const existingCode = findProductByCode.get(row[1]) as { id: string } | undefined;
+        if (existingCode && existingCode.id !== row[0]) {
+          updateProductByCode.run(row[2], row[3], row[4], row[5], row[6], row[7], row[8], row[9], row[10], row[11], existingCode.id);
+        } else {
+          upsertBq.run(...row);
+        }
+      }
       tx.prepare(
         `INSERT OR REPLACE INTO application_settings (key, value, category, description, updated_by)
          VALUES ('buyer_quality_v1_reconciled', '1', 'system', 'Buyer Quality Master reconciled with 19 approved buyer quality IDs', 'system')`

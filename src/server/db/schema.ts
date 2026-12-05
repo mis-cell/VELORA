@@ -1555,7 +1555,7 @@ export function initializeSchema(): void {
     );
 
     -- =========================================================================
-    -- 8.12 MAVERIC LEGACY SALES TRANSACTION TABLES (BALLY JUTE PARITY)
+    -- 8.12 VELORA LEGACY SALES TRANSACTION TABLES (BALLY JUTE PARITY)
     -- =========================================================================
     CREATE TABLE IF NOT EXISTS sales_allocations (
       id TEXT PRIMARY KEY,
@@ -1775,7 +1775,7 @@ export function initializeSchema(): void {
     CREATE INDEX IF NOT EXISTS idx_pack_stock_date ON pack_stock_entries(stock_date DESC);
   `);
 
-  // Idempotent column migrations for existing Velora DBs to support full MAVERIC parity
+  // Idempotent column migrations for existing Velora DBs to support full VELORA parity
   const ensureColumn = (tableName: string, colName: string, definition: string) => {
     const existing = db.prepare(`PRAGMA table_info(${tableName})`).all() as Array<{ name: string }>;
     if (!existing.some((c) => c.name === colName)) {
@@ -1783,14 +1783,14 @@ export function initializeSchema(): void {
     }
   };
 
-  // Customers MAVERIC parity columns (TDS/TCS + Above 50L + GST State Code + Address)
+  // Customers VELORA parity columns (TDS/TCS + Above 50L + GST State Code + Address)
   ensureColumn('customers', 'tds_tcs_flag', `TEXT NOT NULL DEFAULT 'None'`);
   ensureColumn('customers', 'is_above_50l', `INTEGER NOT NULL DEFAULT 0`);
   ensureColumn('customers', 'cumulative_sale_inr', `REAL NOT NULL DEFAULT 0`);
   ensureColumn('customers', 'gst_state_code', `TEXT`);
   ensureColumn('customers', 'address', `TEXT`);
 
-  // Sales Contracts MAVERIC parity columns
+  // Sales Contracts VELORA parity columns
   ensureColumn('sales_contracts', 'party_contract_no', `TEXT`);
   ensureColumn('sales_contracts', 'party_contract_date', `TEXT`);
   ensureColumn('sales_contracts', 'allocation_no', `TEXT`);
@@ -1812,7 +1812,7 @@ export function initializeSchema(): void {
   ensureColumn('sales_contracts', 'authorised_by_ho', `INTEGER NOT NULL DEFAULT 0`);
   ensureColumn('sales_contracts', 'is_deleted', `INTEGER NOT NULL DEFAULT 0`);
 
-  // Sales Invoices MAVERIC Tax Invoice Entry, WayBill, IRN, & Print parity columns
+  // Sales Invoices VELORA Tax Invoice Entry, WayBill, IRN, & Print parity columns
   ensureColumn('sales_invoices', 'is_nafed', `INTEGER NOT NULL DEFAULT 0`);
   ensureColumn('sales_invoices', 'lorry_pass_no', `TEXT`);
   ensureColumn('sales_invoices', 'lorry_pass_date', `TEXT`);
@@ -1898,8 +1898,12 @@ export function initializeSchema(): void {
   ensureColumn('government_orders', 'mill_name', `TEXT DEFAULT 'BALLY JUTE COMPANY LTD.'`);
   ensureColumn('government_orders', 'colour_code', `TEXT`);
 
-  // Case-insensitive unique constraints on unit_master and units_of_measure
+  // Deduplicate any legacy case-insensitive duplicates before enforcing unique unit indexes
   db.exec(`
+    DELETE FROM unit_master WHERE rowid NOT IN (SELECT MIN(rowid) FROM unit_master GROUP BY LOWER(code));
+    DELETE FROM unit_master WHERE rowid NOT IN (SELECT MIN(rowid) FROM unit_master GROUP BY LOWER(name));
+    DELETE FROM units_of_measure WHERE rowid NOT IN (SELECT MIN(rowid) FROM units_of_measure GROUP BY LOWER(code));
+    DELETE FROM units_of_measure WHERE rowid NOT IN (SELECT MIN(rowid) FROM units_of_measure GROUP BY LOWER(name));
     CREATE UNIQUE INDEX IF NOT EXISTS idx_unit_master_code_ci ON unit_master (LOWER(code));
     CREATE UNIQUE INDEX IF NOT EXISTS idx_unit_master_name_ci ON unit_master (LOWER(name));
     CREATE UNIQUE INDEX IF NOT EXISTS idx_uom_code_ci ON units_of_measure (LOWER(code));

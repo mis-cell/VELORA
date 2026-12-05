@@ -28,7 +28,7 @@ import { hashPassword, hashToken, resolveUserPermissions, validatePasswordStreng
 import { REQUIREMENTS_250 } from '../src/shared/traceability.ts';
 import { authRouter } from '../src/server/routes/auth.ts';
 import { erpRouter } from '../src/server/routes/erp.ts';
-import { mavericRouter } from '../src/server/routes/maveric.ts';
+import { veloraRouter } from '../src/server/routes/velora.ts';
 import { adminRouter } from '../src/server/routes/admin.ts';
 
 let passed = 0;
@@ -158,8 +158,7 @@ async function run() {
   app.use(express.json());
   app.use('/api/v1/auth', authRouter);
   app.use('/api/v1/admin', adminRouter);
-  app.use('/api/v1/velora', mavericRouter);
-  app.use('/api/v1/maveric', mavericRouter);
+  app.use('/api/v1/velora', veloraRouter);
   app.use('/api/v1', erpRouter);
 
   const server = app.listen(0);
@@ -376,15 +375,15 @@ async function run() {
       assert.equal(afterLogoutMe.status, 401);
     });
 
-    const mavericRequest = (route: string, method = 'GET', payload?: unknown) =>
-      fetch(`${baseUrl}/maveric${route}`, {
+    const veloraRequest = (route: string, method = 'GET', payload?: unknown) =>
+      fetch(`${baseUrl}/velora${route}`, {
         method,
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: payload ? JSON.stringify(payload) : undefined,
       });
 
     await test('F11 Jute Quality / Product Master returns the exact 19 Buyer Quality Master items and excludes legacy SKUs', async () => {
-      const res = await mavericRequest('/lookups');
+      const res = await veloraRequest('/lookups');
       assert.equal(res.status, 200);
       const data = (await res.json()) as { products: Array<{ id: string; code: string; name: string }> };
       assert.equal(data.products.length, 19);
@@ -400,17 +399,17 @@ async function run() {
     await test('Proforma goods and transport fields round-trip across create and update', async () => {
       const details = { hsn_code: '63051040', transport_mode: 'Rail', shipping_state_code: '09', handling_amount: '7660.80' };
       const payload = { party_name: 'Test buyer', gst_percent: 0, details };
-      const create = await mavericRequest('/proformas', 'POST', payload);
+      const create = await veloraRequest('/proformas', 'POST', payload);
       assert.equal(create.status, 201);
       const record = await create.json() as { id: string; details: string; gst_percent: number };
       assert.deepEqual(JSON.parse(record.details), details);
       assert.equal(record.gst_percent, 0);
 
-      const update = await mavericRequest(`/proformas/${record.id}`, 'PUT', {
+      const update = await veloraRequest(`/proformas/${record.id}`, 'PUT', {
         ...payload, details: { ...details, transport_mode: 'Container' },
       });
       assert.equal(update.status, 200);
-      const list = await (await mavericRequest('/proformas')).json() as { rows: typeof record[] };
+      const list = await (await veloraRequest('/proformas')).json() as { rows: typeof record[] };
       assert.equal(JSON.parse(list.rows.find(({ id }) => id === record.id)!.details).transport_mode, 'Container');
     });
 
@@ -422,7 +421,7 @@ async function run() {
         dispatch_details: { vehicle_no: 'WB11C3120', transport_mode: 'Rail', shipping_state_code: '09', distance_km: '666' },
         remarks: 'Load at the north gate.',
       };
-      const create = await mavericRequest('/tax-invoices', 'POST', payload);
+      const create = await veloraRequest('/tax-invoices', 'POST', payload);
       assert.equal(create.status, 201, await create.clone().text());
       const saved = await create.json() as { id: string; vehicle_no: string; shipping_state_code: string; remarks: string };
       assert.equal(saved.vehicle_no, 'WB11C3120');
@@ -430,13 +429,13 @@ async function run() {
       assert.equal(saved.remarks, payload.remarks);
 
       const { dispatch_details: _dispatch, remarks: _remarks, ...legacy } = payload;
-      const untouched = await mavericRequest(`/tax-invoices/${saved.id}`, 'PUT', legacy);
+      const untouched = await veloraRequest(`/tax-invoices/${saved.id}`, 'PUT', legacy);
       assert.equal(untouched.status, 200, await untouched.clone().text());
       assert.equal((await untouched.json() as typeof saved).remarks, payload.remarks);
 
-      const update = await mavericRequest(`/tax-invoices/${saved.id}`, 'PUT', { ...payload, dispatch_details: {}, remarks: '' });
+      const update = await veloraRequest(`/tax-invoices/${saved.id}`, 'PUT', { ...payload, dispatch_details: {}, remarks: '' });
       assert.equal(update.status, 200, await update.clone().text());
-      const list = await (await mavericRequest('/tax-invoices')).json() as { rows: typeof saved[] };
+      const list = await (await veloraRequest('/tax-invoices')).json() as { rows: typeof saved[] };
       const updated = list.rows.find(({ id }) => id === saved.id)!;
       assert.equal(updated.vehicle_no, null);
       assert.equal(updated.remarks, '');
@@ -448,7 +447,7 @@ async function run() {
         address: string | null;
       };
 
-      const badUnit = await mavericRequest('/tax-invoices', 'POST', {
+      const badUnit = await veloraRequest('/tax-invoices', 'POST', {
         document_number: 'TAX-BAD-UNIT',
         customer_id: 'cust-fci',
         product_id: 'prod-bt580',
@@ -457,7 +456,7 @@ async function run() {
       });
       assert.equal(badUnit.status, 400);
 
-      const mismatchUnit = await mavericRequest('/tax-invoices', 'POST', {
+      const mismatchUnit = await veloraRequest('/tax-invoices', 'POST', {
         document_number: 'TAX-MISMATCH-UNIT',
         customer_id: 'cust-fci',
         product_id: 'prod-bt580',
@@ -467,7 +466,7 @@ async function run() {
       });
       assert.equal(mismatchUnit.status, 400);
 
-      const badColour = await mavericRequest('/tax-invoices', 'POST', {
+      const badColour = await veloraRequest('/tax-invoices', 'POST', {
         document_number: 'TAX-BAD-COLOUR',
         customer_id: 'cust-fci',
         product_id: 'prod-bt580',
@@ -512,7 +511,7 @@ async function run() {
         },
       };
 
-      const createRes = await mavericRequest('/tax-invoices', 'POST', govPayload);
+      const createRes = await veloraRequest('/tax-invoices', 'POST', govPayload);
       assert.equal(createRes.status, 201, await createRes.clone().text());
       const created = (await createRes.json()) as Record<string, unknown>;
 
@@ -544,7 +543,7 @@ async function run() {
       };
       assert.deepEqual(custAfter, custBefore);
 
-      const updateRes = await mavericRequest(`/tax-invoices/${String(created.id)}`, 'PUT', {
+      const updateRes = await veloraRequest(`/tax-invoices/${String(created.id)}`, 'PUT', {
         ...govPayload,
         handling_charge_type: 'By Container',
         packing_unit: 'Meter',
@@ -569,7 +568,7 @@ async function run() {
       assert.equal(updated.colour_code, 'Black Red');
       assert.equal(updated.allocation_no, '0042/HO-BJL/26');
 
-      const printRes = await mavericRequest('/print/tax-invoices?saleType=Government&range=GH%2F26-27%2F9901');
+      const printRes = await veloraRequest('/print/tax-invoices?saleType=Government&range=GH%2F26-27%2F9901');
       assert.equal(printRes.status, 200);
       const printBody = (await printRes.json()) as { count: number; txtContent: string; invoices: Array<Record<string, unknown>> };
       assert.equal(printBody.count, 1);
@@ -625,7 +624,7 @@ async function run() {
       assert.equal(newUnitRes.status, 201);
       const newUnit = (await newUnitRes.json()) as { id: string; name: string };
 
-      const invUsingNewUnitRes = await mavericRequest('/tax-invoices', 'POST', {
+      const invUsingNewUnitRes = await veloraRequest('/tax-invoices', 'POST', {
         document_number: 'GH/26-27/9902',
         customer_id: 'cust-fci',
         product_id: 'prod-bt580',
@@ -654,7 +653,7 @@ async function run() {
       assert.equal(deactivateRes.status, 200);
 
       // New transactions cannot select inactive unit
-      const blockedNewInv = await mavericRequest('/tax-invoices', 'POST', {
+      const blockedNewInv = await veloraRequest('/tax-invoices', 'POST', {
         document_number: 'GH/26-27/9903',
         customer_id: 'cust-fci',
         product_id: 'prod-bt580',
@@ -667,7 +666,7 @@ async function run() {
       assert.equal(blockedNewInv.status, 400);
 
       // Historical invoice keeps displaying and can still be saved with its unchanged historical unit
-      const histEditRes = await mavericRequest(`/tax-invoices/${invUsingNewUnit.id}`, 'PUT', {
+      const histEditRes = await veloraRequest(`/tax-invoices/${invUsingNewUnit.id}`, 'PUT', {
         customer_id: 'cust-fci',
         product_id: 'prod-bt580',
         packing_qty: 200,
@@ -687,17 +686,17 @@ async function run() {
     });
 
     await test('GST registers require portal-issued reference formats and store them on tax invoices', async () => {
-      const list = await (await mavericRequest('/irn')).json() as { rows: Array<{ id: string; invoice_no: string }> };
+      const list = await (await veloraRequest('/irn')).json() as { rows: Array<{ id: string; invoice_no: string }> };
       const invoice = list.rows[0];
       assert.ok(invoice);
-      const invalidIrn = await mavericRequest('/irn/process', 'POST', { mode: 'invoice', ids: [invoice.id] });
+      const invalidIrn = await veloraRequest('/irn/process', 'POST', { mode: 'invoice', ids: [invoice.id] });
       assert.equal(invalidIrn.status, 400);
       const irn = 'a'.repeat(64);
-      const validIrn = await mavericRequest('/irn/process', 'POST', { mode: 'invoice', id: invoice.id, irn_no: irn });
+      const validIrn = await veloraRequest('/irn/process', 'POST', { mode: 'invoice', id: invoice.id, irn_no: irn });
       assert.equal(validIrn.status, 200);
-      const invalidBill = await mavericRequest('/waybills', 'POST', { taxinvoice_no: invoice.invoice_no, waybill_no: '123' });
+      const invalidBill = await veloraRequest('/waybills', 'POST', { taxinvoice_no: invoice.invoice_no, waybill_no: '123' });
       assert.equal(invalidBill.status, 400);
-      const validBill = await mavericRequest('/waybills', 'POST', { taxinvoice_no: invoice.invoice_no, waybill_no: '123456789012' });
+      const validBill = await veloraRequest('/waybills', 'POST', { taxinvoice_no: invoice.invoice_no, waybill_no: '123456789012' });
       assert.equal(validBill.status, 200);
       const stored = getDb().prepare('SELECT irn_no, irn_status, waybill_no, eway_bill_status FROM sales_invoices WHERE id = ?').get(invoice.id);
       assert.deepEqual({ ...stored }, { irn_no: irn, irn_status: 'Recorded', waybill_no: '123456789012', eway_bill_status: 'Recorded' });

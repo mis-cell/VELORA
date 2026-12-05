@@ -197,10 +197,13 @@ async function hydrateSqliteFromPostgres(client: pg.PoolClient, tables: string[]
           const vals = cols.map((c) => {
             const v = pgRow[c.name];
             if (v === undefined || v === null) return null;
+            if (typeof v === 'boolean') return v ? 1 : 0;
+            if (typeof v === 'bigint') return Number(v);
             if (c.type.toUpperCase().includes('INT') && typeof v === 'string' && /^-?\d+$/.test(v)) {
               return Number(v);
             }
             if (v instanceof Date) return v.toISOString();
+            if (typeof v === 'object' && !(v instanceof Uint8Array)) return JSON.stringify(v);
             return v as string | number | Uint8Array;
           });
           stmt.run(...vals);
@@ -233,6 +236,11 @@ export async function initializePostgresBridge(): Promise<PostgresBridgeStatus> 
     throw new Error(lastError);
   }
 
+  if (pool) {
+    await pool.end().catch(() => undefined);
+    pool = null;
+  }
+
   pool = process.env.DATABASE_URL
     ? new Pool({
         connectionString: process.env.DATABASE_URL,
@@ -251,7 +259,22 @@ export async function initializePostgresBridge(): Promise<PostgresBridgeStatus> 
         connectionTimeoutMillis: 10000,
       });
 
-  const client = await pool.connect();
+  pool.on('error', (poolErr) => {
+    bridgeConnected = false;
+    lastError = poolErr instanceof Error ? poolErr.message : String(poolErr);
+    console.error('[Velora PostgreSQL] Pool connection error:', lastError);
+  });
+
+  let client: pg.PoolClient;
+  try {
+    client = await pool.connect();
+  } catch (connErr) {
+    bridgeConnected = false;
+    lastError = connErr instanceof Error ? connErr.message : String(connErr);
+    await pool.end().catch(() => undefined);
+    pool = null;
+    throw connErr;
+  }
   try {
     const dbCheck = await client.query<{ current_database: string }>('SELECT current_database() AS current_database');
     const actualDb = dbCheck.rows[0]?.current_database;

@@ -4,7 +4,6 @@ dotenv.config();
 import express from 'express';
 import fs from 'node:fs';
 import path from 'node:path';
-import { createServer as createViteServer } from 'vite';
 import { getDb, resetCorruptedDb } from './src/server/db/connection.ts';
 import {
   closePostgresBridge,
@@ -18,7 +17,7 @@ import { requestIdMiddleware } from './src/server/security/auth.ts';
 import { authRouter } from './src/server/routes/auth.ts';
 import { adminRouter } from './src/server/routes/admin.ts';
 import { erpRouter } from './src/server/routes/erp.ts';
-import { mavericRouter } from './src/server/routes/maveric.ts';
+import { veloraRouter } from './src/server/routes/velora.ts';
 
 // Initialize relational schema & enterprise seed once on startup (with corruption recovery)
 function bootstrapDatabase() {
@@ -126,8 +125,7 @@ export function createVeloraApp() {
   // Mount Versioned REST API Routers
   app.use('/api/v1/auth', authRouter);
   app.use('/api/v1/admin', adminRouter);
-  app.use('/api/v1/velora', mavericRouter);
-  app.use('/api/v1/maveric', mavericRouter);
+  app.use('/api/v1/velora', veloraRouter);
   app.use('/api/v1', erpRouter);
 
   // Unmatched API endpoints always return structured JSON 404 (never fall through to SPA HTML)
@@ -179,12 +177,39 @@ function resolveServerBinding(): { port: number; host: string } {
 }
 
 async function startServer() {
-  await initializePostgresBridge();
+  let pgRetryTimer: ReturnType<typeof setInterval> | null = null;
+  const connectPgWithGuard = async () => {
+    try {
+      await initializePostgresBridge();
+      if (pgRetryTimer) {
+        clearInterval(pgRetryTimer);
+        pgRetryTimer = null;
+      }
+    } catch (pgErr) {
+      const msg = pgErr instanceof Error ? pgErr.message : String(pgErr);
+      if (msg.startsWith('SAFETY ABORT:')) {
+        console.error(`[Velora Fatal Safety Guard] ${msg}`);
+        process.exit(1);
+      }
+      console.error(`[Velora PostgreSQL] Startup connection error: ${msg}`);
+      console.error('[Velora PostgreSQL] Starting HTTP listener in SQLite fallback mode and retrying PostgreSQL every 15s.');
+    }
+  };
+
+  await connectPgWithGuard();
+  if (getPostgresStatus().enabled && !getPostgresStatus().connected) {
+    pgRetryTimer = setInterval(() => {
+      void connectPgWithGuard();
+    }, 15000);
+    pgRetryTimer.unref();
+  }
+
   const app = createVeloraApp();
   const isProd = process.env.NODE_ENV === 'production';
   const { port, host } = resolveServerBinding();
 
   if (!isProd) {
+    const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: {
         middlewareMode: true,
@@ -195,13 +220,16 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
+    const indexHtml = path.join(distDir, 'index.html');
+    if (!fs.existsSync(indexHtml)) {
+      console.warn(`[Velora Warning] Production bundle missing at ${indexHtml}. Run "npm run build" before restarting.`);
+    }
     app.use(express.static(distDir));
     app.get('*', (_req, res) => {
-      const indexHtml = path.join(distDir, 'index.html');
       if (fs.existsSync(indexHtml)) {
         res.sendFile(indexHtml);
       } else {
-        res.status(404).send('Build output not found. Run npm run build.');
+        res.status(503).send('Build output not found. Run npm run build.');
       }
     });
   }
@@ -210,7 +238,13 @@ async function startServer() {
     console.log(`Velora Enterprise ERP (Bally Jute Company Limited) listening on http://${host}:${port}`);
   });
 
+  server.on('error', (listenErr) => {
+    console.error(`[Velora Fatal Listen Error] Could not bind ${host}:${port}:`, listenErr);
+    process.exit(1);
+  });
+
   const shutdown = () => {
+    if (pgRetryTimer) clearInterval(pgRetryTimer);
     void closePostgresBridge().finally(() => {
       server.close(() => process.exit(0));
     });
@@ -222,5 +256,16 @@ async function startServer() {
 // Only bind port when run directly (not imported by automated tests)
 const isDirectRun = process.argv[1] && path.resolve(process.argv[1]).endsWith('server.ts');
 if (isDirectRun) {
-  startServer();
+  process.on('uncaughtException', (err) => {
+    console.error('[Velora Uncaught Exception]', err);
+    process.exit(1);
+  });
+  process.on('unhandledRejection', (reason) => {
+    console.error('[Velora Unhandled Rejection]', reason);
+    process.exit(1);
+  });
+  startServer().catch((err) => {
+    console.error('[Velora Fatal Startup Error]', err);
+    process.exit(1);
+  });
 }

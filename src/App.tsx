@@ -24,7 +24,7 @@ import {
   SalesContractPage,
   ProformaInvoicePage,
   TaxInvoiceEntryPage,
-} from './pages/maveric/MavericCoreEntries';
+} from './pages/velora/VeloraCoreEntries';
 import {
   WayBillPage,
   ContractUploadPage,
@@ -34,7 +34,7 @@ import {
   JcTdsPage,
   ExportArnPage,
   PackStockEntryPage,
-} from './pages/maveric/MavericOperationsPages';
+} from './pages/velora/VeloraOperationsPages';
 import {
   ProformaPrintPage,
   TaxInvoicePrintTxtPage,
@@ -42,7 +42,7 @@ import {
   ProcessIrnPage,
   ApplyTdsTcsPage,
   TaxInvoicePrintWinPage,
-} from './pages/maveric/MavericCompliancePrintPages';
+} from './pages/velora/VeloraCompliancePrintPages';
 
 const ROUTE_STORAGE_KEY = 'velora_active_route_v1';
 
@@ -207,67 +207,46 @@ function VeloraWorkspace() {
       case '/executive/forecasting':
         return <ForecastingStudio />;
       case '/velora/sales-allocation':
-      case '/maveric/sales-allocation':
         return <SalesAllocationPage onNavigate={setRoute} />;
       case '/velora/sales-contract':
-      case '/maveric/sales-contract':
         return <SalesContractPage onNavigate={setRoute} />;
       case '/velora/proforma-invoice':
-      case '/maveric/proforma-invoice':
         return <ProformaInvoicePage onNavigate={setRoute} />;
       case '/velora/proforma-print':
-      case '/maveric/proforma-print':
         return <ProformaPrintPage />;
       case '/velora/tax-invoice':
-      case '/maveric/tax-invoice':
         return <TaxInvoiceEntryPage onNavigate={setRoute} />;
       case '/velora/waybill':
-      case '/maveric/waybill':
         return <WayBillPage />;
       case '/velora/contract-upload':
-      case '/maveric/contract-upload':
         return <ContractUploadPage />;
       case '/velora/pcso-order':
-      case '/maveric/pcso-order':
         return <PcsoOrderEntryPage />;
       case '/velora/iw-entry':
-      case '/maveric/iw-entry':
         return <IwEntryPage mode="iw" />;
       case '/velora/container-rent':
-      case '/maveric/container-rent':
         return <IwEntryPage mode="container" />;
       case '/velora/freight-entry':
-      case '/maveric/freight-entry':
         return <FreightEntryPage />;
       case '/velora/jc-tds':
-      case '/maveric/jc-tds':
         return <JcTdsPage />;
       case '/velora/export-arn':
-      case '/maveric/export-arn':
         return <ExportArnPage />;
       case '/velora/invoice-print-txt':
-      case '/maveric/invoice-print-txt':
         return <TaxInvoicePrintTxtPage />;
       case '/velora/invoice-delete':
-      case '/maveric/invoice-delete':
         return <TaxInvoiceDeletePage />;
       case '/velora/pack-stock':
-      case '/maveric/pack-stock':
         return <PackStockEntryPage />;
       case '/velora/process-irn':
-      case '/maveric/process-irn':
         return <ProcessIrnPage mode="invoice" />;
       case '/velora/process-misc-irn':
-      case '/maveric/process-misc-irn':
         return <ProcessIrnPage mode="misc" />;
       case '/velora/process-cdn-irn':
-      case '/maveric/process-cdn-irn':
         return <ProcessIrnPage mode="cdn" />;
       case '/velora/apply-tds-tcs':
-      case '/maveric/apply-tds-tcs':
         return <ApplyTdsTcsPage />;
       case '/velora/invoice-print-win':
-      case '/maveric/invoice-print-win':
         return <TaxInvoicePrintWinPage />;
       case '/pricing/engine':
         return <DynamicPricingEngine />;

@@ -13,8 +13,8 @@ import { getDb, runInTransaction } from '../db/connection.ts';
 import { roundDecimal } from '../../shared/formatters.ts';
 import { requireAuth, requirePermission, writeAuditLog, type VeloraRequest } from '../security/auth.ts';
 
-export const mavericRouter = Router();
-mavericRouter.use(requireAuth);
+export const veloraRouter = Router();
+veloraRouter.use(requireAuth);
 
 const COMPANY_ID = 'comp-bjcl';
 const MILL_ID = 'mill-bally';
@@ -68,7 +68,7 @@ function parseInvoiceRangeExpression(expr: string, allInvoices: Array<Record<str
 // =========================================================================
 // 1. MASTER & TRANSACTION LOOKUPS (FOR F11 PICKERS)
 // =========================================================================
-mavericRouter.get('/lookups', (_req: VeloraRequest, res) => {
+veloraRouter.get('/lookups', (_req: VeloraRequest, res) => {
   const db = getDb();
   res.json({
     customers: db
@@ -128,13 +128,13 @@ mavericRouter.get('/lookups', (_req: VeloraRequest, res) => {
 // =========================================================================
 // 2. SALES ALLOCATION ENTRY (G/26-27/XXXXX)
 // =========================================================================
-mavericRouter.get('/allocations', requirePermission('MAVERIC_ALLOCATION', 'view'), (_req, res) => {
+veloraRouter.get('/allocations', requirePermission('VELORA_ALLOCATION', 'view'), (_req, res) => {
   const db = getDb();
   const rows = db.prepare(`SELECT * FROM sales_allocations WHERE is_deleted = 0 ORDER BY allocation_no ASC`).all();
   res.json({ rows, nextNo: nextSeqCode('sales_allocations', 'allocation_no', 'G/26-27/', 5) });
 });
 
-mavericRouter.post('/allocations', requirePermission('MAVERIC_ALLOCATION', 'add'), (req: VeloraRequest, res) => {
+veloraRouter.post('/allocations', requirePermission('VELORA_ALLOCATION', 'add'), (req: VeloraRequest, res) => {
   const db = getDb();
   const b = req.body || {};
   const allocationNo = String(b.allocation_no || '').trim() || nextSeqCode('sales_allocations', 'allocation_no', 'G/26-27/', 5);
@@ -161,11 +161,11 @@ mavericRouter.post('/allocations', requirePermission('MAVERIC_ALLOCATION', 'add'
     b.remarks || null, b.due_date || null, b.delete_reason || null, b.authorised_by_ho ? 1 : 0, req.user!.username
   );
 
-  writeAuditLog({ userId: req.user!.id, username: req.user!.username, action: 'CREATE', moduleCode: 'MAVERIC_ALLOCATION', recordId: id, documentNumber: allocationNo, requestId: req.requestId });
+  writeAuditLog({ userId: req.user!.id, username: req.user!.username, action: 'CREATE', moduleCode: 'VELORA_ALLOCATION', recordId: id, documentNumber: allocationNo, requestId: req.requestId });
   res.status(201).json(db.prepare(`SELECT * FROM sales_allocations WHERE id = ?`).get(id));
 });
 
-mavericRouter.put('/allocations/:id', requirePermission('MAVERIC_ALLOCATION', 'edit'), (req: VeloraRequest, res) => {
+veloraRouter.put('/allocations/:id', requirePermission('VELORA_ALLOCATION', 'edit'), (req: VeloraRequest, res) => {
   const db = getDb();
   const b = req.body || {};
   db.prepare(
@@ -189,7 +189,7 @@ mavericRouter.put('/allocations/:id', requirePermission('MAVERIC_ALLOCATION', 'e
   res.json(db.prepare(`SELECT * FROM sales_allocations WHERE id = ?`).get(req.params.id));
 });
 
-mavericRouter.delete('/allocations/:id', requirePermission('MAVERIC_ALLOCATION', 'delete'), (req: VeloraRequest, res) => {
+veloraRouter.delete('/allocations/:id', requirePermission('VELORA_ALLOCATION', 'delete'), (req: VeloraRequest, res) => {
   const db = getDb();
   const reason = String((req.body && req.body.delete_reason) || 'Deleted via Sales Allocation Entry');
   db.prepare(`UPDATE sales_allocations SET is_deleted = 1, delete_reason = ?, status = 'Deleted', updated_at = datetime('now') WHERE id = ?`).run(reason, req.params.id);
@@ -199,7 +199,7 @@ mavericRouter.delete('/allocations/:id', requirePermission('MAVERIC_ALLOCATION',
 // =========================================================================
 // 3. SALES CONTRACT ENTRY (C/26-27/XXXXX & SD/26-27/...) + CONTRACT UPLOAD
 // =========================================================================
-mavericRouter.get('/contracts', requirePermission('MAVERIC_CONTRACT', 'view'), (_req, res) => {
+veloraRouter.get('/contracts', requirePermission('VELORA_CONTRACT', 'view'), (_req, res) => {
   const db = getDb();
   const rows = db
     .prepare(
@@ -215,7 +215,7 @@ mavericRouter.get('/contracts', requirePermission('MAVERIC_CONTRACT', 'view'), (
   res.json({ rows, nextNo: nextSeqCode('sales_contracts', 'document_number', 'C/26-27/', 5) });
 });
 
-mavericRouter.post('/contracts', requirePermission('MAVERIC_CONTRACT', 'add'), (req: VeloraRequest, res) => {
+veloraRouter.post('/contracts', requirePermission('VELORA_CONTRACT', 'add'), (req: VeloraRequest, res) => {
   const db = getDb();
   const b = req.body || {};
   const docNo = String(b.document_number || '').trim() || nextSeqCode('sales_contracts', 'document_number', 'C/26-27/', 5);
@@ -248,11 +248,11 @@ mavericRouter.post('/contracts', requirePermission('MAVERIC_CONTRACT', 'add'), (
     rateMt, b.delete_reason || null, b.authorised_by_ho ? 1 : 0, req.user!.username
   );
 
-  writeAuditLog({ userId: req.user!.id, username: req.user!.username, action: 'CREATE', moduleCode: 'MAVERIC_CONTRACT', recordId: id, documentNumber: docNo, requestId: req.requestId });
+  writeAuditLog({ userId: req.user!.id, username: req.user!.username, action: 'CREATE', moduleCode: 'VELORA_CONTRACT', recordId: id, documentNumber: docNo, requestId: req.requestId });
   res.status(201).json(db.prepare(`SELECT * FROM sales_contracts WHERE id = ?`).get(id));
 });
 
-mavericRouter.put('/contracts/:id', requirePermission('MAVERIC_CONTRACT', 'edit'), (req: VeloraRequest, res) => {
+veloraRouter.put('/contracts/:id', requirePermission('VELORA_CONTRACT', 'edit'), (req: VeloraRequest, res) => {
   const db = getDb();
   const b = req.body || {};
   const qtyMt = Number(b.net_contract_qty_mt ?? b.cont_weight_mt ?? b.original_qty_mt) || 0;
@@ -283,14 +283,14 @@ mavericRouter.put('/contracts/:id', requirePermission('MAVERIC_CONTRACT', 'edit'
   res.json(db.prepare(`SELECT * FROM sales_contracts WHERE id = ?`).get(req.params.id));
 });
 
-mavericRouter.delete('/contracts/:id', requirePermission('MAVERIC_CONTRACT', 'delete'), (req: VeloraRequest, res) => {
+veloraRouter.delete('/contracts/:id', requirePermission('VELORA_CONTRACT', 'delete'), (req: VeloraRequest, res) => {
   const db = getDb();
   const reason = String((req.body && req.body.delete_reason) || 'Deleted via Sales Contract Entry');
   db.prepare(`UPDATE sales_contracts SET is_deleted = 1, delete_reason = ?, status = 'Cancelled', updated_at = datetime('now') WHERE id = ?`).run(reason, req.params.id);
   res.json({ ok: true });
 });
 
-mavericRouter.post('/contracts/upload', requirePermission('MAVERIC_CONTRACT_UPLOAD', 'add'), (req: VeloraRequest, res) => {
+veloraRouter.post('/contracts/upload', requirePermission('VELORA_CONTRACT_UPLOAD', 'add'), (req: VeloraRequest, res) => {
   const db = getDb();
   const rows = Array.isArray(req.body?.rows) ? (req.body.rows as Array<Record<string, unknown>>) : [];
   if (rows.length === 0) {
@@ -341,20 +341,20 @@ mavericRouter.post('/contracts/upload', requirePermission('MAVERIC_CONTRACT_UPLO
     }
   });
 
-  writeAuditLog({ userId: req.user!.id, username: req.user!.username, action: 'IMPORT', moduleCode: 'MAVERIC_CONTRACT_UPLOAD', documentNumber: `${imported.length} contracts`, requestId: req.requestId });
+  writeAuditLog({ userId: req.user!.id, username: req.user!.username, action: 'IMPORT', moduleCode: 'VELORA_CONTRACT_UPLOAD', documentNumber: `${imported.length} contracts`, requestId: req.requestId });
   res.status(201).json({ importedCount: imported.length, contractNumbers: imported });
 });
 
 // =========================================================================
 // 4. PROFORMA INVOICE CUM DELIVERY INSTRUCTION (LORRY PASS) (H/26-27/XXXXX)
 // =========================================================================
-mavericRouter.get('/proformas', requirePermission('MAVERIC_PROFORMA', 'view'), (_req, res) => {
+veloraRouter.get('/proformas', requirePermission('VELORA_PROFORMA', 'view'), (_req, res) => {
   const db = getDb();
   const rows = db.prepare(`SELECT * FROM proforma_invoices WHERE is_deleted = 0 ORDER BY prof_inv_no ASC`).all();
   res.json({ rows, nextNo: nextSeqCode('proforma_invoices', 'prof_inv_no', 'H/26-27/', 5) });
 });
 
-mavericRouter.post('/proformas', requirePermission('MAVERIC_PROFORMA', 'add'), (req: VeloraRequest, res) => {
+veloraRouter.post('/proformas', requirePermission('VELORA_PROFORMA', 'add'), (req: VeloraRequest, res) => {
   const db = getDb();
   const b = req.body || {};
   const profNo = String(b.prof_inv_no || '').trim() || nextSeqCode('proforma_invoices', 'prof_inv_no', 'H/26-27/', 5);
@@ -391,11 +391,11 @@ mavericRouter.post('/proformas', requirePermission('MAVERIC_PROFORMA', 'add'), (
     String(b.manual_do || 'No'), b.remarks || null, b.delete_reason || null, b.authorised_by_ho ? 1 : 0, JSON.stringify(readProformaDetails(b.details)), req.user!.username
   );
 
-  writeAuditLog({ userId: req.user!.id, username: req.user!.username, action: 'CREATE', moduleCode: 'MAVERIC_PROFORMA', recordId: id, documentNumber: profNo, requestId: req.requestId });
+  writeAuditLog({ userId: req.user!.id, username: req.user!.username, action: 'CREATE', moduleCode: 'VELORA_PROFORMA', recordId: id, documentNumber: profNo, requestId: req.requestId });
   res.status(201).json(db.prepare(`SELECT * FROM proforma_invoices WHERE id = ?`).get(id));
 });
 
-mavericRouter.put('/proformas/:id', requirePermission('MAVERIC_PROFORMA', 'edit'), (req: VeloraRequest, res) => {
+veloraRouter.put('/proformas/:id', requirePermission('VELORA_PROFORMA', 'edit'), (req: VeloraRequest, res) => {
   const db = getDb();
   const b = req.body || {};
   db.prepare(
@@ -430,7 +430,7 @@ mavericRouter.put('/proformas/:id', requirePermission('MAVERIC_PROFORMA', 'edit'
   res.json(db.prepare(`SELECT * FROM proforma_invoices WHERE id = ?`).get(req.params.id));
 });
 
-mavericRouter.delete('/proformas/:id', requirePermission('MAVERIC_PROFORMA', 'delete'), (req: VeloraRequest, res) => {
+veloraRouter.delete('/proformas/:id', requirePermission('VELORA_PROFORMA', 'delete'), (req: VeloraRequest, res) => {
   const db = getDb();
   const reason = String((req.body && req.body.delete_reason) || 'Deleted via Proforma Invoice');
   db.prepare(`UPDATE proforma_invoices SET is_deleted = 1, delete_reason = ?, status = 'Deleted', updated_at = datetime('now') WHERE id = ?`).run(reason, req.params.id);
@@ -440,7 +440,7 @@ mavericRouter.delete('/proformas/:id', requirePermission('MAVERIC_PROFORMA', 'de
 // =========================================================================
 // 5. TAX INVOICE ENTRY, WAYBILL & TAX INVOICE DELETE
 // =========================================================================
-mavericRouter.get('/tax-invoices', requirePermission('MAVERIC_TAX_INVOICE', 'view'), (_req, res) => {
+veloraRouter.get('/tax-invoices', requirePermission('VELORA_TAX_INVOICE', 'view'), (_req, res) => {
   const db = getDb();
   const rows = db
     .prepare(
@@ -642,7 +642,7 @@ function validateTaxInvoiceFields(
   };
 }
 
-mavericRouter.post('/tax-invoices', requirePermission('MAVERIC_TAX_INVOICE', 'add'), (req: VeloraRequest, res) => {
+veloraRouter.post('/tax-invoices', requirePermission('VELORA_TAX_INVOICE', 'add'), (req: VeloraRequest, res) => {
   const db = getDb();
   const b = (req.body || {}) as Record<string, unknown>;
   const dispatch = readInvoiceDispatchDetails(b.dispatch_details);
@@ -739,11 +739,11 @@ mavericRouter.post('/tax-invoices', requirePermission('MAVERIC_TAX_INVOICE', 'ad
     ).run(totalInv, totalInv, customerId);
   });
 
-  writeAuditLog({ userId: req.user!.id, username: req.user!.username, action: 'CREATE', moduleCode: 'MAVERIC_TAX_INVOICE', recordId: id, documentNumber: docNo, requestId: req.requestId });
+  writeAuditLog({ userId: req.user!.id, username: req.user!.username, action: 'CREATE', moduleCode: 'VELORA_TAX_INVOICE', recordId: id, documentNumber: docNo, requestId: req.requestId });
   res.status(201).json(db.prepare(`SELECT * FROM sales_invoices WHERE id = ?`).get(id));
 });
 
-mavericRouter.put('/tax-invoices/:id', requirePermission('MAVERIC_TAX_INVOICE', 'edit'), (req: VeloraRequest, res) => {
+veloraRouter.put('/tax-invoices/:id', requirePermission('VELORA_TAX_INVOICE', 'edit'), (req: VeloraRequest, res) => {
   const db = getDb();
   const existing = db
     .prepare(`SELECT id, sale_channel, customer_id, party_name, allocation_no, packing_unit, unit_name, quantity_unit FROM sales_invoices WHERE id = ?`)
@@ -827,7 +827,7 @@ mavericRouter.put('/tax-invoices/:id', requirePermission('MAVERIC_TAX_INVOICE', 
   res.json(db.prepare(`SELECT * FROM sales_invoices WHERE id = ?`).get(req.params.id));
 });
 
-mavericRouter.post('/tax-invoices/:id/delete', requirePermission('MAVERIC_INV_DELETE', 'delete'), (req: VeloraRequest, res) => {
+veloraRouter.post('/tax-invoices/:id/delete', requirePermission('VELORA_INV_DELETE', 'delete'), (req: VeloraRequest, res) => {
   const db = getDb();
   const remarks = String(req.body?.remarks || '').trim();
   if (!remarks) {
@@ -851,7 +851,7 @@ mavericRouter.post('/tax-invoices/:id/delete', requirePermission('MAVERIC_INV_DE
     userId: req.user!.id,
     username: req.user!.username,
     action: 'DELETE',
-    moduleCode: 'MAVERIC_INV_DELETE',
+    moduleCode: 'VELORA_INV_DELETE',
     recordId: req.params.id,
     documentNumber: inv.document_number,
     reason: remarks,
@@ -861,7 +861,7 @@ mavericRouter.post('/tax-invoices/:id/delete', requirePermission('MAVERIC_INV_DE
 });
 
 // WayBill Entry
-mavericRouter.get('/waybills', requirePermission('MAVERIC_WAYBILL', 'view'), (req, res) => {
+veloraRouter.get('/waybills', requirePermission('VELORA_WAYBILL', 'view'), (req, res) => {
   const db = getDb();
   const q = String(req.query.q || '').trim().toLowerCase();
   const rows = db
@@ -877,7 +877,7 @@ mavericRouter.get('/waybills', requirePermission('MAVERIC_WAYBILL', 'view'), (re
   res.json({ rows: filtered });
 });
 
-mavericRouter.post('/waybills', requirePermission('MAVERIC_WAYBILL', 'edit'), (req: VeloraRequest, res) => {
+veloraRouter.post('/waybills', requirePermission('VELORA_WAYBILL', 'edit'), (req: VeloraRequest, res) => {
   const db = getDb();
   const taxInvNo = String(req.body?.taxinvoice_no || '').trim();
   const waybillNo = String(req.body?.waybill_no || '').trim();
@@ -890,14 +890,14 @@ mavericRouter.post('/waybills', requirePermission('MAVERIC_WAYBILL', 'edit'), (r
     res.status(404).json({ error: `Tax Invoice "${taxInvNo}" not found.` });
     return;
   }
-  writeAuditLog({ userId: req.user!.id, username: req.user!.username, action: 'UPDATE', moduleCode: 'MAVERIC_WAYBILL', documentNumber: taxInvNo, newValue: waybillNo, requestId: req.requestId });
+  writeAuditLog({ userId: req.user!.id, username: req.user!.username, action: 'UPDATE', moduleCode: 'VELORA_WAYBILL', documentNumber: taxInvNo, newValue: waybillNo, requestId: req.requestId });
   res.json({ ok: true, taxinvoice_no: taxInvNo, waybill_no: waybillNo });
 });
 
 // =========================================================================
 // 6. PCSO ORDER ENTRY
 // =========================================================================
-mavericRouter.get('/pcso-orders', requirePermission('MAVERIC_PCSO_ENTRY', 'view'), (_req, res) => {
+veloraRouter.get('/pcso-orders', requirePermission('VELORA_PCSO_ENTRY', 'view'), (_req, res) => {
   const db = getDb();
   const rows = db
     .prepare(
@@ -910,7 +910,7 @@ mavericRouter.get('/pcso-orders', requirePermission('MAVERIC_PCSO_ENTRY', 'view'
   res.json({ rows });
 });
 
-mavericRouter.post('/pcso-orders', requirePermission('MAVERIC_PCSO_ENTRY', 'add'), (req: VeloraRequest, res) => {
+veloraRouter.post('/pcso-orders', requirePermission('VELORA_PCSO_ENTRY', 'add'), (req: VeloraRequest, res) => {
   const db = getDb();
   const b = req.body || {};
   const pcsoNo = String(b.jco_indent_number || '').trim();
@@ -944,7 +944,7 @@ mavericRouter.post('/pcso-orders', requirePermission('MAVERIC_PCSO_ENTRY', 'add'
   res.status(201).json(db.prepare(`SELECT * FROM government_orders WHERE id = ?`).get(id));
 });
 
-mavericRouter.put('/pcso-orders/:id', requirePermission('MAVERIC_PCSO_ENTRY', 'edit'), (req: VeloraRequest, res) => {
+veloraRouter.put('/pcso-orders/:id', requirePermission('VELORA_PCSO_ENTRY', 'edit'), (req: VeloraRequest, res) => {
   const db = getDb();
   const b = req.body || {};
   const qtyBales = Number(b.allocated_bales ?? b.quantity) || 0;
@@ -969,7 +969,7 @@ mavericRouter.put('/pcso-orders/:id', requirePermission('MAVERIC_PCSO_ENTRY', 'e
 // =========================================================================
 // 7. IW ENTRY & CONTAINER RENT ENTRY
 // =========================================================================
-mavericRouter.get('/iw-entries', requirePermission('MAVERIC_IW_ENTRY', 'view'), (req, res) => {
+veloraRouter.get('/iw-entries', requirePermission('VELORA_IW_ENTRY', 'view'), (req, res) => {
   const db = getDb();
   const fromDate = String(req.query.fromDate || '').trim();
   const toDate = String(req.query.toDate || '').trim();
@@ -988,7 +988,7 @@ mavericRouter.get('/iw-entries', requirePermission('MAVERIC_IW_ENTRY', 'view'), 
   res.json({ rows: filtered });
 });
 
-mavericRouter.post('/iw-entries/batch', requirePermission('MAVERIC_IW_ENTRY', 'edit'), (req: VeloraRequest, res) => {
+veloraRouter.post('/iw-entries/batch', requirePermission('VELORA_IW_ENTRY', 'edit'), (req: VeloraRequest, res) => {
   const db = getDb();
   const rows = Array.isArray(req.body?.rows) ? (req.body.rows as Array<Record<string, unknown>>) : [];
   runInTransaction(() => {
@@ -1012,7 +1012,7 @@ mavericRouter.post('/iw-entries/batch', requirePermission('MAVERIC_IW_ENTRY', 'e
 // =========================================================================
 // 8. FREIGHT ENTRY
 // =========================================================================
-mavericRouter.get('/freight-entries', requirePermission('MAVERIC_FREIGHT', 'view'), (_req, res) => {
+veloraRouter.get('/freight-entries', requirePermission('VELORA_FREIGHT', 'view'), (_req, res) => {
   const db = getDb();
   const rows = db.prepare(`SELECT * FROM freight_entries ORDER BY created_at DESC`).all() as Array<Record<string, unknown>>;
   res.json({
@@ -1020,7 +1020,7 @@ mavericRouter.get('/freight-entries', requirePermission('MAVERIC_FREIGHT', 'view
   });
 });
 
-mavericRouter.post('/freight-entries', requirePermission('MAVERIC_FREIGHT', 'add'), (req: VeloraRequest, res) => {
+veloraRouter.post('/freight-entries', requirePermission('VELORA_FREIGHT', 'add'), (req: VeloraRequest, res) => {
   const db = getDb();
   const b = req.body || {};
   const id = b.id || `frt-${crypto.randomUUID().slice(0, 8)}`;
@@ -1043,7 +1043,7 @@ mavericRouter.post('/freight-entries', requirePermission('MAVERIC_FREIGHT', 'add
 // =========================================================================
 // 9. JC TDS (GSTR7) RECEIVED ENTRY
 // =========================================================================
-mavericRouter.get('/jc-tds', requirePermission('MAVERIC_JC_TDS', 'view'), (req, res) => {
+veloraRouter.get('/jc-tds', requirePermission('VELORA_JC_TDS', 'view'), (req, res) => {
   const db = getDb();
   const year = req.query.year ? Number(req.query.year) : null;
   const month = req.query.month ? Number(req.query.month) : null;
@@ -1052,7 +1052,7 @@ mavericRouter.get('/jc-tds', requirePermission('MAVERIC_JC_TDS', 'view'), (req, 
   res.json({ rows: filtered });
 });
 
-mavericRouter.post('/jc-tds', requirePermission('MAVERIC_JC_TDS', 'add'), (req: VeloraRequest, res) => {
+veloraRouter.post('/jc-tds', requirePermission('VELORA_JC_TDS', 'add'), (req: VeloraRequest, res) => {
   const db = getDb();
   const b = req.body || {};
   const id = b.id || `jctds-${crypto.randomUUID().slice(0, 8)}`;
@@ -1077,12 +1077,12 @@ mavericRouter.post('/jc-tds', requirePermission('MAVERIC_JC_TDS', 'add'), (req: 
 // =========================================================================
 // 10. EXPORT ARN NO ENTRY
 // =========================================================================
-mavericRouter.get('/export-arns', requirePermission('MAVERIC_EXPORT_ARN', 'view'), (_req, res) => {
+veloraRouter.get('/export-arns', requirePermission('VELORA_EXPORT_ARN', 'view'), (_req, res) => {
   const db = getDb();
   res.json({ rows: db.prepare(`SELECT * FROM export_arn_entries ORDER BY effective_date DESC`).all() });
 });
 
-mavericRouter.post('/export-arns', requirePermission('MAVERIC_EXPORT_ARN', 'add'), (req: VeloraRequest, res) => {
+veloraRouter.post('/export-arns', requirePermission('VELORA_EXPORT_ARN', 'add'), (req: VeloraRequest, res) => {
   const db = getDb();
   const b = req.body || {};
   const arnNo = String(b.arn_no || '').trim().toUpperCase();
@@ -1101,12 +1101,12 @@ mavericRouter.post('/export-arns', requirePermission('MAVERIC_EXPORT_ARN', 'add'
 // =========================================================================
 // 11. PACK STOCK ENTRY
 // =========================================================================
-mavericRouter.get('/pack-stock', requirePermission('MAVERIC_PACK_STOCK', 'view'), (_req, res) => {
+veloraRouter.get('/pack-stock', requirePermission('VELORA_PACK_STOCK', 'view'), (_req, res) => {
   const db = getDb();
   res.json({ rows: db.prepare(`SELECT * FROM pack_stock_entries ORDER BY stock_date DESC`).all() });
 });
 
-mavericRouter.post('/pack-stock', requirePermission('MAVERIC_PACK_STOCK', 'add'), (req: VeloraRequest, res) => {
+veloraRouter.post('/pack-stock', requirePermission('VELORA_PACK_STOCK', 'add'), (req: VeloraRequest, res) => {
   const db = getDb();
   const b = req.body || {};
   const id = b.id || `pkst-${crypto.randomUUID().slice(0, 8)}`;
@@ -1128,12 +1128,12 @@ mavericRouter.post('/pack-stock', requirePermission('MAVERIC_PACK_STOCK', 'add')
 // 12. PROCESS IRN (TAX INVOICE / MISC SALES / DEBIT & CREDIT NOTE)
 // =========================================================================
 const IRN_MODULES = {
-  invoice: 'MAVERIC_PROCESS_IRN',
-  misc: 'MAVERIC_PROCESS_MISC_IRN',
-  cdn: 'MAVERIC_PROCESS_CDN_IRN',
+  invoice: 'VELORA_PROCESS_IRN',
+  misc: 'VELORA_PROCESS_MISC_IRN',
+  cdn: 'VELORA_PROCESS_CDN_IRN',
 } as const;
 
-mavericRouter.get('/irn', (req, res) => {
+veloraRouter.get('/irn', (req, res) => {
   const db = getDb();
   const mode = String(req.query.mode || 'invoice');
   const invDate = String(req.query.date || '').trim();
@@ -1191,7 +1191,7 @@ mavericRouter.get('/irn', (req, res) => {
   });
 });
 
-mavericRouter.post('/irn/process', (req: VeloraRequest, res) => {
+veloraRouter.post('/irn/process', (req: VeloraRequest, res) => {
   const mode = String(req.body?.mode || 'invoice');
   const moduleCode = Object.hasOwn(IRN_MODULES, mode) ? IRN_MODULES[mode as keyof typeof IRN_MODULES] : undefined;
   if (!moduleCode) return res.status(400).json({ error: 'Invalid IRN document type.' });
@@ -1217,7 +1217,7 @@ mavericRouter.post('/irn/process', (req: VeloraRequest, res) => {
 // =========================================================================
 // 13. APPLY TDS / TCS (BUYER LIST)
 // =========================================================================
-mavericRouter.get('/tds-tcs-buyers', requirePermission('MAVERIC_APPLY_TDS_TCS', 'view'), (req, res) => {
+veloraRouter.get('/tds-tcs-buyers', requirePermission('VELORA_APPLY_TDS_TCS', 'view'), (req, res) => {
   const db = getDb();
   const q = String(req.query.q || '').trim().toLowerCase();
   const filterFlag = String(req.query.flag || '').trim();
@@ -1242,7 +1242,7 @@ mavericRouter.get('/tds-tcs-buyers', requirePermission('MAVERIC_APPLY_TDS_TCS', 
   res.json({ rows: filtered });
 });
 
-mavericRouter.post('/tds-tcs-buyers', requirePermission('MAVERIC_APPLY_TDS_TCS', 'edit'), (req: VeloraRequest, res) => {
+veloraRouter.post('/tds-tcs-buyers', requirePermission('VELORA_APPLY_TDS_TCS', 'edit'), (req: VeloraRequest, res) => {
   const db = getDb();
   const customerId = String(req.body?.customer_id || '');
   const flag = String(req.body?.tds_tcs_flag || 'None');
@@ -1251,14 +1251,14 @@ mavericRouter.post('/tds-tcs-buyers', requirePermission('MAVERIC_APPLY_TDS_TCS',
     return;
   }
   db.prepare(`UPDATE customers SET tds_tcs_flag = ?, updated_at = datetime('now') WHERE id = ?`).run(flag, customerId);
-  writeAuditLog({ userId: req.user!.id, username: req.user!.username, action: 'UPDATE', moduleCode: 'MAVERIC_APPLY_TDS_TCS', recordId: customerId, newValue: flag, requestId: req.requestId });
+  writeAuditLog({ userId: req.user!.id, username: req.user!.username, action: 'UPDATE', moduleCode: 'VELORA_APPLY_TDS_TCS', recordId: customerId, newValue: flag, requestId: req.requestId });
   res.json({ ok: true, customer_id: customerId, tds_tcs_flag: flag });
 });
 
 // =========================================================================
 // 14. TAX INVOICE PRINT (.TXT & WINDOWS MULTI-COPY)
 // =========================================================================
-mavericRouter.get('/print/tax-invoices', (req, res) => {
+veloraRouter.get('/print/tax-invoices', (req, res) => {
   const db = getDb();
   const rawType = String(req.query.saleType || 'Local');
   const rangeExpr = String(req.query.range || '').trim();

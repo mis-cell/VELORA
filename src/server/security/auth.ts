@@ -449,7 +449,7 @@ export function requirePermission(moduleCode: string, action: PermissionAction) 
         reason: `Missing permission ${moduleCode}:${action}`,
       });
       res.status(403).json({
-        error: `Access denied. You do not have '${action}' permission for module ${moduleCode.replace(/^MAVERIC_/, 'VELORA_')}.`,
+        error: `Access denied. You do not have '${action}' permission for module ${moduleCode}.`,
       });
       return;
     }

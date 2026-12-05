@@ -1112,7 +1112,7 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
                               <tr key={sub.code} className="hover:bg-[var(--velora-surface-tint)]/70">
                                 <td className="sticky left-0 z-10 bg-[var(--velora-surface)] px-3 py-2 pl-7 border-r border-[var(--velora-border)]">
                                   <div className="font-medium text-[var(--velora-ink)]">{sub.name}</div>
-                                  <div className="font-mono text-[9px] text-[var(--velora-ink-muted)]">{sub.code.replace(/^MAVERIC_/, 'VELORA_')}</div>
+                                  <div className="font-mono text-[9px] text-[var(--velora-ink-muted)]">{sub.code}</div>
                                 </td>
                                 <td className="px-2 py-2 text-center">
                                   <input
@@ -1339,7 +1339,7 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
                         <td className="px-3.5 py-2 font-medium">{String(log.username || 'system')}</td>
                         <td className="px-3.5 py-2 font-mono font-semibold text-[var(--velora-coral)]">{String(log.action)}</td>
                         <td className="px-3.5 py-2 font-mono text-[11px]">
-                          {String(log.module_code || '—').replace(/^MAVERIC_/, 'VELORA_')} {log.document_number ? `· ${String(log.document_number)}` : ''}
+                          {String(log.module_code || '—')} {log.document_number ? `· ${String(log.document_number)}` : ''}
                         </td>
                         <td className="px-3.5 py-2">
                           <ErpBadge tone={log.result === 'SUCCESS' ? 'ocean' : 'danger'}>{String(log.result)}</ErpBadge>

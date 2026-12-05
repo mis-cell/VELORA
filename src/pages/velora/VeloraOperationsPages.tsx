@@ -31,16 +31,16 @@ import {
   F11LookupModal,
   F11TriggerInput,
   FieldRow,
-  MavericShellCard,
+  VeloraShellCard,
   calcInputCls,
   inputCls,
   lastDayOfMonthIso,
   monoInputCls,
   readOnlyInputCls,
   toDisplayDate,
-  useMavericLookups,
+  useVeloraLookups,
   type LookupColumn,
-} from './MavericShared';
+} from './VeloraShared';
 
 type LookupSpec = {
   title: string;
@@ -63,7 +63,7 @@ export function WayBillPage() {
 
   const load = async () => {
     const res = await apiGet<{ rows: Array<{ id: string; taxinvoice_no: string; taxinvoice_date: string; waybill_no: string | null }> }>(
-      '/maveric/waybills'
+      '/velora/waybills'
     );
     setRows(res.rows || []);
   };
@@ -79,7 +79,7 @@ export function WayBillPage() {
     }
     setBusy(true);
     try {
-      await apiPost('/maveric/waybills', { taxinvoice_no: taxInvNo.trim(), waybill_no: waybillNo.trim() });
+      await apiPost('/velora/waybills', { taxinvoice_no: taxInvNo.trim(), waybill_no: waybillNo.trim() });
       notify('success', `WayBill ${waybillNo.trim()} saved for ${taxInvNo.trim()}.`);
       setIsDirty(false);
       await load();
@@ -312,7 +312,7 @@ export function ContractUploadPage() {
     }
     setBusy(true);
     try {
-      const res = await apiPost<{ importedCount: number; contractNumbers: string[] }>('/maveric/contracts/upload', {
+      const res = await apiPost<{ importedCount: number; contractNumbers: string[] }>('/velora/contracts/upload', {
         rows: previewRows,
       });
       setResultMsg(`Uploaded ${res.importedCount} contract(s): ${res.contractNumbers.join(', ')}`);
@@ -325,7 +325,7 @@ export function ContractUploadPage() {
   };
 
   return (
-    <MavericShellCard
+    <VeloraShellCard
       title="ContractUpload"
       subtitle="Batch import Sales Contracts from CSV file or spreadsheet paste directly into Bally Jute Sales Contract register."
     >
@@ -411,7 +411,7 @@ export function ContractUploadPage() {
           </div>
         </ERPFormSection>
       </div>
-    </MavericShellCard>
+    </VeloraShellCard>
   );
 }
 
@@ -420,7 +420,7 @@ export function ContractUploadPage() {
 // ============================================================================
 export function PcsoOrderEntryPage() {
   const { notify } = useAuth();
-  const { lookups } = useMavericLookups();
+  const { lookups } = useVeloraLookups();
   const [rows, setRows] = useState<Array<Record<string, unknown>>>([]);
   const [busy, setBusy] = useState(false);
   const [formMode, setFormMode] = useState<'create' | 'edit' | 'view' | null>(null);
@@ -449,7 +449,7 @@ export function PcsoOrderEntryPage() {
   const [form, setForm] = useState(blank);
 
   const load = async () => {
-    const res = await apiGet<{ rows: Array<Record<string, unknown>> }>('/maveric/pcso-orders');
+    const res = await apiGet<{ rows: Array<Record<string, unknown>> }>('/velora/pcso-orders');
     setRows(res.rows || []);
   };
 
@@ -465,10 +465,10 @@ export function PcsoOrderEntryPage() {
     setBusy(true);
     try {
       if (form.id) {
-        await apiPut(`/maveric/pcso-orders/${form.id}`, form);
+        await apiPut(`/velora/pcso-orders/${form.id}`, form);
         notify('success', `PCSO ${form.jco_indent_number} updated.`);
       } else {
-        await apiPost('/maveric/pcso-orders', form);
+        await apiPost('/velora/pcso-orders', form);
         notify('success', `PCSO ${form.jco_indent_number} saved.`);
       }
       setIsDirty(false);
@@ -489,7 +489,7 @@ export function PcsoOrderEntryPage() {
     if (!confirmDelete?.id) return;
     setBusy(true);
     try {
-      await apiDelete(`/maveric/pcso-orders/${confirmDelete.id}`);
+      await apiDelete(`/velora/pcso-orders/${confirmDelete.id}`);
       notify('success', `PCSO Order ${String(confirmDelete.jco_indent_number)} deleted.`);
       setConfirmDelete(null);
       await load();
@@ -908,7 +908,7 @@ export function PcsoOrderEntryPage() {
 // ============================================================================
 export function IwEntryPage({ mode = 'iw' }: { mode?: 'iw' | 'container' }) {
   const { notify } = useAuth();
-  const { lookups } = useMavericLookups();
+  const { lookups } = useVeloraLookups();
   const [rows, setRows] = useState<Array<Record<string, unknown>>>([]);
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
@@ -918,7 +918,7 @@ export function IwEntryPage({ mode = 'iw' }: { mode?: 'iw' | 'container' }) {
   const [lookupOpen, setLookupOpen] = useState(false);
 
   const load = async () => {
-    const res = await apiGet<{ rows: Array<Record<string, unknown>> }>('/maveric/iw-entries', {
+    const res = await apiGet<{ rows: Array<Record<string, unknown>> }>('/velora/iw-entries', {
       fromDate,
       toDate,
       iwNo,
@@ -938,7 +938,7 @@ export function IwEntryPage({ mode = 'iw' }: { mode?: 'iw' | 'container' }) {
   const handleSaveAll = async () => {
     setBusy(true);
     try {
-      await apiPost('/maveric/iw-entries/batch', { rows });
+      await apiPost('/velora/iw-entries/batch', { rows });
       notify('success', `Saved ${rows.length} ${mode === 'iw' ? 'IW' : 'Container Rent'} row(s).`);
       await load();
     } catch (err) {
@@ -949,7 +949,7 @@ export function IwEntryPage({ mode = 'iw' }: { mode?: 'iw' | 'container' }) {
   };
 
   return (
-    <MavericShellCard
+    <VeloraShellCard
       title={mode === 'iw' ? 'IW Entry' : 'Container Rent Entry'}
       subtitle={
         mode === 'iw'
@@ -1096,7 +1096,7 @@ export function IwEntryPage({ mode = 'iw' }: { mode?: 'iw' | 'container' }) {
         onSelect={(r) => setIwNo(String(r.iw_no || ''))}
         onClose={() => setLookupOpen(false)}
       />
-    </MavericShellCard>
+    </VeloraShellCard>
   );
 }
 
@@ -1131,7 +1131,7 @@ export function FreightEntryPage() {
   const [busy, setBusy] = useState(false);
 
   const load = async () => {
-    const res = await apiGet<{ rows: Array<Record<string, unknown>> }>('/maveric/freight-entries');
+    const res = await apiGet<{ rows: Array<Record<string, unknown>> }>('/velora/freight-entries');
     setSavedList(res.rows || []);
   };
 
@@ -1162,7 +1162,7 @@ export function FreightEntryPage() {
     }
     setBusy(true);
     try {
-      await apiPost('/maveric/freight-entries', {
+      await apiPost('/velora/freight-entries', {
         iw_no: iwNo,
         iw_tax_invoice_no: iwTaxInvNo,
         iw_tax_invoice_date: iwTaxInvDate,
@@ -1574,7 +1574,7 @@ export function JcTdsPage() {
   const [form, setForm] = useState(blank);
 
   const load = async () => {
-    const res = await apiGet<{ rows: Array<Record<string, unknown>> }>('/maveric/jc-tds', {
+    const res = await apiGet<{ rows: Array<Record<string, unknown>> }>('/velora/jc-tds', {
       year: filterYear,
       month: filterMonth || undefined,
     });
@@ -1592,7 +1592,7 @@ export function JcTdsPage() {
     }
     setBusy(true);
     try {
-      await apiPost('/maveric/jc-tds', form);
+      await apiPost('/velora/jc-tds', form);
       notify('success', `JC TDS (GSTR7) entry saved for ${form.group_name}.`);
       setIsDirty(false);
       await load();
@@ -1933,7 +1933,7 @@ export function ExportArnPage() {
   const [busy, setBusy] = useState(false);
 
   const load = async () => {
-    const res = await apiGet<{ rows: Array<{ id: string; arn_no: string; effective_date: string }> }>('/maveric/export-arns');
+    const res = await apiGet<{ rows: Array<{ id: string; arn_no: string; effective_date: string }> }>('/velora/export-arns');
     setRows(res.rows || []);
   };
 
@@ -1948,7 +1948,7 @@ export function ExportArnPage() {
     }
     setBusy(true);
     try {
-      await apiPost('/maveric/export-arns', { id: editId || undefined, arn_no: arnNo.trim(), effective_date: effDate });
+      await apiPost('/velora/export-arns', { id: editId || undefined, arn_no: arnNo.trim(), effective_date: effDate });
       notify('success', `ARN ${arnNo.trim().toUpperCase()} saved.`);
       setIsDirty(false);
       await load();
@@ -2119,7 +2119,7 @@ export function ExportArnPage() {
 // ============================================================================
 export function PackStockEntryPage() {
   const { notify } = useAuth();
-  const { lookups } = useMavericLookups();
+  const { lookups } = useVeloraLookups();
   const [rows, setRows] = useState<Array<Record<string, unknown>>>([]);
   const [busy, setBusy] = useState(false);
   const [lookupModal, setLookupModal] = useState<LookupSpec>(null);
@@ -2142,7 +2142,7 @@ export function PackStockEntryPage() {
   const [form, setForm] = useState(blank);
 
   const load = async () => {
-    const res = await apiGet<{ rows: Array<Record<string, unknown>> }>('/maveric/pack-stock');
+    const res = await apiGet<{ rows: Array<Record<string, unknown>> }>('/velora/pack-stock');
     setRows(res.rows || []);
   };
 
@@ -2158,7 +2158,7 @@ export function PackStockEntryPage() {
     }
     setBusy(true);
     try {
-      await apiPost('/maveric/pack-stock', form);
+      await apiPost('/velora/pack-stock', form);
       notify('success', 'Pack Stock entry saved.');
       setForm(blank());
       await load();
@@ -2171,7 +2171,7 @@ export function PackStockEntryPage() {
 
   return (
     <div className="space-y-4">
-      <MavericShellCard
+      <VeloraShellCard
         title="Pack Stock Entry"
         subtitle="Daily packed finished goods stock entry by Quality Group, Quality (F11), Packing (F11), Gross & Pack Sheet Weight."
       >
@@ -2361,7 +2361,7 @@ export function PackStockEntryPage() {
             </div>
           </ERPFormSection>
         </div>
-      </MavericShellCard>
+      </VeloraShellCard>
 
       <F11LookupModal
         open={Boolean(lookupModal)}

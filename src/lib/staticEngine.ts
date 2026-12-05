@@ -1755,9 +1755,9 @@ export async function handleStaticApiRequest<T>(method: string, rawPath: string,
     return { ok: true } as T;
   }
 
-  // --- MAVERIC TRANSACTIONS STATIC FALLBACK ---
-  if (pathOnly.startsWith('/maveric/')) {
-    const subPath = pathOnly.slice('/maveric'.length);
+  // --- VELORA TRANSACTIONS STATIC FALLBACK ---
+  if (pathOnly.startsWith('/velora/')) {
+    const subPath = pathOnly.slice('/velora'.length);
     const customers = getEntities(st, 'customers');
     const brokers = getEntities(st, 'brokers');
     const products = getEntities(st, 'products');

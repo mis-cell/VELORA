@@ -7,13 +7,13 @@ import { formatINR } from '../../shared/formatters';
 import { ERPFormSection, ErpBadge } from '../../components/ErpFormPrimitives';
 import {
   FieldRow,
-  MavericShellCard,
+  VeloraShellCard,
   downloadExcelCsv,
   downloadTextFile,
   inputCls,
   monoInputCls,
   toDisplayDate,
-} from './MavericShared';
+} from './VeloraShared';
 
 // ============================================================================
 // 14. PROFORMA INVOICE PRINT
@@ -23,7 +23,7 @@ export function ProformaPrintPage() {
   const [selectedId, setSelectedId] = useState('');
 
   useEffect(() => {
-    void apiGet<{ rows: Array<Record<string, unknown>> }>('/maveric/proformas').then((res) => {
+    void apiGet<{ rows: Array<Record<string, unknown>> }>('/velora/proformas').then((res) => {
       const list = res.rows || [];
       setRows(list);
       if (list[0]) setSelectedId(String(list[0].id));
@@ -34,7 +34,7 @@ export function ProformaPrintPage() {
   const details = readProformaDetails(selected?.details);
 
   return (
-    <MavericShellCard
+    <VeloraShellCard
       title="ProformaInvoice Print"
       subtitle="Printable Proforma Invoice Cum Delivery Instruction (Lorry Pass) for Bally Jute Company Limited."
       rightSlot={
@@ -150,7 +150,7 @@ export function ProformaPrintPage() {
           </div>
         )}
       </div>
-    </MavericShellCard>
+    </VeloraShellCard>
   );
 }
 
@@ -170,7 +170,7 @@ export function TaxInvoicePrintTxtPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const res = await apiGet<{ count: number; txtContent: string }>('/maveric/print/tax-invoices', {
+      const res = await apiGet<{ count: number; txtContent: string }>('/velora/print/tax-invoices', {
         saleType,
         range: invoiceRange,
       });
@@ -188,7 +188,7 @@ export function TaxInvoicePrintTxtPage() {
   };
 
   return (
-    <MavericShellCard
+    <VeloraShellCard
       title="Tax Invoice Print"
       subtitle="Generate formatted dot-matrix / plain .TXT Tax Invoice output for Local, Government or Export invoices."
     >
@@ -261,7 +261,7 @@ export function TaxInvoicePrintTxtPage() {
           </ERPFormSection>
         )}
       </form>
-    </MavericShellCard>
+    </VeloraShellCard>
   );
 }
 
@@ -276,7 +276,7 @@ export function TaxInvoiceDeletePage() {
   const [busy, setBusy] = useState(false);
 
   const load = async () => {
-    const res = await apiGet<{ rows: Array<Record<string, unknown>> }>('/maveric/tax-invoices');
+    const res = await apiGet<{ rows: Array<Record<string, unknown>> }>('/velora/tax-invoices');
     const list = res.rows || [];
     setRows(list);
     if (list.length > 0 && !list.some((x) => String(x.id) === selectedId)) {
@@ -298,7 +298,7 @@ export function TaxInvoiceDeletePage() {
     }
     setBusy(true);
     try {
-      await apiPost(`/maveric/tax-invoices/${selected.id}/delete`, { remarks: remarks.trim() });
+      await apiPost(`/velora/tax-invoices/${selected.id}/delete`, { remarks: remarks.trim() });
       notify('success', `Tax Invoice ${String(selected.document_number)} deleted with audit remarks.`);
       setRemarks('');
       await load();
@@ -310,7 +310,7 @@ export function TaxInvoiceDeletePage() {
   };
 
   return (
-    <MavericShellCard
+    <VeloraShellCard
       title="Tax Invoice Delete"
       subtitle="Select Tax Invoice from left register, review Tax Invoice Details, and enter mandatory 200-char audit remarks."
     >
@@ -430,7 +430,7 @@ export function TaxInvoiceDeletePage() {
           </ERPFormSection>
         </div>
       </div>
-    </MavericShellCard>
+    </VeloraShellCard>
   );
 }
 
@@ -451,7 +451,7 @@ export function ProcessIrnPage({ mode }: { mode: 'invoice' | 'misc' | 'cdn' }) {
   const [busy, setBusy] = useState(false);
 
   const load = async () => {
-    const res = await apiGet<{ rows: Array<Record<string, unknown>> }>('/maveric/irn', {
+    const res = await apiGet<{ rows: Array<Record<string, unknown>> }>('/velora/irn', {
       mode,
       date: mode === 'invoice' ? invDate : undefined,
       fromDate: mode !== 'invoice' ? fromDate : undefined,
@@ -474,7 +474,7 @@ export function ProcessIrnPage({ mode }: { mode: 'invoice' | 'misc' | 'cdn' }) {
     }
     setBusy(true);
     try {
-      await apiPost('/maveric/irn/process', { mode, id: selectedId, irn_no: irn.trim() });
+      await apiPost('/velora/irn/process', { mode, id: selectedId, irn_no: irn.trim() });
       notify('success', 'IRN recorded.');
       await load();
     } catch (err) {
@@ -513,7 +513,7 @@ export function ProcessIrnPage({ mode }: { mode: 'invoice' | 'misc' | 'cdn' }) {
   };
 
   return (
-    <MavericShellCard
+    <VeloraShellCard
       title={titleMap[mode]}
       subtitle="Generate the IRN on the Invoice Registration Portal, then record it against the matching document."
     >
@@ -653,7 +653,7 @@ export function ProcessIrnPage({ mode }: { mode: 'invoice' | 'misc' | 'cdn' }) {
           </div>
         </ERPFormSection>
       </div>
-    </MavericShellCard>
+    </VeloraShellCard>
   );
 }
 
@@ -672,7 +672,7 @@ export function ApplyTdsTcsPage() {
   const [busy, setBusy] = useState(false);
 
   const load = async (q = searchBuyer, flag = flagFilter) => {
-    const res = await apiGet<{ rows: Array<Record<string, unknown>> }>('/maveric/tds-tcs-buyers', {
+    const res = await apiGet<{ rows: Array<Record<string, unknown>> }>('/velora/tds-tcs-buyers', {
       q,
       flag: flag === 'Select' ? undefined : flag,
     });
@@ -690,7 +690,7 @@ export function ApplyTdsTcsPage() {
     }
     setBusy(true);
     try {
-      await apiPost('/maveric/tds-tcs-buyers', { customer_id: selectedCustomerId, tds_tcs_flag: flagValue });
+      await apiPost('/velora/tds-tcs-buyers', { customer_id: selectedCustomerId, tds_tcs_flag: flagValue });
       notify('success', `Updated ${selectedBuyerName} to ${flagValue}.`);
       await load();
     } catch (err) {
@@ -701,7 +701,7 @@ export function ApplyTdsTcsPage() {
   };
 
   return (
-    <MavericShellCard
+    <VeloraShellCard
       title="Buyer List — Apply TDS / TCS"
       subtitle="Company: Bally · Assign 206C(1H) TCS / 194Q TDS / None flags across Bally Jute buyers."
     >
@@ -839,7 +839,7 @@ export function ApplyTdsTcsPage() {
           </div>
         </ERPFormSection>
       </div>
-    </MavericShellCard>
+    </VeloraShellCard>
   );
 }
 
@@ -878,7 +878,7 @@ export function TaxInvoicePrintWinPage() {
       return;
     }
     try {
-      const res = await apiGet<{ invoices: Array<Record<string, unknown>> }>('/maveric/print/tax-invoices', {
+      const res = await apiGet<{ invoices: Array<Record<string, unknown>> }>('/velora/print/tax-invoices', {
         saleType,
         range: invoiceRange,
       });
@@ -890,7 +890,7 @@ export function TaxInvoicePrintWinPage() {
   };
 
   return (
-    <MavericShellCard
+    <VeloraShellCard
       title="Tax Invoice Print Win"
       subtitle="Multi-copy Windows Tax Invoice Print across Local, Government and Export channels."
       rightSlot={
@@ -1064,6 +1064,6 @@ export function TaxInvoicePrintWinPage() {
           </div>
         )}
       </div>
-    </MavericShellCard>
+    </VeloraShellCard>
   );
 }
