@@ -2584,23 +2584,33 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
     return list.length > 0 ? list : [...TAX_INVOICE_QUANTITY_UNITS];
   }, [lookups]);
 
-  const blankForm = (docNo: string, channel = 'Local') => ({
-    id: '',
-    dispatch_details: {} as InvoiceDispatchDetails,
-    remarks: '',
-    sale_channel: channel,
-    document_number: docNo,
-    is_nafed: false,
-    invoice_date: new Date().toISOString().slice(0, 10),
-    lorry_pass_no: '',
-    lorry_pass_date: new Date().toISOString().slice(0, 10),
-    proforma_inv_no: '',
-    proforma_inv_date: '',
-    our_bill: '',
-    party_contract_no: '',
-    party_contract_date: '',
-    our_contract_no: '',
-    our_contract_date: new Date().toISOString().slice(0, 10),
+  const getTodayIsoDate = () => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+
+  const blankForm = (docNo: string, channel = 'Local') => {
+    const today = getTodayIsoDate();
+    return {
+      id: '',
+      dispatch_details: {
+        consignment_date: today,
+        ar_date: today,
+      } as InvoiceDispatchDetails,
+      remarks: '',
+      sale_channel: channel,
+      document_number: docNo,
+      is_nafed: false,
+      invoice_date: today,
+      lorry_pass_no: '',
+      lorry_pass_date: today,
+      proforma_inv_no: '',
+      proforma_inv_date: '',
+      our_bill: '',
+      party_contract_no: '',
+      party_contract_date: '',
+      our_contract_no: '',
+      our_contract_date: today,
     pcso_no: '',
     order_qlty: '',
     pcso_date: '',
@@ -2656,8 +2666,9 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
     igst_inr: 0,
     tcs_amount: 0,
     total_invoice_inr: 0,
-    is_misc: false,
-  });
+      is_misc: false,
+    };
+  };
 
   const [form, setForm] = useState(() => blankForm('GH/26-27/0430', 'Local'));
 
@@ -3227,6 +3238,8 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                               dispatch_details: {
                                 ...p.dispatch_details,
                                 ...profDispatch,
+                                consignment_date: profDispatch.consignment_date || p.dispatch_details.consignment_date || getTodayIsoDate(),
+                                ar_date: profDispatch.ar_date || p.dispatch_details.ar_date || getTodayIsoDate(),
                                 shipping_state_code: profDispatch.shipping_state_code || buyerStateCode || p.dispatch_details.shipping_state_code || '',
                               },
                               proforma_inv_no: String(r.prof_inv_no || ''),
