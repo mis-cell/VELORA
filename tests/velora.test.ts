@@ -303,6 +303,132 @@ async function run() {
       assert.equal(updated.remarks, '');
     });
 
+    await test('Tax Invoice enhancements enforce sync, units, gross weight, Gov branding, handling, state codes, colour code, allocation, and print', async () => {
+      const custBefore = getDb().prepare('SELECT name, address FROM customers WHERE id = ?').get('cust-fci') as {
+        name: string;
+        address: string | null;
+      };
+
+      const badUnit = await mavericRequest('/tax-invoices', 'POST', {
+        document_number: 'TAX-BAD-UNIT',
+        customer_id: 'cust-fci',
+        product_id: 'prod-bt580',
+        packing_qty: -5,
+        packing_unit: 'Liters',
+      });
+      assert.equal(badUnit.status, 400);
+
+      const badColour = await mavericRequest('/tax-invoices', 'POST', {
+        document_number: 'TAX-BAD-COLOUR',
+        customer_id: 'cust-fci',
+        product_id: 'prod-bt580',
+        dispatch_details: { colour_code: 'Green' },
+      });
+      assert.equal(badColour.status, 400);
+
+      const govPayload = {
+        document_number: 'GH/26-27/9901',
+        sale_channel: 'Government',
+        customer_id: 'cust-fci',
+        product_id: 'prod-bt580',
+        party_name: 'FCI Regional Custom Name',
+        shipping_party_name: 'Should Be Overridden To Match Party Name',
+        party_address: 'Temporary Invoice Delivery Depot, Kolkata',
+        party_state_code: '19',
+        packing_qty: 120,
+        packing_unit: 'Kg',
+        no_of_unit: 40,
+        unit_name: 'Truss',
+        net_weight_mt: 10.0,
+        p_sht_mt: 0.25,
+        gross_weight_mt: 999,
+        handling_charge_type: 'By Rail',
+        handling_charge_val: 999,
+        branding_charge_ps: 12,
+        material_value: 100000,
+        taxable_value_inr: 100020.16,
+        cgst_inr: 2500.5,
+        sgst_inr: 2500.5,
+        igst_inr: 0,
+        total_invoice_inr: 105021.16,
+        allocation_no: '0042/HO-BJL/26',
+        dispatch_details: {
+          consignment_no: 'CN-7788',
+          consignment_date: '2026-12-01',
+          ar_no: 'AR3-990',
+          ar_date: '2026-12-02',
+          shipping_state_code: '09',
+          colour_code: 'Blue Red',
+        },
+      };
+
+      const createRes = await mavericRequest('/tax-invoices', 'POST', govPayload);
+      assert.equal(createRes.status, 201, await createRes.clone().text());
+      const created = (await createRes.json()) as Record<string, unknown>;
+
+      assert.equal(created.party_name, 'FCI Regional Custom Name');
+      assert.equal(created.shipping_party_name, 'FCI Regional Custom Name');
+      assert.equal(created.party_address, 'Temporary Invoice Delivery Depot, Kolkata');
+      assert.equal(created.packing_qty, 120);
+      assert.equal(created.packing_unit, 'Kg');
+      assert.equal(created.no_of_unit, 40);
+      assert.equal(created.unit_name, 'Truss');
+      assert.equal(created.gross_weight_mt, 10.25);
+      assert.equal(created.branding_charge_ps, 50);
+      assert.equal(created.taxable_value_inr, 100020.16);
+      assert.equal(created.total_invoice_inr, 105021.16);
+      assert.equal(created.handling_charge_type, 'By Rail');
+      assert.equal(created.handling_charge_val, 20.16);
+      assert.equal(created.party_state_code, '19');
+      assert.equal(created.shipping_state_code, '09');
+      assert.equal(created.colour_code, 'Blue Red');
+      assert.equal(created.allocation_no, '0042/HO-BJL/26');
+      assert.equal(created.consignment_no, 'CN-7788');
+      assert.equal(created.ar_no, 'AR3-990');
+
+      const custAfter = getDb().prepare('SELECT name, address FROM customers WHERE id = ?').get('cust-fci') as {
+        name: string;
+        address: string | null;
+      };
+      assert.deepEqual(custAfter, custBefore);
+
+      const updateRes = await mavericRequest(`/tax-invoices/${String(created.id)}`, 'PUT', {
+        ...govPayload,
+        handling_charge_type: 'By Container',
+        packing_unit: 'Meter',
+        unit_name: 'Rolls',
+        p_sht_mt: 0.375,
+        dispatch_details: {
+          ...govPayload.dispatch_details,
+          shipping_state_code: '27',
+          colour_code: 'Black Red',
+        },
+      });
+      assert.equal(updateRes.status, 200, await updateRes.clone().text());
+      const updated = (await updateRes.json()) as Record<string, unknown>;
+      assert.equal(updated.handling_charge_val, 21.54);
+      assert.equal(updated.gross_weight_mt, 10.375);
+      assert.equal(updated.packing_unit, 'Meter');
+      assert.equal(updated.unit_name, 'Rolls');
+      assert.equal(updated.shipping_state_code, '27');
+      assert.equal(updated.party_state_code, '19');
+      assert.equal(updated.colour_code, 'Black Red');
+      assert.equal(updated.allocation_no, '0042/HO-BJL/26');
+
+      const printRes = await mavericRequest('/print/tax-invoices?saleType=Government&range=GH%2F26-27%2F9901');
+      assert.equal(printRes.status, 200);
+      const printBody = (await printRes.json()) as { count: number; txtContent: string; invoices: Array<Record<string, unknown>> };
+      assert.equal(printBody.count, 1);
+      assert.match(printBody.txtContent, /0042\/HO-BJL\/26/);
+      assert.match(printBody.txtContent, /Black Red/);
+      assert.match(printBody.txtContent, /120 Meter/);
+      assert.match(printBody.txtContent, /40 Rolls/);
+      assert.match(printBody.txtContent, /10\.375/);
+      assert.match(printBody.txtContent, /By Container/);
+      assert.match(printBody.txtContent, /INR 21\.54/);
+      assert.match(printBody.txtContent, /INR 50\.00/);
+    });
+
     await test('GST registers require portal-issued reference formats and store them on tax invoices', async () => {
       const list = await (await mavericRequest('/irn')).json() as { rows: Array<{ id: string; invoice_no: string }> };
       const invoice = list.rows[0];

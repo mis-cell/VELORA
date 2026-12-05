@@ -1,4 +1,12 @@
-import { invoiceDispatchFields, readInvoiceDispatchDetails, readProformaDetails } from '../../shared/proformaDetails.ts';
+import {
+  GOVERNMENT_COLOUR_CODES,
+  HANDLING_TRANSPORT_RATES,
+  PACKING_UNITS,
+  TAX_INVOICE_QUANTITY_UNITS,
+  invoiceDispatchFields,
+  readInvoiceDispatchDetails,
+  readProformaDetails,
+} from '../../shared/proformaDetails.ts';
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import { getDb, runInTransaction } from '../db/connection.ts';
@@ -98,7 +106,7 @@ mavericRouter.get('/lookups', (_req: VeloraRequest, res) => {
       .all(),
     tax_invoices: db
       .prepare(
-        `SELECT si.*, cust.name AS party_name
+        `SELECT si.*, COALESCE(NULLIF(si.party_name, ''), cust.name) AS party_name
          FROM sales_invoices si
          LEFT JOIN customers cust ON cust.id = si.customer_id
          WHERE COALESCE(si.is_deleted, 0) = 0
@@ -429,7 +437,10 @@ mavericRouter.get('/tax-invoices', requirePermission('MAVERIC_TAX_INVOICE', 'vie
   const db = getDb();
   const rows = db
     .prepare(
-      `SELECT si.*, cust.name AS party_name, cust.is_above_50l, cust.tds_tcs_flag, prod.name AS prod_name
+      `SELECT si.*,
+              COALESCE(NULLIF(si.party_name, ''), cust.name) AS party_name,
+              COALESCE(NULLIF(si.shipping_party_name, ''), NULLIF(si.party_name, ''), cust.name) AS shipping_party_name,
+              cust.is_above_50l, cust.tds_tcs_flag, prod.name AS prod_name
        FROM sales_invoices si
        LEFT JOIN customers cust ON cust.id = si.customer_id
        LEFT JOIN products prod ON prod.id = si.product_id
@@ -444,20 +455,133 @@ mavericRouter.get('/tax-invoices', requirePermission('MAVERIC_TAX_INVOICE', 'vie
   });
 });
 
+function optStr(v: unknown): string | null {
+  if (v === undefined || v === null) return null;
+  const s = String(v);
+  return s === '' ? null : s;
+}
+
+type TaxInvoiceValidationResult =
+  | { ok: false; error: string }
+  | {
+      ok: true;
+      packingQty: number;
+      packingUnit: string;
+      noOfUnit: number;
+      unitName: string;
+      netWt: number;
+      pShtMt: number;
+      grossWt: number;
+      handlingType: string | null;
+      handlingVal: number;
+      brandingCharge: number;
+    };
+
+function validateTaxInvoiceFields(
+  b: Record<string, unknown>,
+  dispatch: Record<string, string | undefined>,
+  saleChannel: string
+): TaxInvoiceValidationResult {
+  const packingQty = b.packing_qty !== undefined && b.packing_qty !== null && b.packing_qty !== '' ? Number(b.packing_qty) : 0;
+  if (!Number.isFinite(packingQty) || packingQty < 0) {
+    return { ok: false, error: 'Packing must be a valid non-negative number.' };
+  }
+
+  const rawPackingUnit = b.packing_unit !== undefined && b.packing_unit !== null && String(b.packing_unit).trim() !== ''
+    ? String(b.packing_unit).trim()
+    : 'Meter';
+  if (!(PACKING_UNITS as readonly string[]).includes(rawPackingUnit)) {
+    return { ok: false, error: 'Packing Unit must be Meter or Kg.' };
+  }
+
+  const noOfUnit = b.no_of_unit !== undefined && b.no_of_unit !== null && b.no_of_unit !== '' ? Number(b.no_of_unit) : 0;
+  if (!Number.isFinite(noOfUnit) || noOfUnit < 0) {
+    return { ok: false, error: 'Quantity must be a valid non-negative number.' };
+  }
+
+  const rawUnitName = b.unit_name !== undefined && b.unit_name !== null && String(b.unit_name).trim() !== ''
+    ? String(b.unit_name).trim()
+    : 'Bales';
+  if (!(TAX_INVOICE_QUANTITY_UNITS as readonly string[]).includes(rawUnitName)) {
+    return { ok: false, error: 'Quantity Unit must be one of: Piece, Bales, Truss, Rolls.' };
+  }
+
+  const netWt = b.net_weight_mt !== undefined || b.billed_qty_mt !== undefined
+    ? Number(b.net_weight_mt ?? b.billed_qty_mt ?? 0)
+    : 0;
+  const pShtMt = b.p_sht_mt !== undefined && b.p_sht_mt !== null && b.p_sht_mt !== '' ? Number(b.p_sht_mt) : 0;
+  if (!Number.isFinite(netWt) || netWt < 0 || !Number.isFinite(pShtMt) || pShtMt < 0) {
+    return { ok: false, error: 'Net Weight and P/SHT must be valid non-negative weights in M.T.' };
+  }
+  const grossWt = roundDecimal(netWt + pShtMt, 3);
+
+  const colourCode = dispatch.colour_code ? String(dispatch.colour_code).trim() : '';
+  if (colourCode && !(GOVERNMENT_COLOUR_CODES as readonly string[]).includes(colourCode)) {
+    return { ok: false, error: 'Colour Code / PCSO must be one of: Red, Black, Blue, Blue Red, Blue Black, Black Red.' };
+  }
+
+  const handlingType = b.handling_charge_type ? String(b.handling_charge_type).trim() : '';
+  let handlingVal = Number(b.handling_charge_val) || 0;
+  if (handlingType && Object.hasOwn(HANDLING_TRANSPORT_RATES, handlingType)) {
+    handlingVal = HANDLING_TRANSPORT_RATES[handlingType as keyof typeof HANDLING_TRANSPORT_RATES];
+  } else if (!handlingType) {
+    handlingVal = 0;
+  }
+
+  const brandingCharge = saleChannel === 'Government' ? 50 : Number(b.branding_charge_ps) || 0;
+
+  return {
+    ok: true,
+    packingQty,
+    packingUnit: rawPackingUnit,
+    noOfUnit,
+    unitName: rawUnitName,
+    netWt,
+    pShtMt,
+    grossWt,
+    handlingType: handlingType || null,
+    handlingVal,
+    brandingCharge,
+  };
+}
+
 mavericRouter.post('/tax-invoices', requirePermission('MAVERIC_TAX_INVOICE', 'add'), (req: VeloraRequest, res) => {
   const db = getDb();
-  const b = req.body || {};
+  const b = (req.body || {}) as Record<string, unknown>;
   const dispatch = readInvoiceDispatchDetails(b.dispatch_details);
   const rawSaleType = String(b.sale_channel || 'Local');
   const saleChannel = rawSaleType === 'Local' ? 'Domestic' : ['Domestic', 'Export', 'Government'].includes(rawSaleType) ? rawSaleType : 'Domestic';
+
+  const validated = validateTaxInvoiceFields(b, dispatch, saleChannel);
+  if (!validated.ok) {
+    res.status(400).json({ error: validated.error });
+    return;
+  }
+
   const defaultPrefix = saleChannel === 'Export' ? 'EXP/26-27/' : 'GH/26-27/';
   const docNo = String(b.document_number || '').trim() || nextSeqCode('sales_invoices', 'document_number', defaultPrefix, 4);
   const id = `inv-${crypto.randomUUID().slice(0, 8)}`;
 
-  const customerId = b.customer_id || (db.prepare(`SELECT id FROM customers LIMIT 1`).get() as { id: string }).id;
-  const productId = b.product_id || (db.prepare(`SELECT id FROM products LIMIT 1`).get() as { id: string }).id;
+  const customerId = (b.customer_id as string) || (db.prepare(`SELECT id FROM customers LIMIT 1`).get() as { id: string }).id;
+  const custRow = db.prepare(`SELECT id, name, gst_state_code FROM customers WHERE id = ?`).get(customerId) as
+    | { id: string; name: string; gst_state_code: string | null }
+    | undefined;
+  const productId = (b.product_id as string) || (db.prepare(`SELECT id FROM products LIMIT 1`).get() as { id: string }).id;
   const invDate = String(b.invoice_date || new Date().toISOString().slice(0, 10));
-  const netWt = Number(b.net_weight_mt ?? b.billed_qty_mt) || 0;
+
+  const partyName = b.party_name !== undefined && String(b.party_name) !== '' ? String(b.party_name) : (custRow?.name || null);
+  const shippingPartyName = partyName;
+  const buyerStateCode = b.party_state_code !== undefined && String(b.party_state_code).trim() !== ''
+    ? String(b.party_state_code).trim()
+    : (custRow?.gst_state_code || null);
+  if (!dispatch.shipping_state_code && buyerStateCode) {
+    dispatch.shipping_state_code = buyerStateCode;
+  }
+  const allocationNo = b.allocation_no !== undefined && b.allocation_no !== null && String(b.allocation_no) !== ''
+    ? String(b.allocation_no)
+    : null;
+
+  const netWt = validated.netWt;
   const matVal = Number(b.material_value ?? b.gross_value_inr) || 0;
   const taxable = Number(b.taxable_value_inr) || matVal;
   const cgst = Number(b.cgst_inr) || 0;
@@ -475,9 +599,10 @@ mavericRouter.post('/tax-invoices', requirePermission('MAVERIC_TAX_INVOICE', 'ad
         total_invoice_inr, outstanding_inr, status, created_by,
         is_nafed, lorry_pass_no, lorry_pass_date, proforma_inv_no, proforma_inv_date, our_bill,
         party_contract_no, party_contract_date, our_contract_no, our_contract_date,
-        pcso_no, order_qlty, pcso_date, party_gstin, party_state_code, party_address, party_city, party_state,
+        pcso_no, order_qlty, pcso_date, party_name, party_gstin, party_state_code, party_address, party_city, party_state,
         shipping_party_name, shipping_address, broker_name, broker_gstin, broker_state_code,
-        quality_name, packing_code, packing_name, no_of_unit, unit_name, quantity_myp,
+        quality_name, packing_code, packing_name, packing_qty, packing_unit, allocation_no,
+        no_of_unit, unit_name, quantity_myp,
         net_weight_mt, p_sht_mt, gross_weight_mt, p_sht_value, rate_value, rate_type_pct, material_value,
         handling_charge_type, handling_charge_val, other_charges_sign, other_charges_val,
         total_dollar, conversion_rate, branding_charge_ps, discount_amount, fob_value,
@@ -485,24 +610,25 @@ mavericRouter.post('/tax-invoices', requirePermission('MAVERIC_TAX_INVOICE', 'ad
         ${invoiceDispatchFields.map(({ key }) => key).join(', ')}
       ) VALUES (
         ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Posted', ?,
-        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?
-        , ?, ${invoiceDispatchFields.map(() => '?').join(', ')}
+        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+        ${invoiceDispatchFields.map(() => '?').join(', ')}
       )`
     ).run(
       id, COMPANY_ID, MILL_ID, FY_ID, docNo, invDate, invDate, saleChannel,
       customerId, productId, String(b.hsn_code || '63051040'), netWt, Number(b.rate_value) || 0,
       saleChannel === 'Export' ? 'USD' : 'INR', Number(b.conversion_rate) || 1,
       matVal, Number(b.discount_amount) || 0, taxable, cgst, sgst, igst, totalInv, totalInv, req.user!.username,
-      b.is_nafed ? 1 : 0, b.lorry_pass_no || null, b.lorry_pass_date || null, b.proforma_inv_no || null, b.proforma_inv_date || null, b.our_bill || null,
-      b.party_contract_no || null, b.party_contract_date || null, b.our_contract_no || null, b.our_contract_date || null,
-      b.pcso_no || null, b.order_qlty || null, b.pcso_date || null, b.party_gstin || null, b.party_state_code || null,
-      b.party_address || null, b.party_city || null, b.party_state || null, b.shipping_party_name || null, b.shipping_address || null,
-      b.broker_name || null, b.broker_gstin || null, b.broker_state_code || null, b.quality_name || null,
-      b.packing_code || null, b.packing_name || null, Number(b.no_of_unit) || 0, String(b.unit_name || 'Bales'), Number(b.quantity_myp) || 0,
-      netWt, Number(b.p_sht_mt) || 0, Number(b.gross_weight_mt) || 0, Number(b.p_sht_value) || 0,
+      b.is_nafed ? 1 : 0, optStr(b.lorry_pass_no), optStr(b.lorry_pass_date), optStr(b.proforma_inv_no), optStr(b.proforma_inv_date), optStr(b.our_bill),
+      optStr(b.party_contract_no), optStr(b.party_contract_date), optStr(b.our_contract_no), optStr(b.our_contract_date),
+      optStr(b.pcso_no), optStr(b.order_qlty), optStr(b.pcso_date), partyName, optStr(b.party_gstin), buyerStateCode,
+      optStr(b.party_address), optStr(b.party_city), optStr(b.party_state), shippingPartyName, optStr(b.shipping_address),
+      optStr(b.broker_name), optStr(b.broker_gstin), optStr(b.broker_state_code), optStr(b.quality_name),
+      optStr(b.packing_code), optStr(b.packing_name), validated.packingQty, validated.packingUnit, allocationNo,
+      validated.noOfUnit, validated.unitName, Number(b.quantity_myp) || 0,
+      netWt, validated.pShtMt, validated.grossWt, Number(b.p_sht_value) || 0,
       Number(b.rate_value) || 0, Number(b.rate_type_pct) || 100, matVal,
-      b.handling_charge_type || null, Number(b.handling_charge_val) || 0, String(b.other_charges_sign || '+'), Number(b.other_charges_val) || 0,
-      Number(b.total_dollar) || 0, Number(b.conversion_rate) || 1, Number(b.branding_charge_ps) || 0, Number(b.discount_amount) || 0, Number(b.fob_value) || 0,
+      validated.handlingType, validated.handlingVal, String(b.other_charges_sign || '+'), Number(b.other_charges_val) || 0,
+      Number(b.total_dollar) || 0, Number(b.conversion_rate) || 1, validated.brandingCharge, Number(b.discount_amount) || 0, Number(b.fob_value) || 0,
       Number(b.cgst_pct) || 0, Number(b.sgst_pct) || 0, Number(b.igst_pct) || 0, tcs,
       `${invDate} ${new Date().toTimeString().slice(0, 5)}`, b.is_misc ? 1 : 0, String(b.remarks ?? ''),
       ...invoiceDispatchFields.map(({ key }) => dispatch[key] ?? null)
@@ -522,10 +648,41 @@ mavericRouter.post('/tax-invoices', requirePermission('MAVERIC_TAX_INVOICE', 'ad
 
 mavericRouter.put('/tax-invoices/:id', requirePermission('MAVERIC_TAX_INVOICE', 'edit'), (req: VeloraRequest, res) => {
   const db = getDb();
-  const b = req.body || {};
+  const existing = db
+    .prepare(`SELECT id, sale_channel, customer_id, party_name, allocation_no FROM sales_invoices WHERE id = ?`)
+    .get(req.params.id) as
+    | { id: string; sale_channel: string; customer_id: string; party_name: string | null; allocation_no: string | null }
+    | undefined;
+  if (!existing) {
+    res.status(404).json({ error: 'Tax Invoice not found.' });
+    return;
+  }
+
+  const b = (req.body || {}) as Record<string, unknown>;
   const dispatch = readInvoiceDispatchDetails(b.dispatch_details);
+  const rawSaleType = b.sale_channel ? String(b.sale_channel) : existing.sale_channel;
+  const saleChannel = rawSaleType === 'Local' ? 'Domestic' : ['Domestic', 'Export', 'Government'].includes(rawSaleType) ? rawSaleType : existing.sale_channel;
+
+  const validated = validateTaxInvoiceFields(b, dispatch, saleChannel);
+  if (!validated.ok) {
+    res.status(400).json({ error: validated.error });
+    return;
+  }
+
+  const targetCustomerId = (b.customer_id as string) || existing.customer_id;
+  const custRow = db.prepare(`SELECT name FROM customers WHERE id = ?`).get(targetCustomerId) as { name: string } | undefined;
+  const partyName = b.party_name !== undefined && String(b.party_name) !== ''
+    ? String(b.party_name)
+    : (existing.party_name || custRow?.name || null);
+  const shippingPartyName = partyName;
+  const allocationNo = b.allocation_no === undefined
+    ? existing.allocation_no
+    : String(b.allocation_no ?? '') === ''
+    ? null
+    : String(b.allocation_no);
+
   const invDate = String(b.invoice_date || new Date().toISOString().slice(0, 10));
-  const netWt = Number(b.net_weight_mt ?? b.billed_qty_mt) || 0;
+  const netWt = validated.netWt;
   const matVal = Number(b.material_value ?? b.gross_value_inr) || 0;
   const taxable = Number(b.taxable_value_inr) || matVal;
   const cgst = Number(b.cgst_inr) || 0;
@@ -536,12 +693,13 @@ mavericRouter.put('/tax-invoices/:id', requirePermission('MAVERIC_TAX_INVOICE', 
 
   db.prepare(
     `UPDATE sales_invoices SET
-      invoice_date = ?, is_nafed = ?, lorry_pass_no = ?, lorry_pass_date = ?, proforma_inv_no = ?, proforma_inv_date = ?,
+      sale_channel = ?, invoice_date = ?, is_nafed = ?, lorry_pass_no = ?, lorry_pass_date = ?, proforma_inv_no = ?, proforma_inv_date = ?,
       our_bill = ?, party_contract_no = ?, party_contract_date = ?, our_contract_no = ?, our_contract_date = ?,
       pcso_no = ?, order_qlty = ?, pcso_date = ?, customer_id = COALESCE(?, customer_id),
-      party_gstin = ?, party_state_code = ?, party_address = ?, party_city = ?, party_state = ?,
+      party_name = ?, party_gstin = ?, party_state_code = ?, party_address = ?, party_city = ?, party_state = ?,
       shipping_party_name = ?, shipping_address = ?, broker_name = ?, broker_gstin = ?, broker_state_code = ?,
       product_id = COALESCE(?, product_id), quality_name = ?, hsn_code = ?, packing_code = ?, packing_name = ?,
+      packing_qty = ?, packing_unit = ?, allocation_no = ?,
       no_of_unit = ?, unit_name = ?, quantity_myp = ?, billed_qty_mt = ?, net_weight_mt = ?, p_sht_mt = ?,
       gross_weight_mt = ?, p_sht_value = ?, rate_per_mt = ?, rate_value = ?, rate_type_pct = ?,
       gross_value_inr = ?, material_value = ?, handling_charge_type = ?, handling_charge_val = ?,
@@ -552,17 +710,18 @@ mavericRouter.put('/tax-invoices/:id', requirePermission('MAVERIC_TAX_INVOICE', 
       ${invoiceDispatchFields.map(({ key }) => `${key} = CASE WHEN ? THEN ? ELSE ${key} END`).join(', ')}
      WHERE id = ?`
   ).run(
-    invDate, b.is_nafed ? 1 : 0, b.lorry_pass_no || null, b.lorry_pass_date || null, b.proforma_inv_no || null, b.proforma_inv_date || null,
-    b.our_bill || null, b.party_contract_no || null, b.party_contract_date || null, b.our_contract_no || null, b.our_contract_date || null,
-    b.pcso_no || null, b.order_qlty || null, b.pcso_date || null, b.customer_id || null,
-    b.party_gstin || null, b.party_state_code || null, b.party_address || null, b.party_city || null, b.party_state || null,
-    b.shipping_party_name || null, b.shipping_address || null, b.broker_name || null, b.broker_gstin || null, b.broker_state_code || null,
-    b.product_id || null, b.quality_name || null, b.hsn_code || '63051040', b.packing_code || null, b.packing_name || null,
-    Number(b.no_of_unit) || 0, String(b.unit_name || 'Bales'), Number(b.quantity_myp) || 0, netWt, netWt, Number(b.p_sht_mt) || 0,
-    Number(b.gross_weight_mt) || 0, Number(b.p_sht_value) || 0, Number(b.rate_value) || 0, Number(b.rate_value) || 0, Number(b.rate_type_pct) || 100,
-    matVal, matVal, b.handling_charge_type || null, Number(b.handling_charge_val) || 0,
+    saleChannel, invDate, b.is_nafed ? 1 : 0, optStr(b.lorry_pass_no), optStr(b.lorry_pass_date), optStr(b.proforma_inv_no), optStr(b.proforma_inv_date),
+    optStr(b.our_bill), optStr(b.party_contract_no), optStr(b.party_contract_date), optStr(b.our_contract_no), optStr(b.our_contract_date),
+    optStr(b.pcso_no), optStr(b.order_qlty), optStr(b.pcso_date), optStr(b.customer_id),
+    partyName, optStr(b.party_gstin), optStr(b.party_state_code), optStr(b.party_address), optStr(b.party_city), optStr(b.party_state),
+    shippingPartyName, optStr(b.shipping_address), optStr(b.broker_name), optStr(b.broker_gstin), optStr(b.broker_state_code),
+    optStr(b.product_id), optStr(b.quality_name), String(b.hsn_code || '63051040'), optStr(b.packing_code), optStr(b.packing_name),
+    validated.packingQty, validated.packingUnit, allocationNo,
+    validated.noOfUnit, validated.unitName, Number(b.quantity_myp) || 0, netWt, netWt, validated.pShtMt,
+    validated.grossWt, Number(b.p_sht_value) || 0, Number(b.rate_value) || 0, Number(b.rate_value) || 0, Number(b.rate_type_pct) || 100,
+    matVal, matVal, validated.handlingType, validated.handlingVal,
     String(b.other_charges_sign || '+'), Number(b.other_charges_val) || 0, Number(b.total_dollar) || 0, Number(b.conversion_rate) || 1,
-    Number(b.branding_charge_ps) || 0, Number(b.discount_amount) || 0, Number(b.fob_value) || 0, taxable,
+    validated.brandingCharge, Number(b.discount_amount) || 0, Number(b.fob_value) || 0, taxable,
     Number(b.cgst_pct) || 0, cgst, Number(b.sgst_pct) || 0, sgst, Number(b.igst_pct) || 0, igst, tcs,
     totalInv, `${invDate} ${new Date().toTimeString().slice(0, 5)}`, b.remarks === undefined ? null : String(b.remarks ?? ''),
     ...invoiceDispatchFields.flatMap(({ key }) => [b.dispatch_details === undefined ? 0 : 1, dispatch[key] ?? null]),
@@ -1010,7 +1169,10 @@ mavericRouter.get('/print/tax-invoices', (req, res) => {
 
   const allInvoices = db
     .prepare(
-      `SELECT si.*, c.name AS party_name, c.gstin AS cust_gstin, c.address AS cust_address, c.city AS cust_city, c.state AS cust_state,
+      `SELECT si.*,
+              COALESCE(NULLIF(si.party_name, ''), c.name) AS party_name,
+              COALESCE(NULLIF(si.shipping_party_name, ''), NULLIF(si.party_name, ''), c.name) AS shipping_party_name,
+              c.gstin AS cust_gstin, c.address AS cust_address, c.city AS cust_city, c.state AS cust_state,
               p.name AS prod_name, p.hsn_code AS prod_hsn
        FROM sales_invoices si
        LEFT JOIN customers c ON c.id = si.customer_id
@@ -1023,6 +1185,9 @@ mavericRouter.get('/print/tax-invoices', (req, res) => {
   const selected = parseInvoiceRangeExpression(rangeExpr, allInvoices);
   const txtLines = selected.map((inv) => {
     const div = '='.repeat(86);
+    const packingDisplay = Number(inv.packing_qty || 0) > 0
+      ? `${Number(inv.packing_qty)} ${String(inv.packing_unit || 'Meter')}${inv.packing_name ? ` (${String(inv.packing_name)})` : ''}`
+      : String(inv.packing_name || '—');
     return [
       div,
       '                        BALLY JUTE COMPANY LIMITED',
@@ -1032,11 +1197,17 @@ mavericRouter.get('/print/tax-invoices', (req, res) => {
       `TAX INVOICE NO : ${String(inv.document_number).padEnd(28)} DATE : ${String(inv.invoice_date)}`,
       `SALE TYPE      : ${rawType.toUpperCase().padEnd(28)} LORRY PASS : ${String(inv.lorry_pass_no || '—')}`,
       `CONTRACT NO    : ${String(inv.our_contract_no || '—').padEnd(28)} PROFORMA   : ${String(inv.proforma_inv_no || '—')}`,
-      `BUYER / PARTY  : ${String(inv.party_name || '')}`,
+      `ALLOCATION NO  : ${String(inv.allocation_no || '—').padEnd(28)} COLOUR/PCSO: ${String(inv.colour_code || '—')}`,
+      `BUYER / PARTY  : ${String(inv.party_name || '').padEnd(28)} STATE CODE : ${String(inv.party_state_code || '—')}`,
+      `SHIPPING PARTY : ${String(inv.shipping_party_name || inv.party_name || '').padEnd(28)} SHIP STATE : ${String(inv.shipping_state_code || inv.party_state_code || '—')}`,
+      `PARTY ADDRESS  : ${String(inv.party_address || inv.cust_address || '—')}`,
       `PARTY GSTIN    : ${String(inv.party_gstin || inv.cust_gstin || 'UNREGISTERED').padEnd(28)} STATE : ${String(inv.party_state || inv.cust_state || '')}`,
+      `C.N. NO / DATE : ${String(inv.consignment_no || '—')} (${String(inv.consignment_date || '—')})  |  AR3/AR4 : ${String(inv.ar_no || '—')} (${String(inv.ar_date || '—')})`,
       `QUALITY / HSN  : ${String(inv.quality_name || inv.prod_name || '')} (HSN ${String(inv.hsn_code || inv.prod_hsn || '63051040')})`,
+      `PACKING        : ${packingDisplay.padEnd(28)} QUANTITY : ${Number(inv.no_of_unit || 0)} ${String(inv.unit_name || 'Bales')}`,
       '-'.repeat(86),
-      `NET WT (MT)    : ${Number(inv.net_weight_mt || inv.billed_qty_mt || 0).toFixed(3)}   GROSS WT (MT) : ${Number(inv.gross_weight_mt || 0).toFixed(3)}   UNITS : ${Number(inv.no_of_unit || 0)} ${String(inv.unit_name || 'Bales')}`,
+      `NET WT (MT)    : ${Number(inv.net_weight_mt || inv.billed_qty_mt || 0).toFixed(3)}   P/SHT (MT) : ${Number(inv.p_sht_mt || 0).toFixed(3)}   GROSS WT (MT) : ${Number(inv.gross_weight_mt || 0).toFixed(3)}`,
+      `TRANSPORT TYPE : ${String(inv.handling_charge_type || '—').padEnd(18)} HANDLING CHG : INR ${Number(inv.handling_charge_val || 0).toFixed(2)}   BRANDING PRICE : INR ${Number(inv.branding_charge_ps || 0).toFixed(2)}`,
       `TAXABLE VALUE  : INR ${Number(inv.taxable_value_inr || 0).toFixed(2)}`,
       `CGST           : INR ${Number(inv.cgst_inr || 0).toFixed(2)}   SGST : INR ${Number(inv.sgst_inr || 0).toFixed(2)}   IGST : INR ${Number(inv.igst_inr || 0).toFixed(2)}`,
       `TOTAL AMOUNT   : INR ${Number(inv.total_invoice_inr || 0).toFixed(2)}`,

@@ -41,6 +41,58 @@ export const invoiceDispatchFields = [
   { key: 'removal_at', label: 'Removal Date & Time', type: 'datetime-local' },
 ] as const;
 
+export const PACKING_UNITS = ['Meter', 'Kg'] as const;
+export const TAX_INVOICE_QUANTITY_UNITS = ['Piece', 'Bales', 'Truss', 'Rolls'] as const;
+export const GOVERNMENT_COLOUR_CODES = ['Red', 'Black', 'Blue', 'Blue Red', 'Blue Black', 'Black Red'] as const;
+export const HANDLING_TRANSPORT_RATES: Record<'By Rail' | 'By Container' | 'By Road', number> = {
+  'By Rail': 20.16,
+  'By Container': 21.54,
+  'By Road': 0,
+};
+
+export const GST_STATE_CODES: ReadonlyArray<{ code: string; name: string }> = [
+  { code: '01', name: 'Jammu & Kashmir' },
+  { code: '02', name: 'Himachal Pradesh' },
+  { code: '03', name: 'Punjab' },
+  { code: '04', name: 'Chandigarh' },
+  { code: '05', name: 'Uttarakhand' },
+  { code: '06', name: 'Haryana' },
+  { code: '07', name: 'Delhi' },
+  { code: '08', name: 'Rajasthan' },
+  { code: '09', name: 'Uttar Pradesh' },
+  { code: '10', name: 'Bihar' },
+  { code: '11', name: 'Sikkim' },
+  { code: '12', name: 'Arunachal Pradesh' },
+  { code: '13', name: 'Nagaland' },
+  { code: '14', name: 'Manipur' },
+  { code: '15', name: 'Mizoram' },
+  { code: '16', name: 'Tripura' },
+  { code: '17', name: 'Meghalaya' },
+  { code: '18', name: 'Assam' },
+  { code: '19', name: 'West Bengal' },
+  { code: '20', name: 'Jharkhand' },
+  { code: '21', name: 'Odisha' },
+  { code: '22', name: 'Chhattisgarh' },
+  { code: '23', name: 'Madhya Pradesh' },
+  { code: '24', name: 'Gujarat' },
+  { code: '25', name: 'Daman & Diu' },
+  { code: '26', name: 'Dadra & Nagar Haveli' },
+  { code: '27', name: 'Maharashtra' },
+  { code: '28', name: 'Andhra Pradesh (Old)' },
+  { code: '29', name: 'Karnataka' },
+  { code: '30', name: 'Goa' },
+  { code: '31', name: 'Lakshadweep' },
+  { code: '32', name: 'Kerala' },
+  { code: '33', name: 'Tamil Nadu' },
+  { code: '34', name: 'Puducherry' },
+  { code: '35', name: 'Andaman & Nicobar Islands' },
+  { code: '36', name: 'Telangana' },
+  { code: '37', name: 'Andhra Pradesh' },
+  { code: '38', name: 'Ladakh' },
+  { code: '96', name: 'Other Country' },
+  { code: '97', name: 'Other Territory' },
+];
+
 export const proformaDetailFields = [...proformaGoodsFields, ...invoiceDispatchFields];
 export type ProformaDetailField = (typeof proformaDetailFields)[number];
 export type ProformaDetails = Partial<Record<ProformaDetailField['key'], string>>;

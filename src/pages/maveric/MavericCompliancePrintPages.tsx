@@ -872,48 +872,105 @@ export function TaxInvoicePrintWinPage() {
         {invoices.length > 0 && (
           <div className="space-y-6">
             {invoices.map((inv) =>
-              selectedCopies.map((copyLabel) => (
-                <div
-                  key={`${String(inv.id)}-${copyLabel}`}
-                  className="border border-[#DFCED6] dark:border-[#352F47] rounded-xl p-5 bg-white dark:bg-[#14121C] text-xs space-y-3 break-after-page"
-                >
-                  <div className="flex justify-between items-start border-b border-[#EBDCE2] dark:border-[#2D293E] pb-2.5">
-                    <div>
-                      <div className="text-sm font-bold">BALLY JUTE COMPANY LIMITED</div>
-                      <div className="text-[#6E5F73]">5, G. T. Road (North), Bally, Howrah – 711201, West Bengal</div>
-                      <div className="font-mono text-[11px]">GSTIN: 19AABCB1948E1Z6 · State Code: 19</div>
+              selectedCopies.map((copyLabel) => {
+                const packingQty = Number(inv.packing_qty || 0);
+                const packingUnit = String(inv.packing_unit || 'Meter');
+                const packingDisplay =
+                  packingQty > 0
+                    ? `${packingQty} ${packingUnit}${inv.packing_name ? ` (${String(inv.packing_name)})` : ''}`
+                    : String(inv.packing_name || '—');
+                const shippingParty = String(inv.shipping_party_name || inv.party_name || '');
+                const buyerStateCode = String(inv.party_state_code || '—');
+                const shippingStateCode = String(inv.shipping_state_code || inv.party_state_code || '—');
+                return (
+                  <div
+                    key={`${String(inv.id)}-${copyLabel}`}
+                    className="border border-[#DFCED6] dark:border-[#352F47] rounded-xl p-5 bg-white dark:bg-[#14121C] text-xs space-y-3 break-after-page"
+                  >
+                    <div className="flex justify-between items-start border-b border-[#EBDCE2] dark:border-[#2D293E] pb-2.5">
+                      <div>
+                        <div className="text-sm font-bold">BALLY JUTE COMPANY LIMITED</div>
+                        <div className="text-[#6E5F73]">5, G. T. Road (North), Bally, Howrah – 711201, West Bengal</div>
+                        <div className="font-mono text-[11px]">GSTIN: 19AABCB1948E1Z6 · State Code: 19</div>
+                      </div>
+                      <div className="text-right">
+                        <div className="text-[11px] font-bold uppercase text-[#E6324B]">{copyLabel}</div>
+                        <div className="font-mono font-bold text-sm">TAX INVOICE: {String(inv.document_number)}</div>
+                        <div className="font-mono">Date: {toDisplayDate(String(inv.invoice_date))}</div>
+                      </div>
                     </div>
-                    <div className="text-right">
-                      <div className="text-[11px] font-bold uppercase text-[#E6324B]">{copyLabel}</div>
-                      <div className="font-mono font-bold text-sm">TAX INVOICE: {String(inv.document_number)}</div>
-                      <div className="font-mono">Date: {toDisplayDate(String(inv.invoice_date))}</div>
-                    </div>
-                  </div>
 
-                  <div className="grid grid-cols-2 gap-4">
-                    <div>
-                      <div className="font-bold">Buyer / Party</div>
-                      <div className="font-semibold">{String(inv.party_name || '')}</div>
-                      <div>{String(inv.party_address || inv.cust_address || '')}</div>
-                      <div className="font-mono">GSTIN: {String(inv.party_gstin || inv.cust_gstin || '—')}</div>
-                    </div>
-                    <div className="font-mono space-y-0.5 text-right">
-                      <div>Channel: {saleType}</div>
-                      <div>Contract: {String(inv.our_contract_no || '—')}</div>
-                      <div>Lorry Pass: {String(inv.lorry_pass_no || '—')}</div>
-                      <div>WayBill: {String(inv.waybill_no || 'Pending')}</div>
-                    </div>
-                  </div>
+                    <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                      <div className="space-y-0.5">
+                        <div className="font-bold text-[#5A4C60] dark:text-[#C5B9CE]">Buyer / Party</div>
+                        <div className="font-semibold">{String(inv.party_name || '')}</div>
+                        <div>{String(inv.party_address || inv.cust_address || '')}</div>
+                        <div className="font-mono text-[11px]">GSTIN: {String(inv.party_gstin || inv.cust_gstin || '—')}</div>
+                        <div className="font-mono text-[11px]">Buyer State Code: {buyerStateCode}</div>
+                      </div>
 
-                  <div className="border-t border-[#EBDCE2] dark:border-[#2D293E] pt-2 flex justify-between font-mono">
-                    <span>
-                      <FileText className="w-3.5 h-3.5 inline mr-1 text-[#189AB4]" />
-                      {String(inv.quality_name || inv.prod_name || '')} · HSN {String(inv.hsn_code || inv.prod_hsn || '63051040')} · {Number(inv.net_weight_mt || inv.billed_qty_mt || 0).toFixed(3)} MT
-                    </span>
-                    <span className="font-bold text-sm">Total: {formatINR(Number(inv.total_invoice_inr || 0))}</span>
+                      <div className="space-y-0.5">
+                        <div className="font-bold text-[#5A4C60] dark:text-[#C5B9CE]">Shipping / Consignee</div>
+                        <div className="font-semibold">{shippingParty}</div>
+                        <div>{String(inv.shipping_address || inv.party_address || inv.cust_address || '')}</div>
+                        <div className="font-mono text-[11px]">Shipping State Code: {shippingStateCode}</div>
+                        <div className="font-mono text-[11px]">Colour Code / PCSO: {String(inv.colour_code || '—')}</div>
+                      </div>
+
+                      <div className="font-mono text-[11px] space-y-0.5 md:text-right">
+                        <div>Channel: {saleType}</div>
+                        <div>Allocation No: {String(inv.allocation_no || '—')}</div>
+                        <div>Contract: {String(inv.our_contract_no || '—')}</div>
+                        <div>Lorry Pass: {String(inv.lorry_pass_no || '—')}</div>
+                        <div>C.N.: {String(inv.consignment_no || '—')} {inv.consignment_date ? `(${toDisplayDate(String(inv.consignment_date))})` : ''}</div>
+                        <div>AR3/AR4: {String(inv.ar_no || '—')} {inv.ar_date ? `(${toDisplayDate(String(inv.ar_date))})` : ''}</div>
+                        <div>WayBill: {String(inv.waybill_no || 'Pending')}</div>
+                      </div>
+                    </div>
+
+                    <div className="border-t border-b border-[#EBDCE2] dark:border-[#2D293E] py-2.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 font-mono text-[11px]">
+                      <div>
+                        <span className="text-[#6E5F73] block">Quality / HSN</span>
+                        <span className="font-semibold">
+                          <FileText className="w-3.5 h-3.5 inline mr-1 text-[#189AB4]" />
+                          {String(inv.quality_name || inv.prod_name || '')} ({String(inv.hsn_code || inv.prod_hsn || '63051040')})
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-[#6E5F73] block">Packing &amp; Quantity</span>
+                        <span className="font-semibold">
+                          {packingDisplay} · {Number(inv.no_of_unit || 0)} {String(inv.unit_name || 'Bales')}
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-[#6E5F73] block">Weight (Net + P/SHT = Gross)</span>
+                        <span className="font-semibold">
+                          {Number(inv.net_weight_mt || inv.billed_qty_mt || 0).toFixed(3)} + {Number(inv.p_sht_mt || 0).toFixed(3)} ={' '}
+                          {Number(inv.gross_weight_mt || 0).toFixed(3)} M.T.
+                        </span>
+                      </div>
+                      <div>
+                        <span className="text-[#6E5F73] block">Transport &amp; Branding</span>
+                        <span className="font-semibold">
+                          {String(inv.handling_charge_type || '—')} ({formatINR(Number(inv.handling_charge_val || 0))}) · Branding:{' '}
+                          {formatINR(Number(inv.branding_charge_ps || 0))}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="flex flex-wrap items-center justify-between gap-3 font-mono text-[11px]">
+                      <div className="flex flex-wrap gap-4 text-[#5A4C60] dark:text-[#C5B9CE]">
+                        <span>Taxable: {formatINR(Number(inv.taxable_value_inr || 0))}</span>
+                        <span>CGST: {formatINR(Number(inv.cgst_inr || 0))}</span>
+                        <span>SGST: {formatINR(Number(inv.sgst_inr || 0))}</span>
+                        <span>IGST: {formatINR(Number(inv.igst_inr || 0))}</span>
+                        {Number(inv.tcs_amount || 0) > 0 && <span>TCS: {formatINR(Number(inv.tcs_amount || 0))}</span>}
+                      </div>
+                      <div className="font-bold text-sm text-[#E6324B]">Total: {formatINR(Number(inv.total_invoice_inr || 0))}</div>
+                    </div>
                   </div>
-                </div>
-              ))
+                );
+              })
             )}
           </div>
         )}

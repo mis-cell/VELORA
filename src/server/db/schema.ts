@@ -1820,8 +1820,12 @@ export function initializeSchema(): void {
   ensureColumn('sales_invoices', 'broker_gstin', `TEXT`);
   ensureColumn('sales_invoices', 'broker_state_code', `TEXT`);
   ensureColumn('sales_invoices', 'quality_name', `TEXT`);
+  ensureColumn('sales_invoices', 'party_name', `TEXT`);
   ensureColumn('sales_invoices', 'packing_code', `TEXT`);
   ensureColumn('sales_invoices', 'packing_name', `TEXT`);
+  ensureColumn('sales_invoices', 'packing_qty', `REAL NOT NULL DEFAULT 0`);
+  ensureColumn('sales_invoices', 'packing_unit', `TEXT DEFAULT 'Meter'`);
+  ensureColumn('sales_invoices', 'allocation_no', `TEXT`);
   ensureColumn('sales_invoices', 'no_of_unit', `REAL NOT NULL DEFAULT 0`);
   ensureColumn('sales_invoices', 'unit_name', `TEXT DEFAULT 'Bales'`);
   ensureColumn('sales_invoices', 'quantity_myp', `REAL NOT NULL DEFAULT 0`);
