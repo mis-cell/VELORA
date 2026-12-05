@@ -52,10 +52,32 @@ function syncModulesAndDefaultPermissions(): void {
   }
 
   const existingModules = db.prepare(`SELECT code FROM modules`).all() as Array<{ code: string }>;
-  const delMod = db.prepare(`DELETE FROM modules WHERE code = ?`);
-  for (const row of existingModules) {
-    if (!validCodes.has(row.code)) {
-      delMod.run(row.code);
+  const obsoleteCodes = existingModules.map((r) => r.code).filter((code) => !validCodes.has(code));
+  if (obsoleteCodes.length > 0) {
+    const migrateRolePerms = db.prepare(
+      `INSERT OR IGNORE INTO role_permissions (id, role_id, module_code, action, granted, updated_at)
+       SELECT lower(hex(randomblob(16))), role_id, ?, action, granted, updated_at
+       FROM role_permissions WHERE module_code = ?`
+    );
+    const migrateUserPerms = db.prepare(
+      `INSERT OR IGNORE INTO user_permissions (id, user_id, module_code, action, effect, updated_by, updated_at)
+       SELECT lower(hex(randomblob(16))), user_id, ?, action, effect, updated_by, updated_at
+       FROM user_permissions WHERE module_code = ?`
+    );
+    for (const oldCode of obsoleteCodes) {
+      const underscoreIdx = oldCode.indexOf('_');
+      if (underscoreIdx > 0) {
+        const suffix = oldCode.slice(underscoreIdx);
+        const target = ALL_SUBMODULES.find((s) => s.parentCode === 'VELORA' && s.code === `VELORA${suffix}`);
+        if (target) {
+          migrateRolePerms.run(target.code, oldCode);
+          migrateUserPerms.run(target.code, oldCode);
+        }
+      }
+    }
+    const delMod = db.prepare(`DELETE FROM modules WHERE code = ?`);
+    for (const oldCode of obsoleteCodes) {
+      delMod.run(oldCode);
     }
   }
 

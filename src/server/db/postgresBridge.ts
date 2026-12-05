@@ -17,6 +17,8 @@
 import crypto from 'node:crypto';
 import pg from 'pg';
 import { getAllSchemaTables, getDb } from './connection.ts';
+import { initializeSchema } from './schema.ts';
+import { seedEnterpriseDatabase } from './seed.ts';
 
 const { Pool } = pg;
 
@@ -111,6 +113,26 @@ function buildCreateTableSql(tableName: string, cols: TableColumnMeta[]): string
   return `CREATE TABLE IF NOT EXISTS ${quoteIdent(getTargetSchema())}.${quoteIdent(tableName)} (\n${colDefs.join(',\n')}\n);`;
 }
 
+function resolveDefaultForNotNullColumn(col: TableColumnMeta): string | number {
+  const raw = col.dflt_value?.trim();
+  if (raw) {
+    if ((raw.startsWith("'") && raw.endsWith("'")) || (raw.startsWith('"') && raw.endsWith('"'))) {
+      return raw.slice(1, -1).replace(/''/g, "'");
+    }
+    if (/^-?\d+(\.\d+)?$/.test(raw)) {
+      return Number(raw);
+    }
+    if (raw.toLowerCase().includes('datetime')) {
+      return new Date().toISOString().replace('T', ' ').slice(0, 19);
+    }
+  }
+  const upper = (col.type || 'TEXT').toUpperCase();
+  if (upper.includes('INT') || upper.includes('REAL') || upper.includes('DOUBLE') || upper.includes('FLOAT') || upper.includes('NUM')) {
+    return 0;
+  }
+  return '';
+}
+
 async function ensureAllTablesInPostgres(client: pg.PoolClient, tables: string[]): Promise<void> {
   await client.query(`CREATE SCHEMA IF NOT EXISTS ${quoteIdent(getTargetSchema())};`);
   await client.query(`SET search_path TO ${quoteIdent(getTargetSchema())}, public;`);
@@ -118,6 +140,7 @@ async function ensureAllTablesInPostgres(client: pg.PoolClient, tables: string[]
   for (const tableName of tables) {
     const cols = getTableColumns(tableName);
     if (cols.length === 0) continue;
+    const quotedTable = `${quoteIdent(getTargetSchema())}.${quoteIdent(tableName)}`;
     await client.query(buildCreateTableSql(tableName, cols));
 
     // Add any new columns that might not yet exist on an existing PostgreSQL table
@@ -129,8 +152,14 @@ async function ensureAllTablesInPostgres(client: pg.PoolClient, tables: string[]
     for (const c of cols) {
       if (!existingColSet.has(c.name)) {
         await client.query(
-          `ALTER TABLE ${quoteIdent(getTargetSchema())}.${quoteIdent(tableName)} ADD COLUMN ${quoteIdent(c.name)} ${mapSqliteTypeToPg(c.type)};`
+          `ALTER TABLE ${quotedTable} ADD COLUMN ${quoteIdent(c.name)} ${mapSqliteTypeToPg(c.type)};`
         );
+        if (c.notnull === 1) {
+          await client.query(
+            `UPDATE ${quotedTable} SET ${quoteIdent(c.name)} = $1 WHERE ${quoteIdent(c.name)} IS NULL;`,
+            [resolveDefaultForNotNullColumn(c)]
+          );
+        }
       }
     }
   }
@@ -196,7 +225,9 @@ async function hydrateSqliteFromPostgres(client: pg.PoolClient, tables: string[]
         for (const pgRow of res.rows) {
           const vals = cols.map((c) => {
             const v = pgRow[c.name];
-            if (v === undefined || v === null) return null;
+            if (v === undefined || v === null) {
+              return c.notnull === 1 ? resolveDefaultForNotNullColumn(c) : null;
+            }
             if (typeof v === 'boolean') return v ? 1 : 0;
             if (typeof v === 'bigint') return Number(v);
             if (c.type.toUpperCase().includes('INT') && typeof v === 'string' && /^-?\d+$/.test(v)) {
@@ -295,6 +326,8 @@ export async function initializePostgresBridge(): Promise<PostgresBridgeStatus> 
 
     if (existingUsers > 0) {
       await hydrateSqliteFromPostgres(client, tables);
+      initializeSchema();
+      seedEnterpriseDatabase();
       console.log(
         `[Velora PostgreSQL] Hydrated ${tables.length} tables from isolated database "sale" (schema "${getTargetSchema()}").`
       );
