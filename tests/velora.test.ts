@@ -152,8 +152,9 @@ async function run() {
     assert.ok(fc.paymentRisks.length > 0);
   });
 
-  // 8. Live Express API End-to-End: Default Admin Login, App Config, Bale Auto-Calc, & 2026 PDLSC Dispatch Gate
+  // 8. Live Express API End-to-End: Default Admin Login, Cookie Refresh Persistence, App Config, Bale Auto-Calc, & 2026 PDLSC Dispatch Gate
   const app = express();
+  app.set('trust proxy', 1);
   app.use(express.json());
   app.use('/api/v1/auth', authRouter);
   app.use('/api/v1/admin', adminRouter);
@@ -178,10 +179,76 @@ async function run() {
         }),
       });
       assert.equal(loginRes.status, 200);
+      const setCookieHeader = loginRes.headers.get('set-cookie') || '';
+      assert.ok(setCookieHeader.includes('velora_session='), 'Login should set velora_session cookie');
+      assert.ok(setCookieHeader.includes('Max-Age=900'), 'Session cookie should have 15-minute (900s) Max-Age');
+      assert.ok(setCookieHeader.includes('HttpOnly'), 'Session cookie must be HttpOnly');
       const body = (await loginRes.json()) as { token: string; user: { role_code: string } };
       assert.ok(body.token);
       assert.equal(body.user.role_code, 'SUPER_ADMIN');
       token = body.token;
+    });
+
+    await test('Session cookie persists across refresh (/auth/me), enforces CSRF, and revokes on logout', async () => {
+      const httpsLoginRes = await fetch(`${baseUrl}/auth/login`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-Forwarded-Proto': 'https',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+        body: JSON.stringify({ identifier: 'Admin', password: 'Admin@1234', rememberMe: false }),
+      });
+      assert.equal(httpsLoginRes.status, 200);
+      const httpsCookieHeader = httpsLoginRes.headers.get('set-cookie') || '';
+      assert.ok(httpsCookieHeader.includes('Secure'), 'HTTPS cookie must include Secure');
+      assert.ok(httpsCookieHeader.includes('SameSite=None'), 'HTTPS iframe cookie must include SameSite=None');
+      assert.ok(httpsCookieHeader.includes('Partitioned'), 'HTTPS iframe cookie must include Partitioned');
+      const cookiePair = httpsCookieHeader.split(';')[0];
+
+      // Simulate browser refresh: call /auth/me with cookie only (no Authorization header)
+      const meRes = await fetch(`${baseUrl}/auth/me`, {
+        headers: { Cookie: cookiePair, 'X-Forwarded-Proto': 'https' },
+      });
+      assert.equal(meRes.status, 200);
+      const meBody = (await meRes.json()) as { user: { username: string } };
+      assert.equal(meBody.user.username, 'admin');
+      assert.ok((meRes.headers.get('set-cookie') || '').includes('Max-Age=900'), 'Sliding refresh resets 900s cookie TTL');
+
+      // CSRF protection: cookie-authenticated mutating request without X-Requested-With or Origin fails
+      const noCsrfLogout = await fetch(`${baseUrl}/auth/logout`, {
+        method: 'POST',
+        headers: { Cookie: cookiePair },
+      });
+      assert.equal(noCsrfLogout.status, 403);
+
+      // Cross-origin mutating request fails
+      const crossOriginLogout = await fetch(`${baseUrl}/auth/logout`, {
+        method: 'POST',
+        headers: {
+          Cookie: cookiePair,
+          Origin: 'https://evil.example.com',
+          'X-Requested-With': 'XMLHttpRequest',
+        },
+      });
+      assert.equal(crossOriginLogout.status, 403);
+
+      // Valid logout clears cookie and revokes session
+      const validLogout = await fetch(`${baseUrl}/auth/logout`, {
+        method: 'POST',
+        headers: {
+          Cookie: cookiePair,
+          'X-Requested-With': 'XMLHttpRequest',
+          'X-Forwarded-Proto': 'https',
+        },
+      });
+      assert.equal(validLogout.status, 200);
+      assert.ok((validLogout.headers.get('set-cookie') || '').includes('Max-Age=0'));
+
+      const afterLogoutMe = await fetch(`${baseUrl}/auth/me`, {
+        headers: { Cookie: cookiePair },
+      });
+      assert.equal(afterLogoutMe.status, 401);
     });
 
     const mavericRequest = (route: string, method = 'GET', payload?: unknown) =>

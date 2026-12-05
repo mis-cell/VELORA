@@ -183,12 +183,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setNeedsBootstrap(status.needsBootstrap);
       setBrandName(status.brandName || 'Velora');
       setVersion(status.version || '2.0.0');
+      if (!status.needsBootstrap) {
+        try {
+          const meData = await apiGet<AuthResponse>('/auth/me', undefined, { suppressUnauthorized: true });
+          await applyAuthPayload(meData);
+        } catch {
+          // Not authenticated or 15-minute session expired
+        }
+      }
     } catch {
       // Keep default
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [applyAuthPayload]);
 
   useEffect(() => {
     setUnauthorizedHandler(() => {
@@ -200,11 +208,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     void checkBootstrap();
   }, [checkBootstrap, notify]);
 
-  // Enforce 15-minute inactivity session timeout on the client
+  // Enforce 15-minute inactivity session timeout on client & keep server session alive on activity
   useEffect(() => {
     if (!user) return;
     const SESSION_TIMEOUT_MS = 15 * 60 * 1000;
+    const SERVER_KEEPALIVE_MS = 2 * 60 * 1000;
     let lastActivityAt = Date.now();
+    let lastKeepaliveAt = Date.now();
     let timerId: number | null = null;
 
     const expireSession = () => {
@@ -223,6 +233,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       timerId = window.setTimeout(expireSession, remaining);
     };
 
+    const pingServerSession = (now: number) => {
+      if (now - lastKeepaliveAt >= SERVER_KEEPALIVE_MS) {
+        lastKeepaliveAt = now;
+        void apiGet('/auth/me').catch(() => {
+          // Handled by unauthorized handler if session expired/revoked
+        });
+      }
+    };
+
     const markActivity = () => {
       const now = Date.now();
       if (now - lastActivityAt >= SESSION_TIMEOUT_MS) {
@@ -232,15 +251,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (now - lastActivityAt >= 1000) {
         lastActivityAt = now;
         scheduleTimer();
+        pingServerSession(now);
       }
     };
 
     const handleVisibility = () => {
       if (document.visibilityState === 'visible') {
-        if (Date.now() - lastActivityAt >= SESSION_TIMEOUT_MS) {
+        const now = Date.now();
+        if (now - lastActivityAt >= SESSION_TIMEOUT_MS) {
           expireSession();
         } else {
           scheduleTimer();
+          pingServerSession(now);
         }
       }
     };

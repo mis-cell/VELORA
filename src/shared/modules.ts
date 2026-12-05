@@ -74,27 +74,27 @@ export const MODULE_TREE: ModuleGroupDef[] = [
     sectionLabel: 'Transactions',
     icon: 'FileSpreadsheet',
     submodules: [
-      { code: 'MAVERIC_ALLOCATION', name: 'Sales Allocation Entry', parentCode: 'MAVERIC', route: '/maveric/sales-allocation', requirements: [36], description: 'Sales Allocation Entry (G/26-27/...) with F11 Broker, Buyer, Quality & Packing lookup.' },
-      { code: 'MAVERIC_CONTRACT', name: 'Sales Contract Entry', parentCode: 'MAVERIC', route: '/maveric/sales-contract', requirements: [36, 41], description: 'Sales Contract Entry (C/26-27/...) linked to Allocation No. (F11) and Packing (F11).' },
-      { code: 'MAVERIC_PROFORMA', name: 'Proforma Invoice', parentCode: 'MAVERIC', route: '/maveric/proforma-invoice', requirements: [87], description: 'Proforma Invoice Cum Delivery Instruction (Lorry Pass) (H/26-27/...).' },
-      { code: 'MAVERIC_PROFORMA_PRINT', name: 'ProformaInvoice Print', parentCode: 'MAVERIC', route: '/maveric/proforma-print', requirements: [87], description: 'Print and export Proforma Invoice Cum Delivery Instruction (Lorry Pass).' },
-      { code: 'MAVERIC_TAX_INVOICE', name: 'Tax Invoice Entry', parentCode: 'MAVERIC', route: '/maveric/tax-invoice', requirements: [87, 88, 89], description: 'Tax Invoice Entry for Local, Government and Export sales with F11 lookups and GST.' },
-      { code: 'MAVERIC_WAYBILL', name: 'e-Way Bill', parentCode: 'MAVERIC', route: '/maveric/waybill', requirements: [89], description: 'WayBill Entry and Tax Invoice WayBill register.' },
-      { code: 'MAVERIC_CONTRACT_UPLOAD', name: 'ContractUpload', parentCode: 'MAVERIC', route: '/maveric/contract-upload', requirements: [36], description: 'Batch CSV / spreadsheet Sales Contract upload and validation.' },
-      { code: 'MAVERIC_PCSO_ENTRY', name: 'PCSO Order Entry', parentCode: 'MAVERIC', route: '/maveric/pcso-order', requirements: [101], description: 'PCSO Order Entry with Quality (F11), Quality Type A/B, Delivery Mode & Marka.' },
-      { code: 'MAVERIC_IW_ENTRY', name: 'IW Entry', parentCode: 'MAVERIC', route: '/maveric/iw-entry', requirements: [87, 102], description: 'IW Entry register filtered by Tax Invoice Date range and IW No.' },
-      { code: 'MAVERIC_CONTAINER_RENT', name: 'Container Rent Entry', parentCode: 'MAVERIC', route: '/maveric/container-rent', requirements: [102, 107], description: 'Export Container Rent Entry by IW No. (F11) with Cont Reverse tracking.' },
-      { code: 'MAVERIC_FREIGHT', name: 'Freight Entry', parentCode: 'MAVERIC', route: '/maveric/freight-entry', requirements: [83, 102], description: 'IW Freight Entry with HSN lines, CGST/SGST calculation and Reverse Value.' },
-      { code: 'MAVERIC_JC_TDS', name: 'TDS Receive Enrty(GSTR 7)', parentCode: 'MAVERIC', route: '/maveric/jc-tds', requirements: [87, 101], description: 'JC TDS (GSTR7) Received Entry by GSTN, Year and Month.' },
-      { code: 'MAVERIC_EXPORT_ARN', name: 'Export ARN NO Entry', parentCode: 'MAVERIC', route: '/maveric/export-arn', requirements: [102], description: 'Export LUT / ARN No. and Effective Date master entry.' },
-      { code: 'MAVERIC_INV_PRINT_TXT', name: 'Tax Invoice Print', parentCode: 'MAVERIC', route: '/maveric/invoice-print-txt', requirements: [87], description: 'Tax Invoice Print to formatted .TXT view/download by invoice range.' },
-      { code: 'MAVERIC_INV_DELETE', name: 'Tax Invoice Delete', parentCode: 'MAVERIC', route: '/maveric/invoice-delete', requirements: [87], description: 'Tax Invoice Delete with mandatory 200-character audit remarks.' },
-      { code: 'MAVERIC_PACK_STOCK', name: 'Pack Stock Entry', parentCode: 'MAVERIC', route: '/maveric/pack-stock', requirements: [53, 55], description: 'Daily Pack Stock Entry by Quality Group, Quality (F11), Packing (F11) & MYP.' },
-      { code: 'MAVERIC_PROCESS_IRN', name: 'Process IRN', parentCode: 'MAVERIC', route: '/maveric/process-irn', requirements: [89], description: 'Record portal-issued IRNs against tax invoices and export the register.' },
-      { code: 'MAVERIC_PROCESS_MISC_IRN', name: 'Process Misc IRN', parentCode: 'MAVERIC', route: '/maveric/process-misc-irn', requirements: [89], description: 'Record portal-issued IRNs against miscellaneous sales invoices.' },
-      { code: 'MAVERIC_PROCESS_CDN_IRN', name: 'Process Debit / Credit Note IRN', parentCode: 'MAVERIC', route: '/maveric/process-cdn-irn', requirements: [89, 95], description: 'Record portal-issued IRNs against debit and credit notes.' },
-      { code: 'MAVERIC_APPLY_TDS_TCS', name: 'Apply TDS / TCS', parentCode: 'MAVERIC', route: '/maveric/apply-tds-tcs', requirements: [87], description: 'Buyer List cumulative sale threshold and TCS / TDS / None assignment.' },
-      { code: 'MAVERIC_INV_PRINT_WIN', name: 'Tax Invoice Print Win', parentCode: 'MAVERIC', route: '/maveric/invoice-print-win', requirements: [87], description: 'Multi-copy Tax Invoice Print Win (6 copy types & invoice number range).' },
+      { code: 'MAVERIC_ALLOCATION', name: 'Sales Allocation Entry', parentCode: 'MAVERIC', route: '/velora/sales-allocation', requirements: [36], description: 'Sales Allocation Entry (G/26-27/...) with F11 Broker, Buyer, Quality & Packing lookup.' },
+      { code: 'MAVERIC_CONTRACT', name: 'Sales Contract Entry', parentCode: 'MAVERIC', route: '/velora/sales-contract', requirements: [36, 41], description: 'Sales Contract Entry (C/26-27/...) linked to Allocation No. (F11) and Packing (F11).' },
+      { code: 'MAVERIC_PROFORMA', name: 'Proforma Invoice', parentCode: 'MAVERIC', route: '/velora/proforma-invoice', requirements: [87], description: 'Proforma Invoice Cum Delivery Instruction (Lorry Pass) (H/26-27/...).' },
+      { code: 'MAVERIC_PROFORMA_PRINT', name: 'ProformaInvoice Print', parentCode: 'MAVERIC', route: '/velora/proforma-print', requirements: [87], description: 'Print and export Proforma Invoice Cum Delivery Instruction (Lorry Pass).' },
+      { code: 'MAVERIC_TAX_INVOICE', name: 'Tax Invoice Entry', parentCode: 'MAVERIC', route: '/velora/tax-invoice', requirements: [87, 88, 89], description: 'Tax Invoice Entry for Local, Government and Export sales with F11 lookups and GST.' },
+      { code: 'MAVERIC_WAYBILL', name: 'e-Way Bill', parentCode: 'MAVERIC', route: '/velora/waybill', requirements: [89], description: 'WayBill Entry and Tax Invoice WayBill register.' },
+      { code: 'MAVERIC_CONTRACT_UPLOAD', name: 'ContractUpload', parentCode: 'MAVERIC', route: '/velora/contract-upload', requirements: [36], description: 'Batch CSV / spreadsheet Sales Contract upload and validation.' },
+      { code: 'MAVERIC_PCSO_ENTRY', name: 'PCSO Order Entry', parentCode: 'MAVERIC', route: '/velora/pcso-order', requirements: [101], description: 'PCSO Order Entry with Quality (F11), Quality Type A/B, Delivery Mode & Marka.' },
+      { code: 'MAVERIC_IW_ENTRY', name: 'IW Entry', parentCode: 'MAVERIC', route: '/velora/iw-entry', requirements: [87, 102], description: 'IW Entry register filtered by Tax Invoice Date range and IW No.' },
+      { code: 'MAVERIC_CONTAINER_RENT', name: 'Container Rent Entry', parentCode: 'MAVERIC', route: '/velora/container-rent', requirements: [102, 107], description: 'Export Container Rent Entry by IW No. (F11) with Cont Reverse tracking.' },
+      { code: 'MAVERIC_FREIGHT', name: 'Freight Entry', parentCode: 'MAVERIC', route: '/velora/freight-entry', requirements: [83, 102], description: 'IW Freight Entry with HSN lines, CGST/SGST calculation and Reverse Value.' },
+      { code: 'MAVERIC_JC_TDS', name: 'TDS Receive Enrty(GSTR 7)', parentCode: 'MAVERIC', route: '/velora/jc-tds', requirements: [87, 101], description: 'JC TDS (GSTR7) Received Entry by GSTN, Year and Month.' },
+      { code: 'MAVERIC_EXPORT_ARN', name: 'Export ARN NO Entry', parentCode: 'MAVERIC', route: '/velora/export-arn', requirements: [102], description: 'Export LUT / ARN No. and Effective Date master entry.' },
+      { code: 'MAVERIC_INV_PRINT_TXT', name: 'Tax Invoice Print', parentCode: 'MAVERIC', route: '/velora/invoice-print-txt', requirements: [87], description: 'Tax Invoice Print to formatted .TXT view/download by invoice range.' },
+      { code: 'MAVERIC_INV_DELETE', name: 'Tax Invoice Delete', parentCode: 'MAVERIC', route: '/velora/invoice-delete', requirements: [87], description: 'Tax Invoice Delete with mandatory 200-character audit remarks.' },
+      { code: 'MAVERIC_PACK_STOCK', name: 'Pack Stock Entry', parentCode: 'MAVERIC', route: '/velora/pack-stock', requirements: [53, 55], description: 'Daily Pack Stock Entry by Quality Group, Quality (F11), Packing (F11) & MYP.' },
+      { code: 'MAVERIC_PROCESS_IRN', name: 'Process IRN', parentCode: 'MAVERIC', route: '/velora/process-irn', requirements: [89], description: 'Record portal-issued IRNs against tax invoices and export the register.' },
+      { code: 'MAVERIC_PROCESS_MISC_IRN', name: 'Process Misc IRN', parentCode: 'MAVERIC', route: '/velora/process-misc-irn', requirements: [89], description: 'Record portal-issued IRNs against miscellaneous sales invoices.' },
+      { code: 'MAVERIC_PROCESS_CDN_IRN', name: 'Process Debit / Credit Note IRN', parentCode: 'MAVERIC', route: '/velora/process-cdn-irn', requirements: [89, 95], description: 'Record portal-issued IRNs against debit and credit notes.' },
+      { code: 'MAVERIC_APPLY_TDS_TCS', name: 'Apply TDS / TCS', parentCode: 'MAVERIC', route: '/velora/apply-tds-tcs', requirements: [87], description: 'Buyer List cumulative sale threshold and TCS / TDS / None assignment.' },
+      { code: 'MAVERIC_INV_PRINT_WIN', name: 'Tax Invoice Print Win', parentCode: 'MAVERIC', route: '/velora/invoice-print-win', requirements: [87], description: 'Multi-copy Tax Invoice Print Win (6 copy types & invoice number range).' },
     ],
   },
   {
@@ -251,5 +251,6 @@ export function getSubmoduleByCode(code: string): SubmoduleDef | undefined {
 }
 
 export function getSubmoduleByRoute(route: string): SubmoduleDef | undefined {
-  return ALL_SUBMODULES.find((s) => s.route === route);
+  const normalized = route.replace(/^\/maveric\//, '/velora/');
+  return ALL_SUBMODULES.find((s) => s.route === normalized);
 }

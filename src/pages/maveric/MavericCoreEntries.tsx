@@ -3262,7 +3262,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: MavericPageProps) {
               </button>
               <button
                 type="button"
-                onClick={() => onNavigate('/maveric/invoice-delete')}
+                onClick={() => onNavigate('/velora/invoice-delete')}
                 className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-rose-300 dark:border-rose-800 text-rose-700 dark:text-rose-300 text-xs font-semibold"
               >
                 <Trash2 className="w-3.5 h-3.5" /> Delete Screen

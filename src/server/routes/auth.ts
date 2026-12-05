@@ -4,6 +4,7 @@ import { z } from 'zod';
 import { getDb, runInTransaction } from '../db/connection.ts';
 import {
   checkLoginRateLimit,
+  clearSessionCookie,
   generateOpaqueToken,
   getSessionTimeoutMs,
   getUserScopes,
@@ -11,6 +12,7 @@ import {
   hashToken,
   requireAuth,
   resolveUserPermissions,
+  setSessionCookie,
   validatePasswordStrength,
   verifyPassword,
   writeAuditLog,
@@ -175,6 +177,7 @@ authRouter.post('/bootstrap-admin', (req: VeloraRequest, res) => {
       requestId: req.requestId,
     });
 
+    setSessionCookie(req, res, session.rawToken, getSessionTimeoutMs());
     res.status(201).json({
       token: session.rawToken,
       expiresAt: session.expiresAt,
@@ -307,6 +310,7 @@ authRouter.post('/login', (req: VeloraRequest, res) => {
     requestId: req.requestId,
   });
 
+  setSessionCookie(req, res, session.rawToken, getSessionTimeoutMs());
   res.json({
     token: session.rawToken,
     expiresAt: session.expiresAt,
@@ -343,6 +347,7 @@ authRouter.post('/logout', requireAuth, (req: VeloraRequest, res) => {
     ipAddress: req.ip,
     requestId: req.requestId,
   });
+  clearSessionCookie(req, res);
   res.json({ ok: true });
 });
 

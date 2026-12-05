@@ -126,6 +126,7 @@ export function createVeloraApp() {
   // Mount Versioned REST API Routers
   app.use('/api/v1/auth', authRouter);
   app.use('/api/v1/admin', adminRouter);
+  app.use('/api/v1/velora', mavericRouter);
   app.use('/api/v1/maveric', mavericRouter);
   app.use('/api/v1', erpRouter);
 
@@ -138,15 +139,52 @@ export function createVeloraApp() {
   return app;
 }
 
+function resolveServerBinding(): { port: number; host: string } {
+  const args = process.argv.slice(2);
+  let cliPort: number | undefined;
+  let cliHost: string | undefined;
+
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    if (arg === '--port' && args[i + 1]) {
+      cliPort = Number(args[i + 1]);
+      i += 1;
+    } else if (arg.startsWith('--port=')) {
+      cliPort = Number(arg.slice('--port='.length));
+    } else if (arg === '--host' && args[i + 1]) {
+      cliHost = args[i + 1];
+      i += 1;
+    } else if (arg.startsWith('--host=')) {
+      cliHost = arg.slice('--host='.length);
+    }
+  }
+
+  const envPort = Number(process.env.PORT);
+  const isProd = process.env.NODE_ENV === 'production';
+  const port =
+    Number.isFinite(cliPort) && (cliPort as number) > 0
+      ? (cliPort as number)
+      : !isProd
+        ? 3000
+        : Number.isFinite(envPort) && envPort > 0
+          ? envPort
+          : 3000;
+
+  return { port, host: cliHost || '0.0.0.0' };
+}
+
 async function startServer() {
   await initializePostgresBridge();
   const app = createVeloraApp();
   const isProd = process.env.NODE_ENV === 'production';
-  const port = Number(process.env.PORT) || 3000;
+  const { port, host } = resolveServerBinding();
 
   if (!isProd) {
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: process.env.DISABLE_HMR === 'true' ? false : undefined,
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);
@@ -163,8 +201,8 @@ async function startServer() {
     });
   }
 
-  const server = app.listen(port, '0.0.0.0', () => {
-    console.log(`Velora Enterprise ERP (Bally Jute Company Limited) listening on http://0.0.0.0:${port}`);
+  const server = app.listen(port, host, () => {
+    console.log(`Velora Enterprise ERP (Bally Jute Company Limited) listening on http://${host}:${port}`);
   });
 
   const shutdown = () => {

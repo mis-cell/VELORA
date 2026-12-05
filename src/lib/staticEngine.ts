@@ -729,7 +729,7 @@ function buildAuthResponse(st: StaticState, user: StaticUser) {
   const perms = user.role_code === 'SUPER_ADMIN' ? buildFullAdminPerms() : st.rolePermissions[user.role_id] || buildFullAdminPerms();
   return {
     token: `velora-static-${user.id}-${Date.now()}`,
-    expiresAt: new Date(Date.now() + 12 * 3600 * 1000).toISOString(),
+    expiresAt: new Date(Date.now() + 15 * 60 * 1000).toISOString(),
     user: {
       id: user.id,
       employee_code: user.employee_code,

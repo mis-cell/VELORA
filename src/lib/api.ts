@@ -46,13 +46,19 @@ async function runStatic<T>(method: string, path: string, body?: unknown): Promi
   }
 }
 
-async function request<T>(method: string, path: string, body?: unknown): Promise<T> {
+async function request<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  options?: { suppressUnauthorized?: boolean }
+): Promise<T> {
   if (staticMode) {
     return runStatic<T>(method, path, body);
   }
 
   const headers: Record<string, string> = {
     Accept: 'application/json',
+    'X-Requested-With': 'XMLHttpRequest',
   };
   if (body !== undefined) {
     headers['Content-Type'] = 'application/json';
@@ -64,6 +70,7 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   const res = await fetch(path.startsWith('/api') ? path : `/api/v1${path}`, {
     method,
     headers,
+    credentials: 'same-origin',
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
 
@@ -82,7 +89,12 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
   const data = contentType.includes('application/json') ? await res.json().catch(() => ({})) : {};
 
   if (!res.ok) {
-    if (res.status === 401 && unauthorizedHandler && !path.includes('/auth/login')) {
+    if (
+      res.status === 401 &&
+      unauthorizedHandler &&
+      !path.includes('/auth/login') &&
+      !options?.suppressUnauthorized
+    ) {
       unauthorizedHandler();
     }
     const message =
@@ -97,7 +109,8 @@ async function request<T>(method: string, path: string, body?: unknown): Promise
 
 export function apiGet<T>(
   path: string,
-  params?: Record<string, string | number | undefined | null>
+  params?: Record<string, string | number | undefined | null>,
+  options?: { suppressUnauthorized?: boolean }
 ): Promise<T> {
   let url = path;
   if (params) {
@@ -108,7 +121,7 @@ export function apiGet<T>(
     const qStr = qs.toString();
     if (qStr) url += (url.includes('?') ? '&' : '?') + qStr;
   }
-  return request<T>('GET', url);
+  return request<T>('GET', url, undefined, options);
 }
 
 export function apiPost<T>(path: string, body?: unknown): Promise<T> {

@@ -28,11 +28,72 @@ export interface VeloraRequest extends Request {
 }
 
 export const DEFAULT_SESSION_TIMEOUT_MINUTES = 15;
+export const SESSION_COOKIE_NAME = 'velora_session';
 
 export function getSessionTimeoutMs(): number {
   const configured = Number(process.env.SESSION_TIMEOUT_MINUTES);
   const minutes = Number.isFinite(configured) && configured > 0 ? configured : DEFAULT_SESSION_TIMEOUT_MINUTES;
   return minutes * 60 * 1000;
+}
+
+function isHttpsRequest(req: Request): boolean {
+  if (req.secure) return true;
+  const proto = String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim().toLowerCase();
+  if (proto === 'https') return true;
+  const origin = String(req.headers.origin || '').trim().toLowerCase();
+  const referer = String(req.headers.referer || '').trim().toLowerCase();
+  return origin.startsWith('https://') || referer.startsWith('https://');
+}
+
+export function setSessionCookie(req: Request, res: Response, rawToken: string, maxAgeMs = getSessionTimeoutMs()): void {
+  const maxAgeSec = Math.max(1, Math.floor(maxAgeMs / 1000));
+  const attrs = [
+    `${SESSION_COOKIE_NAME}=${encodeURIComponent(rawToken)}`,
+    'Path=/',
+    `Max-Age=${maxAgeSec}`,
+    'HttpOnly',
+  ];
+  if (isHttpsRequest(req)) {
+    attrs.push('Secure', 'SameSite=None', 'Partitioned');
+  } else {
+    attrs.push('SameSite=Lax');
+  }
+  res.append('Set-Cookie', attrs.join('; '));
+}
+
+export function clearSessionCookie(req: Request, res: Response): void {
+  const attrs = [
+    `${SESSION_COOKIE_NAME}=`,
+    'Path=/',
+    'Max-Age=0',
+    'HttpOnly',
+  ];
+  if (isHttpsRequest(req)) {
+    attrs.push('Secure', 'SameSite=None', 'Partitioned');
+  } else {
+    attrs.push('SameSite=Lax');
+  }
+  res.append('Set-Cookie', attrs.join('; '));
+}
+
+function readSessionCookie(req: Request): string | null {
+  const raw = req.headers.cookie;
+  if (!raw) return null;
+  for (const part of raw.split(';')) {
+    const eqIdx = part.indexOf('=');
+    if (eqIdx === -1) continue;
+    const key = part.slice(0, eqIdx).trim();
+    if (key === SESSION_COOKIE_NAME) {
+      const val = part.slice(eqIdx + 1).trim();
+      if (!val) return null;
+      try {
+        return decodeURIComponent(val);
+      } catch {
+        return val;
+      }
+    }
+  }
+  return null;
 }
 
 // In-memory login rate limiter (per IP + username)
@@ -217,15 +278,44 @@ export function requestIdMiddleware(req: VeloraRequest, res: Response, next: Nex
 
 export function requireAuth(req: VeloraRequest, res: Response, next: NextFunction): void {
   const authHeader = req.headers.authorization;
-  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+  let rawToken: string | null = null;
+  let authViaCookie = false;
+
+  if (authHeader && authHeader.startsWith('Bearer ')) {
+    rawToken = authHeader.slice('Bearer '.length).trim() || null;
+  } else {
+    rawToken = readSessionCookie(req);
+    authViaCookie = Boolean(rawToken);
+  }
+
+  if (!rawToken) {
     res.status(401).json({ error: 'Authentication required. Please sign in to VELORA.' });
     return;
   }
 
-  const rawToken = authHeader.slice('Bearer '.length).trim();
-  if (!rawToken) {
-    res.status(401).json({ error: 'Invalid session token.' });
-    return;
+  // CSRF check for cookie-authenticated mutating requests
+  if (authViaCookie && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method.toUpperCase())) {
+    const origin = req.headers.origin;
+    if (origin) {
+      try {
+        const originHost = new URL(origin).host.toLowerCase();
+        const expectedHost = String(req.headers['x-forwarded-host'] || req.headers.host || '')
+          .split(',')[0]
+          .trim()
+          .toLowerCase();
+        if (expectedHost && originHost !== expectedHost) {
+          res.status(403).json({ error: 'Cross-origin request rejected.' });
+          return;
+        }
+      } catch {
+        res.status(403).json({ error: 'Invalid request origin.' });
+        return;
+      }
+    }
+    if (req.headers['x-requested-with'] !== 'XMLHttpRequest' && !origin) {
+      res.status(403).json({ error: 'Missing CSRF validation header.' });
+      return;
+    }
   }
 
   const tokenHash = hashToken(rawToken);
@@ -246,16 +336,19 @@ export function requireAuth(req: VeloraRequest, res: Response, next: NextFunctio
     .get(tokenHash) as Record<string, unknown> | undefined;
 
   if (!row) {
+    if (authViaCookie) clearSessionCookie(req, res);
     res.status(401).json({ error: 'Session not found or expired.' });
     return;
   }
 
   if (row.revoked_at) {
+    if (authViaCookie) clearSessionCookie(req, res);
     res.status(401).json({ error: 'Session has been revoked by an administrator.' });
     return;
   }
 
   if (new Date(String(row.expires_at)).getTime() < Date.now()) {
+    if (authViaCookie) clearSessionCookie(req, res);
     res.status(401).json({ error: 'Session expired. Please sign in again.' });
     return;
   }
@@ -277,11 +370,15 @@ export function requireAuth(req: VeloraRequest, res: Response, next: NextFunctio
   const scopes = getUserScopes(userId, isSuperAdmin);
   const permissions = resolveUserPermissions(userId, roleId, roleCode);
 
-  const nextExpiresAt = new Date(Date.now() + getSessionTimeoutMs()).toISOString();
+  const timeoutMs = getSessionTimeoutMs();
+  const nextExpiresAt = new Date(Date.now() + timeoutMs).toISOString();
   db.prepare(`UPDATE user_sessions SET last_seen_at = datetime('now'), expires_at = ? WHERE id = ?`).run(
     nextExpiresAt,
     String(row.session_id)
   );
+  if (authViaCookie) {
+    setSessionCookie(req, res, rawToken, timeoutMs);
+  }
 
   req.user = {
     id: userId,

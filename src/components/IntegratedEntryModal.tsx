@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { AlertTriangle, RotateCcw, Save, X } from 'lucide-react';
+import { AlertTriangle, Maximize2, Minimize2, RotateCcw, Save, X } from 'lucide-react';
 
 export interface IntegratedEntryModalProps {
   open?: boolean;
@@ -18,6 +18,7 @@ export interface IntegratedEntryModalProps {
   allowSaveNew?: boolean;
   allowDraft?: boolean;
   maxWidthClass?: string;
+  defaultFullScreen?: boolean;
   children: React.ReactNode;
 }
 
@@ -37,10 +38,12 @@ export function IntegratedEntryModal({
   saveLabel,
   allowSaveNew = true,
   allowDraft = false,
-  maxWidthClass = 'max-w-4xl',
+  maxWidthClass = 'max-w-7xl',
+  defaultFullScreen = true,
   children,
 }: IntegratedEntryModalProps) {
   const [showDiscardAlert, setShowDiscardAlert] = useState(false);
+  const [isFullScreen, setIsFullScreen] = useState(defaultFullScreen);
 
   const shouldRender = open !== undefined ? open : isOpen !== undefined ? isOpen : true;
   if (!shouldRender) return null;
@@ -54,12 +57,20 @@ export function IntegratedEntryModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-black/60 flex items-start justify-center p-2 sm:p-4 md:p-6 no-print backdrop-blur-xs animate-in fade-in duration-150">
+    <div
+      className={`fixed inset-0 z-50 bg-black/60 no-print backdrop-blur-xs animate-in fade-in duration-150 ${
+        isFullScreen ? 'flex flex-col p-0' : 'overflow-y-auto flex items-start justify-center p-2 sm:p-4 md:p-6'
+      }`}
+    >
       <div
-        className={`w-full ${maxWidthClass} my-auto bg-white dark:bg-[#1A1824] rounded-2xl shadow-2xl border border-[#EBDCE2] dark:border-[#2D293E] flex flex-col max-h-[92vh] overflow-hidden`}
+        className={`w-full bg-white dark:bg-[#1A1824] flex flex-col overflow-hidden ${
+          isFullScreen
+            ? 'h-full w-full rounded-none border-0 shadow-none'
+            : `${maxWidthClass} my-auto rounded-2xl shadow-2xl border border-[#EBDCE2] dark:border-[#2D293E] max-h-[94vh]`
+        }`}
       >
         {/* Header */}
-        <div className="px-5 py-4 border-b border-[#EBDCE2] dark:border-[#2D293E] flex items-center justify-between shrink-0 bg-[#FAF0F3]/60 dark:bg-[#171520]/80">
+        <div className="px-5 sm:px-7 py-3.5 border-b border-[#EBDCE2] dark:border-[#2D293E] flex items-center justify-between shrink-0 bg-[#FAF0F3]/60 dark:bg-[#171520]/80">
           <div>
             <div className="flex items-center gap-2">
               <span
@@ -79,19 +90,30 @@ export function IntegratedEntryModal({
               <p className="text-xs text-[#6E5F73] dark:text-[#A99BB0] mt-0.5">{subtitle}</p>
             )}
           </div>
-          <button
-            type="button"
-            onClick={handleRequestClose}
-            className="p-1.5 rounded-lg text-[#8E7E94] hover:text-[#1F1926] dark:hover:text-white hover:bg-white dark:hover:bg-[#252134] transition-colors cursor-pointer"
-            title="Close form and return to dashboard"
-          >
-            <X className="w-5 h-5" />
-          </button>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={() => setIsFullScreen((prev) => !prev)}
+              className="p-1.5 rounded-lg text-[#8E7E94] hover:text-[#1F1926] dark:hover:text-white hover:bg-white dark:hover:bg-[#252134] transition-colors cursor-pointer"
+              title={isFullScreen ? 'Exit full screen' : 'Expand to full screen'}
+              aria-label={isFullScreen ? 'Exit full screen' : 'Expand to full screen'}
+            >
+              {isFullScreen ? <Minimize2 className="w-4 h-4" /> : <Maximize2 className="w-4 h-4" />}
+            </button>
+            <button
+              type="button"
+              onClick={handleRequestClose}
+              className="p-1.5 rounded-lg text-[#8E7E94] hover:text-[#1F1926] dark:hover:text-white hover:bg-white dark:hover:bg-[#252134] transition-colors cursor-pointer"
+              title="Close form and return to dashboard"
+            >
+              <X className="w-5 h-5" />
+            </button>
+          </div>
         </div>
 
         {/* Unsaved Changes Confirmation Banner */}
         {showDiscardAlert && (
-          <div className="px-5 py-3 bg-amber-50 dark:bg-amber-950/50 border-b border-amber-200 dark:border-amber-900 flex items-center justify-between gap-3 shrink-0">
+          <div className="px-5 sm:px-7 py-3 bg-amber-50 dark:bg-amber-950/50 border-b border-amber-200 dark:border-amber-900 flex items-center justify-between gap-3 shrink-0">
             <div className="flex items-center gap-2 text-xs font-semibold text-amber-900 dark:text-amber-200">
               <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
               <span>You have unsaved changes. Discard them and return to dashboard?</span>
@@ -116,10 +138,10 @@ export function IntegratedEntryModal({
         )}
 
         {/* Form Body */}
-        <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-4">{children}</div>
+        <div className="flex-1 overflow-y-auto p-4 sm:px-8 sm:py-6 space-y-4">{children}</div>
 
         {/* Footer Actions */}
-        <div className="px-5 py-3.5 border-t border-[#EBDCE2] dark:border-[#2D293E] bg-[#FDF8F9] dark:bg-[#161420] flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div className="px-5 sm:px-7 py-3.5 border-t border-[#EBDCE2] dark:border-[#2D293E] bg-[#FDF8F9] dark:bg-[#161420] flex flex-wrap items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2">
             {mode !== 'view' && onReset && (
               <button

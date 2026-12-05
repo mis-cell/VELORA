@@ -108,7 +108,7 @@ export function F11LookupModal({ open, title, rows, columns, onSelect, onClose }
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4 no-print">
+    <div className="fixed inset-0 z-[60] bg-black/55 backdrop-blur-xs flex items-center justify-center p-4 no-print">
       <div className="w-full max-w-3xl bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[82vh]">
         <div className="h-[3px] w-full feather-accent-bar shrink-0" />
         <div className="px-4 py-3 border-b border-[#EBDCE2] dark:border-[#2D293E] flex items-center justify-between gap-3">
@@ -263,7 +263,7 @@ export function MavericShellCard({
         <div>
           <div className="flex items-center gap-2.5">
             <span className="text-[11px] font-mono font-bold tracking-widest uppercase text-[#E6324B]">
-              MAVERIC
+              VELORA
             </span>
             <span className="text-[#D4C2CB] dark:text-[#3E3754]">·</span>
             <h1 className="text-base font-bold text-[#1F1926] dark:text-white tracking-tight">
