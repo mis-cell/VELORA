@@ -905,6 +905,9 @@ erpRouter.get('/entities/:entityKey', (req: VeloraRequest, res) => {
     where.push(`status = ?`);
     params.push(String(req.query.status));
   }
+  if (cfg.table === 'government_orders') {
+    where.push(`COALESCE(is_deleted, 0) = 0`);
+  }
 
   const orderBy = cfg.key === 'unit_master' || cfg.key === 'units_of_measure'
     ? 'sort_order ASC, name ASC'

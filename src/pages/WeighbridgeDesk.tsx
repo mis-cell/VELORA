@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { apiGet, apiPost } from '../lib/api';
 import { formatDateIN, formatQuantity, roundDecimal, safePercentage } from '../shared/formatters';
 import { ERPFormSection, ErpBadge } from '../components/ErpFormPrimitives';
+import { NumericInput } from '../components/NumericInput';
 
 interface WeighbridgeRecord {
   id: string;
@@ -147,21 +148,19 @@ export function WeighbridgeDesk() {
                 <div className="grid grid-cols-2 gap-2.5">
                   <div>
                     <label className="velora-label">Gross Weight (KG)</label>
-                    <input
-                      type="number"
+                    <NumericInput
                       required
                       value={grossKg}
-                      onChange={(e) => setGrossKg(Number(e.target.value))}
+                      onChange={(e) => setGrossKg(Number(e.target.value) || 0)}
                       className="velora-mono-input"
                     />
                   </div>
                   <div>
                     <label className="velora-label">Tare Weight (KG)</label>
-                    <input
-                      type="number"
+                    <NumericInput
                       required
                       value={tareKg}
-                      onChange={(e) => setTareKg(Number(e.target.value))}
+                      onChange={(e) => setTareKg(Number(e.target.value) || 0)}
                       className="velora-mono-input"
                     />
                   </div>
@@ -170,21 +169,19 @@ export function WeighbridgeDesk() {
                 <div className="grid grid-cols-2 gap-2.5">
                   <div>
                     <label className="velora-label">Std Bale Weight (KG)</label>
-                    <input
-                      type="number"
+                    <NumericInput
                       required
                       value={standardKg}
-                      onChange={(e) => setStandardKg(Number(e.target.value))}
+                      onChange={(e) => setStandardKg(Number(e.target.value) || 0)}
                       className="velora-mono-input"
                     />
                   </div>
                   <div>
                     <label className="velora-label">Tolerance (± %)</label>
-                    <input
-                      type="number"
+                    <NumericInput
                       step="0.1"
                       value={tolerancePct}
-                      onChange={(e) => setTolerancePct(Number(e.target.value))}
+                      onChange={(e) => setTolerancePct(Number(e.target.value) || 0)}
                       className="velora-mono-input"
                     />
                   </div>

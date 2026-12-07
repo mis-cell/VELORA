@@ -1718,10 +1718,44 @@ export async function handleStaticApiRequest<T>(method: string, rawPath: string,
     return { databaseName: 'sale (velora schema)', tables } as T;
   }
 
-  if (method === 'GET' && pathOnly.startsWith('/admin/database/tables/') && pathOnly.endsWith('/rows')) {
+  if (method === 'GET' && pathOnly.startsWith('/admin/database/tables/') && (pathOnly.endsWith('/preview') || pathOnly.endsWith('/rows'))) {
     const tableName = pathOnly.split('/')[4];
     const rows = getEntities(st, tableName);
-    return { total: rows.length, page: 1, rows: rows.slice(0, 50) } as T;
+    const page = Math.max(1, Number(qs.get('page') || 1));
+    const limit = Math.min(50, Math.max(5, Number(qs.get('limit') || 20)));
+    const slice = rows.slice((page - 1) * limit, page * limit);
+    return {
+      tableName,
+      total: rows.length,
+      page,
+      limit,
+      primaryKeys: ['id'],
+      rows: slice,
+      rowKeys: slice.map((r) => ({ id: r.id })),
+    } as T;
+  }
+
+  if (method === 'POST' && pathOnly.startsWith('/admin/database/tables/') && pathOnly.endsWith('/rows')) {
+    const tableName = pathOnly.split('/')[4];
+    const values = (payload.values && typeof payload.values === 'object' ? payload.values : payload) as Record<string, unknown>;
+    const row = { id: values.id || `row-${Date.now()}`, ...values };
+    const list = getEntities(st, tableName);
+    list.unshift(row);
+    st.entities[tableName] = list;
+    saveState(st);
+    return { ok: true, tableName, row, rowKey: { id: row.id } } as T;
+  }
+
+  if (method === 'DELETE' && pathOnly.startsWith('/admin/database/tables/') && pathOnly.endsWith('/rows')) {
+    const tableName = pathOnly.split('/')[4];
+    const keyRaw = qs.get('key');
+    const keyObj = keyRaw ? (JSON.parse(keyRaw) as Record<string, unknown>) : (payload.key as Record<string, unknown> | undefined);
+    const list = getEntities(st, tableName);
+    if (keyObj) {
+      st.entities[tableName] = list.filter((r) => !Object.entries(keyObj).every(([k, v]) => String(r[k] ?? '') === String(v ?? '')));
+      saveState(st);
+    }
+    return { ok: true, tableName, deletedKey: keyObj } as T;
   }
 
   if (method === 'GET' && pathOnly === '/admin/audit-logs') {
@@ -1765,8 +1799,9 @@ export async function handleStaticApiRequest<T>(method: string, rawPath: string,
     const allocations = getEntities(st, 'sales_allocations').filter((a) => !a.is_deleted);
     const contracts = getEntities(st, 'sales_contracts').filter((c) => !c.is_deleted);
     const proformas = getEntities(st, 'proforma_invoices').filter((p) => !p.is_deleted);
-    const pcsos = getEntities(st, 'government_orders');
+    const pcsos = getEntities(st, 'government_orders').filter((g) => !g.is_deleted);
     const invoices = getEntities(st, 'sales_invoices').filter((i) => !i.is_deleted);
+    const transporters = getEntities(st, 'transporters');
     const iwEntries = getEntities(st, 'iw_entries');
     const freightEntries = getEntities(st, 'freight_entries');
     const jcTds = getEntities(st, 'jc_tds_entries');
@@ -1795,6 +1830,35 @@ export async function handleStaticApiRequest<T>(method: string, rawPath: string,
         tax_invoices: invoices.map((i) => ({ ...i, party_name: customers.find((x) => x.id === i.customer_id)?.name || '' })),
         iw_entries: iwEntries,
         arns,
+        transporters: (() => {
+          const byName = new Map<string, { id: string; code: string; name: string; gstin: string; address: string }>();
+          for (const t of transporters) {
+            const name = String(t.name || '').trim();
+            if (!name) continue;
+            byName.set(name.toLowerCase(), {
+              id: String(t.id),
+              code: String(t.code || 'TRN'),
+              name,
+              gstin: String(t.gstin || ''),
+              address: String(t.address || ''),
+            });
+          }
+          for (const inv of [...invoices].reverse()) {
+            const name = String(inv.transporter_name || '').trim();
+            if (!name) continue;
+            const key = name.toLowerCase();
+            const existing = byName.get(key);
+            const addr = String(inv.transporter_address || '').trim();
+            const gstin = String(inv.transporter_gstin || '').trim();
+            if (!existing) {
+              byName.set(key, { id: `inv-trn-${byName.size + 1}`, code: 'SAVED', name, gstin, address: addr });
+            } else {
+              if (!existing.address && addr) existing.address = addr;
+              if (!existing.gstin && gstin) existing.gstin = gstin;
+            }
+          }
+          return Array.from(byName.values()).sort((a, b) => a.name.localeCompare(b.name));
+        })(),
       } as T;
     }
 
@@ -1898,6 +1962,9 @@ export async function handleStaticApiRequest<T>(method: string, rawPath: string,
       const id = parts[2];
       const act = parts[3];
       if (method === 'GET') {
+        const lastTrn = [...invoices]
+          .reverse()
+          .find((i) => String(i.transporter_name || '').trim() || String(i.transporter_address || '').trim());
         return {
           rows: invoices.map((i) => {
             const cust = customers.find((x) => x.id === i.customer_id);
@@ -1906,12 +1973,38 @@ export async function handleStaticApiRequest<T>(method: string, rawPath: string,
           }),
           nextLocalNo: `GH/26-27/${String(invoices.length + 1).padStart(4, '0')}`,
           nextExportNo: `EXP/26-27/${String(invoices.length + 1).padStart(4, '0')}`,
+          lastDispatch: lastTrn
+            ? {
+                transporter_name: String(lastTrn.transporter_name || ''),
+                transporter_address: String(lastTrn.transporter_address || ''),
+                transporter_gstin: String(lastTrn.transporter_gstin || ''),
+                transport_mode: String(lastTrn.transport_mode || ''),
+                vehicle_no: String(lastTrn.vehicle_no || ''),
+                destination: String(lastTrn.destination || ''),
+                shipping_pin: String(lastTrn.shipping_pin || ''),
+                distance_km: String(lastTrn.distance_km || ''),
+              }
+            : null,
         } as T;
+      }
+      if (method === 'DELETE' && id) {
+        const item = getEntities(st, 'sales_invoices').find((r) => r.id === id && !r.is_deleted);
+        if (!item) {
+          const err = new Error('Tax Invoice not found.') as Error & { status?: number };
+          err.status = 404;
+          throw err;
+        }
+        item.is_deleted = 1;
+        item.status = 'Cancelled';
+        item.delete_reason = payload.remarks || payload.delete_reason || 'Deleted via Tax Invoice Entry';
+        saveState(st);
+        return { ok: true } as T;
       }
       if (method === 'POST' && id && act === 'delete') {
         const item = getEntities(st, 'sales_invoices').find((r) => r.id === id);
         if (item) {
           item.is_deleted = 1;
+          item.status = 'Cancelled';
           item.delete_reason = payload.remarks;
         }
         saveState(st);
@@ -1922,9 +2015,31 @@ export async function handleStaticApiRequest<T>(method: string, rawPath: string,
       const dispatchColumns = dispatch_details === undefined ? {} : Object.fromEntries(
         invoiceDispatchFields.map(({ key }) => [key, dispatch[key] ?? null])
       );
+      const syncStaticTransporter = () => {
+        const tName = String(dispatch.transporter_name || '').trim();
+        if (!tName) return;
+        const tAddr = String(dispatch.transporter_address || '').trim();
+        const tGstin = String(dispatch.transporter_gstin || '').trim();
+        const list = getEntities(st, 'transporters');
+        const found = list.find((t) => String(t.name || '').trim().toLowerCase() === tName.toLowerCase());
+        if (found) {
+          if (tAddr) found.address = tAddr;
+          if (tGstin) found.gstin = tGstin;
+        } else {
+          list.push({
+            id: `trn-${Date.now()}`,
+            code: `TRN-${String(list.length + 1).padStart(2, '0')}`,
+            name: tName,
+            address: tAddr,
+            gstin: tGstin,
+            status: 'Active',
+          });
+        }
+      };
       if (method === 'POST') {
         const rec: Row = { ...invoicePayload, ...dispatchColumns, id: `inv-${Date.now()}`, is_deleted: 0, status: 'Posted' };
         getEntities(st, 'sales_invoices').push(rec);
+        syncStaticTransporter();
         saveState(st);
         return rec as T;
       }
@@ -1932,6 +2047,7 @@ export async function handleStaticApiRequest<T>(method: string, rawPath: string,
         const list = getEntities(st, 'sales_invoices');
         const idx = list.findIndex((r) => r.id === id);
         if (idx >= 0) list[idx] = { ...list[idx], ...invoicePayload, ...dispatchColumns };
+        if (dispatch_details !== undefined) syncStaticTransporter();
         saveState(st);
         return list[idx] as T;
       }
@@ -1973,6 +2089,15 @@ export async function handleStaticApiRequest<T>(method: string, rawPath: string,
         if (idx >= 0) list[idx] = { ...list[idx], ...payload };
         saveState(st);
         return list[idx] as T;
+      }
+      if (method === 'DELETE' && id) {
+        const item = getEntities(st, 'government_orders').find((r) => r.id === id && !r.is_deleted);
+        if (item) {
+          item.is_deleted = 1;
+          item.status = 'Cancelled';
+        }
+        saveState(st);
+        return { ok: true } as T;
       }
     }
 

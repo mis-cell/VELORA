@@ -106,9 +106,73 @@ veloraRouter.get('/lookups', (_req: VeloraRequest, res) => {
         `SELECT g.*, p.name AS product_name
          FROM government_orders g
          LEFT JOIN products p ON p.id = g.product_id
+         WHERE COALESCE(g.is_deleted, 0) = 0
          ORDER BY g.order_date DESC`
       )
       .all(),
+    transporters: (() => {
+      const masterRows = db
+        .prepare(
+          `SELECT id, code, name, gstin, address, contact_person, phone
+           FROM transporters
+           WHERE company_id = ? AND status = 'Active'
+           ORDER BY name ASC`
+        )
+        .all(COMPANY_ID) as Array<{
+          id: string;
+          code: string;
+          name: string;
+          gstin: string | null;
+          address: string | null;
+          contact_person: string | null;
+          phone: string | null;
+        }>;
+      const byName = new Map<string, { id: string; code: string; name: string; gstin: string; address: string }>();
+      for (const r of masterRows) {
+        const name = String(r.name || '').trim();
+        if (!name) continue;
+        byName.set(name.toLowerCase(), {
+          id: r.id,
+          code: r.code,
+          name,
+          gstin: String(r.gstin || ''),
+          address: String(r.address || ''),
+        });
+      }
+      const invoiceTransporters = db
+        .prepare(
+          `SELECT transporter_name, transporter_address, transporter_gstin
+           FROM sales_invoices
+           WHERE COALESCE(is_deleted, 0) = 0 AND NULLIF(TRIM(COALESCE(transporter_name, '')), '') IS NOT NULL
+           ORDER BY COALESCE(last_mod_date, created_at) DESC, rowid DESC`
+        )
+        .all() as Array<{
+          transporter_name: string | null;
+          transporter_address: string | null;
+          transporter_gstin: string | null;
+        }>;
+      for (const row of invoiceTransporters) {
+        const name = String(row.transporter_name || '').trim();
+        if (!name) continue;
+        const key = name.toLowerCase();
+        const existing = byName.get(key);
+        const addr = String(row.transporter_address || '').trim();
+        const gstin = String(row.transporter_gstin || '').trim();
+        if (!existing) {
+          byName.set(key, {
+            id: `inv-trn-${byName.size + 1}`,
+            code: 'SAVED',
+            name,
+            gstin,
+            address: addr,
+          });
+        } else {
+          if (!existing.address && addr) existing.address = addr;
+          if (!existing.gstin && gstin) existing.gstin = gstin;
+        }
+      }
+      return Array.from(byName.values()).sort((a, b) => a.name.localeCompare(b.name));
+    })(),
     tax_invoices: db
       .prepare(
         `SELECT si.*, COALESCE(NULLIF(si.party_name, ''), cust.name) AS party_name
@@ -456,12 +520,72 @@ veloraRouter.get('/tax-invoices', requirePermission('VELORA_TAX_INVOICE', 'view'
        ORDER BY si.invoice_date ASC, si.document_number ASC`
     )
     .all();
+  const lastTransportRow = db
+    .prepare(
+      `SELECT transporter_name, transporter_address, transporter_gstin, transport_mode, vehicle_no, destination, shipping_pin, distance_km
+       FROM sales_invoices
+       WHERE COALESCE(is_deleted, 0) = 0
+         AND (NULLIF(TRIM(COALESCE(transporter_name, '')), '') IS NOT NULL
+              OR NULLIF(TRIM(COALESCE(transporter_address, '')), '') IS NOT NULL)
+       ORDER BY COALESCE(last_mod_date, created_at) DESC, rowid DESC
+       LIMIT 1`
+    )
+    .get() as Record<string, string | null> | undefined;
+
   res.json({
     rows,
     nextLocalNo: nextSeqCode('sales_invoices', 'document_number', 'GH/26-27/', 4),
     nextExportNo: nextSeqCode('sales_invoices', 'document_number', 'EXP/26-27/', 4),
+    lastDispatch: lastTransportRow
+      ? {
+          transporter_name: lastTransportRow.transporter_name || '',
+          transporter_address: lastTransportRow.transporter_address || '',
+          transporter_gstin: lastTransportRow.transporter_gstin || '',
+          transport_mode: lastTransportRow.transport_mode || '',
+          vehicle_no: lastTransportRow.vehicle_no || '',
+          destination: lastTransportRow.destination || '',
+          shipping_pin: lastTransportRow.shipping_pin || '',
+          distance_km: lastTransportRow.distance_km || '',
+        }
+      : null,
   });
 });
+
+function syncSavedTransporter(db: ReturnType<typeof getDb>, dispatch: Record<string, string | undefined>): void {
+  const name = String(dispatch.transporter_name || '').trim();
+  if (!name) return;
+  const address = String(dispatch.transporter_address || '').trim();
+  const gstin = String(dispatch.transporter_gstin || '').trim();
+
+  const existing = db
+    .prepare(`SELECT id, address, gstin FROM transporters WHERE company_id = ? AND LOWER(TRIM(name)) = LOWER(?) LIMIT 1`)
+    .get(COMPANY_ID, name) as { id: string; address: string | null; gstin: string | null } | undefined;
+
+  if (existing) {
+    db.prepare(
+      `UPDATE transporters
+       SET address = COALESCE(NULLIF(?, ''), address),
+           gstin = COALESCE(NULLIF(?, ''), gstin),
+           status = 'Active'
+       WHERE id = ?`
+    ).run(address, gstin, existing.id);
+    return;
+  }
+
+  const codeRows = db.prepare(`SELECT code FROM transporters WHERE code LIKE 'TRN-%'`).all() as Array<{ code: string }>;
+  let maxNum = 0;
+  for (const r of codeRows) {
+    const n = parseInt(r.code.replace(/^TRN-/i, ''), 10);
+    if (!Number.isNaN(n) && n > maxNum) maxNum = n;
+  }
+  const nextCode = `TRN-${String(maxNum + 1).padStart(2, '0')}`;
+  const id = `trn-${crypto.randomUUID().slice(0, 8)}`;
+
+  db.prepare(
+    `INSERT INTO transporters (id, company_id, code, name, gstin, address, status)
+     VALUES (?, ?, ?, ?, ?, ?, 'Active')`
+  ).run(id, COMPANY_ID, nextCode, name, gstin || null, address || null);
+}
 
 function optStr(v: unknown): string | null {
   if (v === undefined || v === null) return null;
@@ -737,6 +861,8 @@ veloraRouter.post('/tax-invoices', requirePermission('VELORA_TAX_INVOICE', 'add'
            is_above_50l = CASE WHEN (COALESCE(cumulative_sale_inr, 0) + ?) >= 5000000 THEN 1 ELSE is_above_50l END
        WHERE id = ?`
     ).run(totalInv, totalInv, customerId);
+
+    syncSavedTransporter(db, dispatch);
   });
 
   writeAuditLog({ userId: req.user!.id, username: req.user!.username, action: 'CREATE', moduleCode: 'VELORA_TAX_INVOICE', recordId: id, documentNumber: docNo, requestId: req.requestId });
@@ -824,7 +950,37 @@ veloraRouter.put('/tax-invoices/:id', requirePermission('VELORA_TAX_INVOICE', 'e
     ...invoiceDispatchFields.flatMap(({ key }) => [b.dispatch_details === undefined ? 0 : 1, dispatch[key] ?? null]),
     req.params.id
   );
+  if (b.dispatch_details !== undefined) {
+    syncSavedTransporter(db, dispatch);
+  }
   res.json(db.prepare(`SELECT * FROM sales_invoices WHERE id = ?`).get(req.params.id));
+});
+
+veloraRouter.delete('/tax-invoices/:id', requirePermission('VELORA_TAX_INVOICE', 'delete'), (req: VeloraRequest, res) => {
+  const db = getDb();
+  const inv = db
+    .prepare(`SELECT id, document_number FROM sales_invoices WHERE id = ? AND COALESCE(is_deleted, 0) = 0`)
+    .get(req.params.id) as { id: string; document_number: string } | undefined;
+  if (!inv) {
+    res.status(404).json({ error: 'Tax Invoice not found.' });
+    return;
+  }
+  const rawReason = String(req.body?.remarks || req.body?.delete_reason || '').trim();
+  const reason = (rawReason || 'Deleted via Tax Invoice Entry').slice(0, 200);
+  db.prepare(
+    `UPDATE sales_invoices SET is_deleted = 1, delete_reason = ?, status = 'Cancelled', last_mod_date = datetime('now') WHERE id = ?`
+  ).run(reason, req.params.id);
+  writeAuditLog({
+    userId: req.user!.id,
+    username: req.user!.username,
+    action: 'DELETE',
+    moduleCode: 'VELORA_TAX_INVOICE',
+    recordId: req.params.id,
+    documentNumber: inv.document_number,
+    reason,
+    requestId: req.requestId,
+  });
+  res.json({ ok: true });
 });
 
 veloraRouter.post('/tax-invoices/:id/delete', requirePermission('VELORA_INV_DELETE', 'delete'), (req: VeloraRequest, res) => {
@@ -904,6 +1060,7 @@ veloraRouter.get('/pcso-orders', requirePermission('VELORA_PCSO_ENTRY', 'view'),
       `SELECT g.*, p.name AS quality_name, p.code AS product_code
        FROM government_orders g
        LEFT JOIN products p ON p.id = g.product_id
+       WHERE COALESCE(g.is_deleted, 0) = 0
        ORDER BY g.order_date DESC`
     )
     .all();
@@ -964,6 +1121,33 @@ veloraRouter.put('/pcso-orders/:id', requirePermission('VELORA_PCSO_ENTRY', 'edi
     b.extension_date || null, String(b.mill_name || 'BALLY JUTE COMPANY LTD.'), b.colour_code || null, req.params.id
   );
   res.json(db.prepare(`SELECT * FROM government_orders WHERE id = ?`).get(req.params.id));
+});
+
+veloraRouter.delete('/pcso-orders/:id', requirePermission('VELORA_PCSO_ENTRY', 'delete'), (req: VeloraRequest, res) => {
+  const db = getDb();
+  const existing = db
+    .prepare(`SELECT id, document_number, jco_indent_number FROM government_orders WHERE id = ? AND COALESCE(is_deleted, 0) = 0`)
+    .get(req.params.id) as { id: string; document_number: string; jco_indent_number: string } | undefined;
+  if (!existing) {
+    res.status(404).json({ error: 'PCSO Order not found.' });
+    return;
+  }
+  const reason = String(req.body?.delete_reason || 'Deleted via PCSO Order Entry').trim().slice(0, 200);
+  db.prepare(`UPDATE government_orders SET is_deleted = 1, delete_reason = ?, status = 'Cancelled' WHERE id = ?`).run(
+    reason,
+    req.params.id
+  );
+  writeAuditLog({
+    userId: req.user!.id,
+    username: req.user!.username,
+    action: 'DELETE',
+    moduleCode: 'VELORA_PCSO_ENTRY',
+    recordId: req.params.id,
+    documentNumber: existing.jco_indent_number || existing.document_number,
+    reason,
+    requestId: req.requestId,
+  });
+  res.json({ ok: true });
 });
 
 // =========================================================================

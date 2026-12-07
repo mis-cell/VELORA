@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import { apiPost } from '../lib/api';
 import { formatDateIN, formatINR, formatQuantity, roundDecimal } from '../shared/formatters';
 import { ERPFormSection, ERPFinancialSummary, ErpBadge } from '../components/ErpFormPrimitives';
+import { NumericInput } from '../components/NumericInput';
 
 interface PricingResponse {
   product: { id: string; code: string; name: string; category: string };
@@ -191,12 +192,11 @@ export function DynamicPricingEngine() {
                 <div className="grid grid-cols-2 gap-2.5">
                   <div>
                     <label className="velora-label">Order Quantity (MT)</label>
-                    <input
-                      type="number"
+                    <NumericInput
                       step="0.5"
                       min="0.5"
                       value={qtyMt}
-                      onChange={(e) => setQtyMt(Number(e.target.value))}
+                      onChange={(e) => setQtyMt(Number(e.target.value) || 0)}
                       className="velora-mono-input"
                     />
                   </div>
@@ -217,21 +217,19 @@ export function DynamicPricingEngine() {
                 <div className="grid grid-cols-2 gap-2.5">
                   <div>
                     <label className="velora-label">Freight / MT (INR)</label>
-                    <input
-                      type="number"
+                    <NumericInput
                       min="0"
                       value={freightPerMt}
-                      onChange={(e) => setFreightPerMt(Number(e.target.value))}
+                      onChange={(e) => setFreightPerMt(Number(e.target.value) || 0)}
                       className="velora-mono-input"
                     />
                   </div>
                   <div>
                     <label className="velora-label">Spec / Quality Premium (INR/MT)</label>
-                    <input
-                      type="number"
+                    <NumericInput
                       min="0"
                       value={qualityPremium}
-                      onChange={(e) => setQualityPremium(Number(e.target.value))}
+                      onChange={(e) => setQualityPremium(Number(e.target.value) || 0)}
                       className="velora-mono-input"
                     />
                   </div>
@@ -326,21 +324,19 @@ export function DynamicPricingEngine() {
                 <div className="grid grid-cols-2 gap-2.5">
                   <div>
                     <label className="velora-label">Contract Quantity (PCS / Bags)</label>
-                    <input
-                      type="number"
+                    <NumericInput
                       min="0"
                       value={contractPcs}
-                      onChange={(e) => setContractPcs(Number(e.target.value))}
+                      onChange={(e) => setContractPcs(Number(e.target.value) || 0)}
                       className="velora-mono-input"
                     />
                   </div>
                   <div>
                     <label className="velora-label">Pieces per Standard Bale</label>
-                    <input
-                      type="number"
+                    <NumericInput
                       min="1"
                       value={pcsPerBale}
-                      onChange={(e) => setPcsPerBale(Number(e.target.value))}
+                      onChange={(e) => setPcsPerBale(Number(e.target.value) || 0)}
                       className="velora-mono-input"
                     />
                   </div>
@@ -349,11 +345,10 @@ export function DynamicPricingEngine() {
                 <div className="grid grid-cols-2 gap-2.5">
                   <div>
                     <label className="velora-label">Std Weight / Bag (grams)</label>
-                    <input
-                      type="number"
+                    <NumericInput
                       min="50"
                       value={weightPerBagG}
-                      onChange={(e) => setWeightPerBagG(Number(e.target.value))}
+                      onChange={(e) => setWeightPerBagG(Number(e.target.value) || 0)}
                       className="velora-mono-input"
                     />
                   </div>
@@ -379,23 +374,21 @@ export function DynamicPricingEngine() {
                     <label className="velora-label">
                       Rate ({rateMode === 'per_1000_bags' ? 'INR / 1,000 Bags' : 'INR / MT'})
                     </label>
-                    <input
-                      type="number"
+                    <NumericInput
                       min="0"
                       value={unitRate}
-                      onChange={(e) => setUnitRate(Number(e.target.value))}
+                      onChange={(e) => setUnitRate(Number(e.target.value) || 0)}
                       className="velora-mono-input"
                     />
                   </div>
                   <div>
                     <label className="velora-label">Trade Discount (%)</label>
-                    <input
-                      type="number"
+                    <NumericInput
                       step="0.25"
                       min="0"
                       max="50"
                       value={discountPct}
-                      onChange={(e) => setDiscountPct(Number(e.target.value))}
+                      onChange={(e) => setDiscountPct(Number(e.target.value) || 0)}
                       className="velora-mono-input"
                     />
                   </div>
@@ -404,11 +397,10 @@ export function DynamicPricingEngine() {
                 <div className="grid grid-cols-3 gap-2.5">
                   <div>
                     <label className="velora-label">Freight (INR)</label>
-                    <input
-                      type="number"
+                    <NumericInput
                       min="0"
                       value={taxableFreight}
-                      onChange={(e) => setTaxableFreight(Number(e.target.value))}
+                      onChange={(e) => setTaxableFreight(Number(e.target.value) || 0)}
                       className="velora-mono-input"
                     />
                   </div>
@@ -427,11 +419,10 @@ export function DynamicPricingEngine() {
                   </div>
                   <div>
                     <label className="velora-label">Dispatched Bales</label>
-                    <input
-                      type="number"
+                    <NumericInput
                       min="0"
                       value={dispatchedBales}
-                      onChange={(e) => setDispatchedBales(Number(e.target.value))}
+                      onChange={(e) => setDispatchedBales(Number(e.target.value) || 0)}
                       className="velora-mono-input"
                     />
                   </div>

@@ -16,17 +16,19 @@ import {
   Search,
   Shield,
   Square,
+  Trash2,
   Unlock,
   UserPlus,
   Users,
   X,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
-import { apiGet, apiPost, apiPut } from '../lib/api';
+import { apiDelete, apiGet, apiPost, apiPut } from '../lib/api';
 import { formatDateIN } from '../shared/formatters';
 import { ALL_SUBMODULES, MODULE_TREE, PERMISSION_ACTIONS } from '../shared/modules';
 import { REQUIREMENTS_250 } from '../shared/traceability';
 import { ERPFormSection, ErpBadge } from '../components/ErpFormPrimitives';
+import { NumericInput } from '../components/NumericInput';
 
 export type AdminTab = 'overview' | 'users' | 'permissions' | 'database' | 'audit';
 
@@ -97,9 +99,25 @@ interface DbTableMeta {
   primaryKeys: string[];
   foreignKeyCount: number;
   indexCount: number;
-  columns: Array<{ name: string; type: string; notnull: number; pk: number }>;
+  columns: Array<{ name: string; type: string; notnull: number; dflt_value?: string | null; pk: number }>;
   foreignKeys: Array<{ table: string; from: string; to: string }>;
   indexes: Array<{ name: string; unique: number }>;
+}
+
+const SENSITIVE_DB_COLUMNS = new Set([
+  'password_hash',
+  'password_salt',
+  'token_hash',
+  'session_token_hash',
+  'mfa_secret',
+  'api_key',
+  'secret_value',
+  'reset_token_hash',
+]);
+
+function isNumericSqlColumn(typeStr: string): boolean {
+  const u = (typeStr || '').toUpperCase();
+  return u.includes('INT') || u.includes('REAL') || u.includes('NUM') || u.includes('DEC') || u.includes('FLOAT') || u.includes('DOUBLE');
 }
 
 interface AdminPanelProps {
@@ -116,7 +134,7 @@ const TAB_ROUTES: Record<AdminTab, string> = {
 };
 
 export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
-  const { notify, refreshProfile } = useAuth();
+  const { notify, refreshProfile, can } = useAuth();
   const [activeTab, setActiveTab] = useState<AdminTab>(initialTab);
 
   useEffect(() => {
@@ -191,12 +209,27 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
   const [newRoleModal, setNewRoleModal] = useState(false);
   const [newRoleForm, setNewRoleForm] = useState({ code: '', name: '', description: '', is_admin: false });
 
-  // Tab 4: Safe Read-Only Database Table Viewer
+  // Tab 4: Safe Database Table Viewer & Row Manager
   const [dbName, setDbName] = useState('');
   const [dbTables, setDbTables] = useState<DbTableMeta[]>([]);
   const [dbSearch, setDbSearch] = useState('');
   const [selectedTable, setSelectedTable] = useState<DbTableMeta | null>(null);
-  const [tablePreview, setTablePreview] = useState<{ total: number; page: number; rows: Array<Record<string, unknown>> } | null>(null);
+  const [tablePreview, setTablePreview] = useState<{
+    total: number;
+    page: number;
+    limit?: number;
+    primaryKeys?: string[];
+    rows: Array<Record<string, unknown>>;
+    rowKeys?: Array<Record<string, unknown>>;
+  } | null>(null);
+  const [insertRowOpen, setInsertRowOpen] = useState(false);
+  const [insertRowValues, setInsertRowValues] = useState<Record<string, string>>({});
+  const [insertRowBusy, setInsertRowBusy] = useState(false);
+  const [deleteRowTarget, setDeleteRowTarget] = useState<{
+    key: Record<string, unknown>;
+    row: Record<string, unknown>;
+  } | null>(null);
+  const [deleteRowBusy, setDeleteRowBusy] = useState(false);
 
   // Tab 5: Audit, Settings, Backups & 250 Traceability
   const [auditSubTab, setAuditSubTab] = useState<'logs' | 'settings' | 'traceability'>('logs');
@@ -278,22 +311,99 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
     setPermHistory(res.history || []);
   };
 
-  const loadDatabaseTables = async () => {
+  const loadDatabaseTables = async (preferredTableName?: string) => {
     const res = await apiGet<{ databaseName: string; tables: DbTableMeta[] }>('/admin/database/tables');
     setDbName(res.databaseName);
-    setDbTables(res.tables || []);
-    if (res.tables?.length && !selectedTable) {
-      setSelectedTable(res.tables[0]);
-      void loadTablePreview(res.tables[0].tableName, 1);
+    const tables = res.tables || [];
+    setDbTables(tables);
+    const targetName = preferredTableName || selectedTable?.tableName;
+    if (tables.length) {
+      const matched = targetName ? tables.find((t) => t.tableName === targetName) : undefined;
+      const active = matched || tables[0];
+      setSelectedTable(active);
+      if (!preferredTableName && !selectedTable) {
+        void loadTablePreview(active.tableName, 1);
+      }
     }
   };
 
   const loadTablePreview = async (tableName: string, page = 1) => {
-    const res = await apiGet<{ total: number; page: number; rows: Array<Record<string, unknown>> }>(
-      `/admin/database/tables/${tableName}/preview`,
-      { page, limit: 20 }
-    );
+    const res = await apiGet<{
+      total: number;
+      page: number;
+      limit?: number;
+      primaryKeys?: string[];
+      rows: Array<Record<string, unknown>>;
+      rowKeys?: Array<Record<string, unknown>>;
+    }>(`/admin/database/tables/${tableName}/preview`, { page, limit: 20 });
     setTablePreview(res);
+  };
+
+  const openInsertRowModal = () => {
+    if (!selectedTable) return;
+    const init: Record<string, string> = {};
+    for (const col of selectedTable.columns) {
+      init[col.name] = '';
+    }
+    setInsertRowValues(init);
+    setInsertRowOpen(true);
+  };
+
+  const submitInsertRow = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedTable) return;
+    setInsertRowBusy(true);
+    try {
+      const valuesToSend: Record<string, string | number> = {};
+      for (const col of selectedTable.columns) {
+        if (SENSITIVE_DB_COLUMNS.has(col.name.toLowerCase())) continue;
+        const raw = insertRowValues[col.name] ?? '';
+        if (raw === '') continue;
+        if (isNumericSqlColumn(col.type)) {
+          const parsed = Number(raw);
+          if (!Number.isFinite(parsed)) {
+            notify('error', `Column "${col.name}" requires a valid numeric value.`);
+            setInsertRowBusy(false);
+            return;
+          }
+          valuesToSend[col.name] = parsed;
+        } else {
+          valuesToSend[col.name] = raw;
+        }
+      }
+      await apiPost(`/admin/database/tables/${selectedTable.tableName}/rows`, { values: valuesToSend });
+      notify('success', `New row inserted into ${selectedTable.tableName}.`);
+      setInsertRowOpen(false);
+      await Promise.all([
+        loadTablePreview(selectedTable.tableName, tablePreview?.page || 1),
+        loadDatabaseTables(selectedTable.tableName),
+      ]);
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Unable to insert row.');
+    } finally {
+      setInsertRowBusy(false);
+    }
+  };
+
+  const confirmDeleteDbRow = async () => {
+    if (!selectedTable || !deleteRowTarget) return;
+    setDeleteRowBusy(true);
+    try {
+      const encodedKey = encodeURIComponent(JSON.stringify(deleteRowTarget.key));
+      await apiDelete(`/admin/database/tables/${selectedTable.tableName}/rows?key=${encodedKey}`);
+      notify('success', `Row deleted from ${selectedTable.tableName}.`);
+      setDeleteRowTarget(null);
+      const currentPage = tablePreview?.page || 1;
+      const nextPage = (tablePreview?.rows.length || 0) <= 1 && currentPage > 1 ? currentPage - 1 : currentPage;
+      await Promise.all([
+        loadTablePreview(selectedTable.tableName, nextPage),
+        loadDatabaseTables(selectedTable.tableName),
+      ]);
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Unable to delete row.');
+    } finally {
+      setDeleteRowBusy(false);
+    }
   };
 
   const loadAudit = async (q = auditSearch) => {
@@ -714,28 +824,25 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
                   </div>
                   <div>
                     <label className="velora-label">Installed Spindles</label>
-                    <input
-                      type="number"
+                    <NumericInput
                       value={appConfig.installed_spindles}
-                      onChange={(e) => setAppConfig({ ...appConfig, installed_spindles: Number(e.target.value) })}
+                      onChange={(e) => setAppConfig({ ...appConfig, installed_spindles: Number(e.target.value) || 0 })}
                       className="velora-mono-input"
                     />
                   </div>
                   <div>
                     <label className="velora-label">Installed Looms</label>
-                    <input
-                      type="number"
+                    <NumericInput
                       value={appConfig.installed_looms}
-                      onChange={(e) => setAppConfig({ ...appConfig, installed_looms: Number(e.target.value) })}
+                      onChange={(e) => setAppConfig({ ...appConfig, installed_looms: Number(e.target.value) || 0 })}
                       className="velora-mono-input"
                     />
                   </div>
                   <div>
                     <label className="velora-label">Daily Capacity (MT)</label>
-                    <input
-                      type="number"
+                    <NumericInput
                       value={appConfig.daily_capacity_mt}
-                      onChange={(e) => setAppConfig({ ...appConfig, daily_capacity_mt: Number(e.target.value) })}
+                      onChange={(e) => setAppConfig({ ...appConfig, daily_capacity_mt: Number(e.target.value) || 0 })}
                       className="velora-mono-input"
                     />
                   </div>
@@ -1167,7 +1274,7 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
         </div>
       )}
 
-      {/* TAB 4: SAFE READ-ONLY DATABASE TABLE VIEWER */}
+      {/* TAB 4: SAFE DATABASE TABLE VIEWER & ROW MANAGER */}
       {activeTab === 'database' && (
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
           <div className="lg:col-span-4 bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-lg p-3.5 flex flex-col max-h-[680px]">
@@ -1175,7 +1282,9 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
               <div className="text-xs font-bold text-[var(--velora-ink-strong)]">
                 {dbName} ({dbTables.length} Tables)
               </div>
-              <p className="text-[11px] text-[var(--velora-ink-muted)]">Read-only schema inspector. Sensitive columns are masked; arbitrary SQL is disabled.</p>
+              <p className="text-[11px] text-[var(--velora-ink-muted)]">
+                Protected schema manager. Sensitive columns are masked; Admins can insert or delete rows safely without arbitrary SQL.
+              </p>
               <input
                 type="text"
                 placeholder="Filter Velora tables..."
@@ -1218,8 +1327,29 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
                         {selectedTable.schemaName}.{selectedTable.tableName}
                       </h2>
                       <p className="text-xs text-[var(--velora-ink-muted)]">
-                        {selectedTable.recordCount} records · {selectedTable.columnCount} columns · PK: {selectedTable.primaryKeys.join(', ') || '—'} · {selectedTable.foreignKeyCount} FK · {selectedTable.indexCount} Indexes
+                        {selectedTable.recordCount} records · {selectedTable.columnCount} columns · PK: {selectedTable.primaryKeys.join(', ') || 'rowid'} · {selectedTable.foreignKeyCount} FK · {selectedTable.indexCount} Indexes
                       </p>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void loadTablePreview(selectedTable.tableName, tablePreview?.page || 1);
+                          void loadDatabaseTables(selectedTable.tableName);
+                        }}
+                        className="velora-btn-outline h-8 px-2.5 text-xs"
+                      >
+                        <RefreshCw className="w-3.5 h-3.5" /> Refresh
+                      </button>
+                      {can('ADMIN_DB_VIEWER', 'add') && (
+                        <button
+                          type="button"
+                          onClick={openInsertRowModal}
+                          className="velora-btn-primary h-8 px-3 text-xs"
+                        >
+                          <Plus className="w-3.5 h-3.5" /> Add New Row
+                        </button>
+                      )}
                     </div>
                   </div>
                   <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-[11px] font-mono text-[var(--velora-ink-secondary)]">
@@ -1232,11 +1362,33 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
                 </div>
 
                 <div className="bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-lg overflow-hidden">
-                  <div className="px-4 py-2.5 border-b border-[var(--velora-border)] text-xs font-semibold flex items-center justify-between">
+                  <div className="px-4 py-2.5 border-b border-[var(--velora-border)] text-xs font-semibold flex flex-wrap items-center justify-between gap-2">
                     <span>Redacted Record Preview (Page {tablePreview?.page || 1})</span>
-                    <span className="font-mono text-[var(--velora-ink-muted)]">{tablePreview?.total || 0} total</span>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-[var(--velora-ink-muted)]">{tablePreview?.total || 0} total</span>
+                      {tablePreview && tablePreview.total > (tablePreview.limit || 20) && (
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            disabled={tablePreview.page <= 1}
+                            onClick={() => void loadTablePreview(selectedTable.tableName, tablePreview.page - 1)}
+                            className="velora-btn-outline h-6 px-2 text-[11px] disabled:opacity-40"
+                          >
+                            Prev
+                          </button>
+                          <button
+                            type="button"
+                            disabled={tablePreview.page * (tablePreview.limit || 20) >= tablePreview.total}
+                            onClick={() => void loadTablePreview(selectedTable.tableName, tablePreview.page + 1)}
+                            className="velora-btn-outline h-6 px-2 text-[11px] disabled:opacity-40"
+                          >
+                            Next
+                          </button>
+                        </div>
+                      )}
+                    </div>
                   </div>
-                  <div className="overflow-x-auto max-h-[420px]">
+                  <div className="overflow-x-auto max-h-[440px]">
                     {tablePreview && tablePreview.rows.length > 0 ? (
                       <table className="w-full text-[11px]">
                         <thead>
@@ -1246,22 +1398,53 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
                                 {col}
                               </th>
                             ))}
+                            {can('ADMIN_DB_VIEWER', 'delete') && (
+                              <th className="sticky right-0 bg-[var(--velora-surface-tint)] px-3 py-2 text-right font-semibold text-[var(--velora-ink-muted)] whitespace-nowrap border-l border-[var(--velora-border)]">
+                                Actions
+                              </th>
+                            )}
                           </tr>
                         </thead>
                         <tbody className="divide-y divide-[var(--velora-border)]">
-                          {tablePreview.rows.map((r, idx) => (
-                            <tr key={idx} className="hover:bg-[var(--velora-surface-tint)]/60">
-                              {Object.values(r).map((val, cIdx) => (
-                                <td key={cIdx} className="px-3 py-2 font-mono whitespace-nowrap max-w-[200px] truncate" title={String(val ?? '')}>
-                                  {val === null || val === undefined ? 'NULL' : String(val)}
-                                </td>
-                              ))}
-                            </tr>
-                          ))}
+                          {tablePreview.rows.map((r, idx) => {
+                            const rowKey =
+                              tablePreview.rowKeys?.[idx] ||
+                              (selectedTable.primaryKeys.length > 0
+                                ? Object.fromEntries(selectedTable.primaryKeys.map((pk) => [pk, r[pk]]))
+                                : {});
+                            return (
+                              <tr key={JSON.stringify(rowKey) + ':' + idx} className="hover:bg-[var(--velora-surface-tint)]/60">
+                                {Object.values(r).map((val, cIdx) => (
+                                  <td key={cIdx} className="px-3 py-2 font-mono whitespace-nowrap max-w-[200px] truncate" title={String(val ?? '')}>
+                                    {val === null || val === undefined ? 'NULL' : String(val)}
+                                  </td>
+                                ))}
+                                {can('ADMIN_DB_VIEWER', 'delete') && (
+                                  <td className="sticky right-0 bg-[var(--velora-surface)] px-3 py-1.5 text-right whitespace-nowrap border-l border-[var(--velora-border)]">
+                                    <button
+                                      type="button"
+                                      onClick={() => setDeleteRowTarget({ key: rowKey, row: r })}
+                                      className="inline-flex items-center gap-1 px-2 py-1 rounded text-[11px] font-medium text-rose-600 hover:bg-rose-50 dark:text-rose-400 dark:hover:bg-rose-950/40"
+                                      title="Delete this row"
+                                    >
+                                      <Trash2 className="w-3 h-3" /> Delete
+                                    </button>
+                                  </td>
+                                )}
+                              </tr>
+                            );
+                          })}
                         </tbody>
                       </table>
                     ) : (
-                      <div className="p-8 text-center text-xs text-[var(--velora-ink-muted)]">Table is currently empty.</div>
+                      <div className="p-8 text-center text-xs text-[var(--velora-ink-muted)] space-y-2">
+                        <div>Table is currently empty.</div>
+                        {can('ADMIN_DB_VIEWER', 'add') && (
+                          <button type="button" onClick={openInsertRowModal} className="velora-btn-outline h-7 px-3 text-xs">
+                            <Plus className="w-3 h-3" /> Insert First Row
+                          </button>
+                        )}
+                      </div>
                     )}
                   </div>
                 </div>
@@ -1708,6 +1891,156 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
                   </button>
                 </div>
               </form>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Safe DB Table Viewer: Insert Row Modal */}
+      {insertRowOpen && selectedTable && (
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="w-full max-w-3xl bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-xl overflow-hidden shadow-2xl text-xs flex flex-col max-h-[88vh]">
+            <div className="h-1 w-full feather-accent-bar shrink-0" />
+            <div className="px-5 py-3 border-b border-[var(--velora-border)] flex items-center justify-between gap-3">
+              <div>
+                <h3 className="text-sm font-bold font-mono text-[var(--velora-ink-strong)]">
+                  Add New Row — {selectedTable.schemaName}.{selectedTable.tableName}
+                </h3>
+                <p className="text-[11px] text-[var(--velora-ink-muted)]">
+                  Leave ID or columns with defaults blank to auto-populate; changes sync directly to Velora &quot;sale&quot; database.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setInsertRowOpen(false)}
+                className="p-1.5 rounded-md text-[var(--velora-ink-muted)] hover:text-[var(--velora-coral)]"
+                aria-label="Close modal"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <form onSubmit={submitInsertRow} className="flex flex-col flex-1 overflow-hidden">
+              <div className="p-5 overflow-y-auto grid grid-cols-1 sm:grid-cols-2 gap-3">
+                {selectedTable.columns.map((col) => {
+                  const isSensitive = SENSITIVE_DB_COLUMNS.has(col.name.toLowerCase());
+                  const isNumeric = isNumericSqlColumn(col.type);
+                  const isAutoId = col.pk > 0 && col.name === 'id';
+                  const hasDefault = col.dflt_value !== null && col.dflt_value !== undefined;
+                  const isRequired = col.notnull === 1 && !hasDefault && !isAutoId;
+                  const fk = selectedTable.foreignKeys.find((f) => f.from === col.name);
+                  const val = insertRowValues[col.name] ?? '';
+                  const placeholder = isSensitive
+                    ? 'Protected column (disabled)'
+                    : isAutoId
+                    ? 'Auto-generated if blank'
+                    : hasDefault
+                    ? `Default: ${col.dflt_value}`
+                    : isRequired
+                    ? `Required (${col.type || 'TEXT'})`
+                    : `Optional (${col.type || 'TEXT'})`;
+
+                  return (
+                    <div key={col.name}>
+                      <label className="velora-label flex items-center justify-between gap-1">
+                        <span className="font-mono">
+                          {col.name}
+                          {isRequired ? ' *' : ''}
+                        </span>
+                        <span className="text-[10px] font-mono text-[var(--velora-ink-muted)]">
+                          {col.pk > 0 ? 'PK · ' : ''}
+                          {col.type || 'TEXT'}
+                          {fk ? ` → ${fk.table}.${fk.to}` : ''}
+                        </span>
+                      </label>
+                      {isSensitive ? (
+                        <input
+                          type="text"
+                          disabled
+                          value=""
+                          placeholder={placeholder}
+                          className="velora-input opacity-60 cursor-not-allowed"
+                        />
+                      ) : isNumeric ? (
+                        <NumericInput
+                          step="any"
+                          value={val}
+                          placeholder={placeholder}
+                          onChange={(e) => setInsertRowValues((prev) => ({ ...prev, [col.name]: e.target.value }))}
+                          className="velora-mono-input"
+                        />
+                      ) : (
+                        <input
+                          type="text"
+                          value={val}
+                          placeholder={placeholder}
+                          onChange={(e) => setInsertRowValues((prev) => ({ ...prev, [col.name]: e.target.value }))}
+                          className="velora-input"
+                        />
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+              <div className="px-5 py-3 border-t border-[var(--velora-border)] bg-[var(--velora-surface-alt)] flex justify-end gap-2 shrink-0">
+                <button type="button" onClick={() => setInsertRowOpen(false)} className="velora-btn-outline">
+                  Cancel
+                </button>
+                <button type="submit" disabled={insertRowBusy} className="velora-btn-primary disabled:opacity-50">
+                  <Save className="w-3.5 h-3.5" /> {insertRowBusy ? 'Inserting...' : 'Insert Row'}
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Safe DB Table Viewer: Confirm Delete Row Modal */}
+      {deleteRowTarget && selectedTable && (
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-xl overflow-hidden shadow-2xl text-xs">
+            <div className="h-1 w-full feather-accent-bar" />
+            <div className="p-5 space-y-3">
+              <div className="flex items-start justify-between gap-2">
+                <h3 className="text-sm font-bold text-[var(--velora-ink-strong)]">
+                  Delete Row from <span className="font-mono">{selectedTable.tableName}</span>?
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setDeleteRowTarget(null)}
+                  className="p-1 rounded-md text-[var(--velora-ink-muted)] hover:text-[var(--velora-coral)]"
+                  aria-label="Close"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <p className="text-[11px] text-[var(--velora-ink-muted)]">
+                This permanently removes the selected record from Velora and syncs the deletion to PostgreSQL &quot;sale&quot;.
+              </p>
+              <div className="p-2.5 rounded-md bg-[var(--velora-surface-tint)] border border-[var(--velora-border)] font-mono text-[11px] space-y-1 max-h-40 overflow-y-auto">
+                <div>
+                  <strong>Key:</strong> {JSON.stringify(deleteRowTarget.key)}
+                </div>
+                {Object.entries(deleteRowTarget.row)
+                  .slice(0, 5)
+                  .map(([k, v]) => (
+                    <div key={k} className="truncate">
+                      <span className="text-[var(--velora-ink-muted)]">{k}:</span> {v === null ? 'NULL' : String(v)}
+                    </div>
+                  ))}
+              </div>
+              <div className="flex justify-end gap-2 pt-2 border-t border-[var(--velora-border)]">
+                <button type="button" onClick={() => setDeleteRowTarget(null)} className="velora-btn-outline">
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={deleteRowBusy}
+                  onClick={() => void confirmDeleteDbRow()}
+                  className="px-3 py-1.5 rounded-md font-semibold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-50 inline-flex items-center gap-1.5"
+                >
+                  <Trash2 className="w-3.5 h-3.5" /> {deleteRowBusy ? 'Deleting...' : 'Confirm Delete Row'}
+                </button>
+              </div>
             </div>
           </div>
         </div>

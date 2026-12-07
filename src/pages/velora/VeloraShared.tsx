@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Search, X } from 'lucide-react';
 import { apiGet } from '../../lib/api';
 import { sanitizeCsvCell } from '../../shared/formatters';
@@ -53,6 +53,13 @@ export interface VeloraLookups {
   tax_invoices: Array<Record<string, unknown>>;
   iw_entries: Array<Record<string, unknown>>;
   arns: Array<Record<string, unknown>>;
+  transporters?: Array<{
+    id: string;
+    code: string;
+    name: string;
+    gstin: string;
+    address: string;
+  }>;
   unit_master: Array<{
     id: string;
     code: string;
@@ -112,10 +119,10 @@ interface F11LookupModalProps {
 
 export function F11LookupModal({ open, title, rows, columns, onSelect, onClose }: F11LookupModalProps) {
   const [query, setQuery] = useState('');
-
-  useEffect(() => {
-    if (open) setQuery('');
-  }, [open]);
+  const [activeIdx, setActiveIdx] = useState(0);
+  const rowRefs = useRef<Array<HTMLTableRowElement | null>>([]);
+  const searchInputRef = useRef<HTMLInputElement | null>(null);
+  const scrollByKeyRef = useRef(false);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -125,10 +132,96 @@ export function F11LookupModal({ open, title, rows, columns, onSelect, onClose }
     );
   }, [rows, columns, query]);
 
+  useEffect(() => {
+    if (open) {
+      setQuery('');
+      setActiveIdx(0);
+      rowRefs.current = [];
+      scrollByKeyRef.current = false;
+      requestAnimationFrame(() => searchInputRef.current?.focus());
+    }
+  }, [open]);
+
+  useEffect(() => {
+    setActiveIdx(0);
+    scrollByKeyRef.current = false;
+  }, [query]);
+
+  useEffect(() => {
+    if (filtered.length > 0 && activeIdx >= filtered.length) {
+      setActiveIdx(filtered.length - 1);
+    }
+  }, [filtered.length, activeIdx]);
+
+  useEffect(() => {
+    if (!open || !scrollByKeyRef.current) return;
+    scrollByKeyRef.current = false;
+    const rowEl = rowRefs.current[activeIdx];
+    rowEl?.scrollIntoView({ block: 'nearest' });
+  }, [activeIdx, open]);
+
   if (!open) return null;
 
+  const selectIndex = (idx: number) => {
+    const chosen = filtered[idx];
+    if (!chosen) return;
+    onSelect(chosen);
+    onClose();
+  };
+
+  const handleNavigationKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      onClose();
+      return;
+    }
+    if (filtered.length === 0) return;
+
+    if (e.key === 'ArrowDown') {
+      e.preventDefault();
+      e.stopPropagation();
+      scrollByKeyRef.current = true;
+      setActiveIdx((prev) => (prev + 1 < filtered.length ? prev + 1 : 0));
+    } else if (e.key === 'ArrowUp') {
+      e.preventDefault();
+      e.stopPropagation();
+      scrollByKeyRef.current = true;
+      setActiveIdx((prev) => (prev - 1 >= 0 ? prev - 1 : filtered.length - 1));
+    } else if (e.key === 'PageDown') {
+      e.preventDefault();
+      e.stopPropagation();
+      scrollByKeyRef.current = true;
+      setActiveIdx((prev) => Math.min(filtered.length - 1, prev + 8));
+    } else if (e.key === 'PageUp') {
+      e.preventDefault();
+      e.stopPropagation();
+      scrollByKeyRef.current = true;
+      setActiveIdx((prev) => Math.max(0, prev - 8));
+    } else if (e.key === 'Home') {
+      e.preventDefault();
+      e.stopPropagation();
+      scrollByKeyRef.current = true;
+      setActiveIdx(0);
+    } else if (e.key === 'End') {
+      e.preventDefault();
+      e.stopPropagation();
+      scrollByKeyRef.current = true;
+      setActiveIdx(filtered.length - 1);
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      e.stopPropagation();
+      selectIndex(activeIdx >= 0 && activeIdx < filtered.length ? activeIdx : 0);
+    }
+  };
+
   return (
-    <div role="dialog" aria-modal="true" className="fixed inset-0 z-[60] bg-black/55 backdrop-blur-xs flex items-center justify-center p-4 no-print">
+    <div
+      role="dialog"
+      aria-modal="true"
+      onKeyDown={handleNavigationKeyDown}
+      className="fixed inset-0 z-[60] bg-black/55 backdrop-blur-xs flex items-center justify-center p-4 no-print"
+    >
       <div className="w-full max-w-3xl bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[82vh]">
         <div className="h-[3px] w-full feather-accent-bar shrink-0" />
         <div className="px-4 py-2.5 border-b border-[var(--velora-border)] bg-gradient-to-r from-[var(--velora-rose-tint)] via-[var(--velora-surface)] to-[var(--velora-cyan-tint)] flex items-center justify-between gap-3">
@@ -137,7 +230,7 @@ export function F11LookupModal({ open, title, rows, columns, onSelect, onClose }
               F11 Master Lookup — {title}
             </h3>
             <p className="text-[11px] text-[var(--velora-ink-muted)]">
-              Click any row or press Enter to populate form fields automatically.
+              Use ↑ / ↓ arrow keys to highlight, then press Enter or click any row to populate form fields.
             </p>
           </div>
           <button
@@ -154,19 +247,12 @@ export function F11LookupModal({ open, title, rows, columns, onSelect, onClose }
           <div className="relative">
             <Search className="w-3.5 h-3.5 text-[var(--velora-coral)] absolute left-2.5 top-1/2 -translate-y-1/2" />
             <input
+              ref={searchInputRef}
               type="text"
               autoFocus
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Escape') onClose();
-                if (e.key === 'Enter' && filtered.length > 0) {
-                  e.preventDefault();
-                  onSelect(filtered[0]);
-                  onClose();
-                }
-              }}
-              placeholder={`Search ${title}... (Enter selects first match)`}
+              placeholder={`Search ${title}... (↑/↓ move, Enter selects)`}
               className="velora-input pl-8"
             />
           </div>
@@ -174,7 +260,7 @@ export function F11LookupModal({ open, title, rows, columns, onSelect, onClose }
 
         <div className="flex-1 overflow-auto">
           <table className="w-full text-xs text-left">
-            <thead className="sticky top-0 bg-[var(--velora-surface-tint)] border-b border-[var(--velora-border)] text-[var(--velora-ink-secondary)]">
+            <thead className="sticky top-0 z-10 bg-[var(--velora-surface-tint)] border-b border-[var(--velora-border)] text-[var(--velora-ink-secondary)]">
               <tr>
                 {columns.map((c) => (
                   <th key={c.key} className="px-3 py-2 font-semibold whitespace-nowrap">
@@ -191,22 +277,37 @@ export function F11LookupModal({ open, title, rows, columns, onSelect, onClose }
                   </td>
                 </tr>
               ) : (
-                filtered.map((row, idx) => (
-                  <tr
-                    key={String(row.id || idx)}
-                    onClick={() => {
-                      onSelect(row);
-                      onClose();
-                    }}
-                    className="cursor-pointer hover:bg-[var(--velora-rose-tint)] transition-colors"
-                  >
-                    {columns.map((c) => (
-                      <td key={c.key} className="px-3 py-1.5 text-[var(--velora-ink)] whitespace-nowrap max-w-[260px] truncate">
-                        {String(row[c.key] ?? '—')}
-                      </td>
-                    ))}
-                  </tr>
-                ))
+                filtered.map((row, idx) => {
+                  const isActive = idx === activeIdx;
+                  return (
+                    <tr
+                      key={String(row.id || idx)}
+                      ref={(el) => {
+                        rowRefs.current[idx] = el;
+                      }}
+                      aria-selected={isActive}
+                      data-active={isActive ? 'true' : undefined}
+                      onMouseEnter={() => setActiveIdx(idx)}
+                      onClick={() => selectIndex(idx)}
+                      className={`cursor-pointer transition-colors ${
+                        isActive
+                          ? 'bg-[var(--velora-rose-tint)] ring-1 ring-inset ring-[var(--velora-coral)]/45 font-semibold'
+                          : 'hover:bg-[var(--velora-rose-tint)]/60'
+                      }`}
+                    >
+                      {columns.map((c) => (
+                        <td
+                          key={c.key}
+                          className={`px-3 py-1.5 whitespace-nowrap max-w-[260px] truncate ${
+                            isActive ? 'text-[var(--velora-ink-strong)]' : 'text-[var(--velora-ink)]'
+                          }`}
+                        >
+                          {String(row[c.key] ?? '—')}
+                        </td>
+                      ))}
+                    </tr>
+                  );
+                })
               )}
             </tbody>
           </table>
@@ -224,6 +325,8 @@ interface F11TriggerInputProps {
   disabled?: boolean;
   readOnly?: boolean;
   compactTag?: boolean;
+  ariaLabel?: string;
+  listId?: string;
 }
 
 export function F11TriggerInput({
@@ -234,11 +337,15 @@ export function F11TriggerInput({
   disabled,
   readOnly,
   compactTag,
+  ariaLabel,
+  listId,
 }: F11TriggerInputProps) {
   return (
     <div className="flex items-center gap-1 w-full">
       <input
         type="text"
+        aria-label={ariaLabel}
+        list={listId}
         value={value}
         disabled={disabled}
         readOnly={readOnly}

@@ -583,6 +583,72 @@ async function run() {
       assert.match(printBody.txtContent, /INR 50\.00/);
     });
 
+    await test('Tax Invoice & PCSO DELETE endpoints soft-delete records cleanly and saved Transporter auto-populates', async () => {
+      const trnInvRes = await veloraRequest('/tax-invoices', 'POST', {
+        document_number: 'GH/26-27/9950',
+        sale_channel: 'Local',
+        customer_id: 'cust-fci',
+        product_id: 'prod-bt580',
+        net_weight_mt: 5,
+        dispatch_details: {
+          transporter_name: 'Eastern Jute Carriers Pvt Ltd',
+          transporter_address: '14 Strand Road, Kolkata - 700001',
+          transporter_gstin: '19AABCE1234K1Z8',
+          transport_mode: 'Road',
+          vehicle_no: 'WB-11-Z-9900',
+          destination: 'Patna Depot',
+        },
+      });
+      assert.equal(trnInvRes.status, 201, await trnInvRes.clone().text());
+      const trnInv = (await trnInvRes.json()) as { id: string };
+
+      const lookupsRes = await veloraRequest('/lookups');
+      assert.equal(lookupsRes.status, 200);
+      const lookupsBody = (await lookupsRes.json()) as {
+        transporters: Array<{ name: string; address: string; gstin: string }>;
+      };
+      const savedTrn = lookupsBody.transporters.find((t) => t.name === 'Eastern Jute Carriers Pvt Ltd');
+      assert.ok(savedTrn, 'Saved transporter should appear in /velora/lookups');
+      assert.equal(savedTrn.address, '14 Strand Road, Kolkata - 700001');
+      assert.equal(savedTrn.gstin, '19AABCE1234K1Z8');
+
+      const invListRes = await veloraRequest('/tax-invoices');
+      assert.equal(invListRes.status, 200);
+      const invListBody = (await invListRes.json()) as {
+        rows: Array<{ id: string }>;
+        lastDispatch: { transporter_name: string; transporter_address: string; vehicle_no: string } | null;
+      };
+      assert.ok(invListBody.lastDispatch);
+      assert.equal(invListBody.lastDispatch.transporter_name, 'Eastern Jute Carriers Pvt Ltd');
+      assert.equal(invListBody.lastDispatch.transporter_address, '14 Strand Road, Kolkata - 700001');
+
+      const delInvRes = await veloraRequest(`/tax-invoices/${trnInv.id}`, 'DELETE');
+      assert.equal(delInvRes.status, 200, await delInvRes.clone().text());
+      const delInvAgainRes = await veloraRequest(`/tax-invoices/${trnInv.id}`, 'DELETE');
+      assert.equal(delInvAgainRes.status, 404);
+
+      const invAfterDel = (await (await veloraRequest('/tax-invoices')).json()) as { rows: Array<{ id: string }> };
+      assert.equal(invAfterDel.rows.some((r) => r.id === trnInv.id), false);
+
+      const pcsoCreateRes = await veloraRequest('/pcso-orders', 'POST', {
+        jco_indent_number: 'PCSO-DEL-TEST-01',
+        order_date: '2026-12-01',
+        allocated_bales: 25,
+        product_id: 'prod-bt580',
+        agency_name: 'FCI Test Depot',
+      });
+      assert.equal(pcsoCreateRes.status, 201, await pcsoCreateRes.clone().text());
+      const pcsoCreated = (await pcsoCreateRes.json()) as { id: string };
+
+      const delPcsoRes = await veloraRequest(`/pcso-orders/${pcsoCreated.id}`, 'DELETE');
+      assert.equal(delPcsoRes.status, 200, await delPcsoRes.clone().text());
+      const delPcsoAgainRes = await veloraRequest(`/pcso-orders/${pcsoCreated.id}`, 'DELETE');
+      assert.equal(delPcsoAgainRes.status, 404);
+
+      const pcsoAfterDel = (await (await veloraRequest('/pcso-orders')).json()) as { rows: Array<{ id: string }> };
+      assert.equal(pcsoAfterDel.rows.some((r) => r.id === pcsoCreated.id), false);
+    });
+
     await test('Unit Master & UOM Master seed core units, prevent duplicates/referenced deletes, and preserve historical inactive units', async () => {
       const unitListRes = await fetch(`${baseUrl}/entities/unit_master`, {
         headers: { Authorization: `Bearer ${token}` },
@@ -804,6 +870,92 @@ async function run() {
         }),
       });
       assert.equal(okRes.status, 201);
+    });
+
+    await test('Safe DB Table Viewer inserts and deletes rows via allowlisted tables and parameterized SQL', async () => {
+      // Unknown table must be rejected
+      const badTable = await fetch(`${baseUrl}/admin/database/tables/nonexistent_table;DROP/rows`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ values: { key: 'x' } }),
+      });
+      assert.equal(badTable.status, 404);
+
+      // Unknown column must be rejected
+      const badCol = await fetch(`${baseUrl}/admin/database/tables/application_settings/rows`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ values: { key: 'test_k', evil_col: 'x' } }),
+      });
+      assert.equal(badCol.status, 400);
+
+      // Direct write to sensitive column must be rejected
+      const badSensitive = await fetch(`${baseUrl}/admin/database/tables/users/rows`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ values: { password_hash: 'plaintext' } }),
+      });
+      assert.equal(badSensitive.status, 400);
+
+      // Valid insert on unit_master (auto-generates UUID id when blank)
+      const insertRes = await fetch(`${baseUrl}/admin/database/tables/unit_master/rows`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          values: {
+            code: 'TEST-UNIT-99',
+            name: 'Test Bale Pack',
+            unit_type: 'Physical Packing',
+            category: 'Packaging',
+            sort_order: 99,
+            status: 'Active',
+          },
+        }),
+      });
+      assert.equal(insertRes.status, 201, await insertRes.clone().text());
+      const inserted = (await insertRes.json()) as {
+        ok: boolean;
+        row: Record<string, unknown>;
+        rowKey: Record<string, unknown>;
+      };
+      assert.equal(inserted.ok, true);
+      assert.ok(typeof inserted.rowKey.id === 'string' && inserted.rowKey.id.length > 0);
+
+      // Preview returns primaryKeys and rowKeys
+      const previewRes = await fetch(`${baseUrl}/admin/database/tables/unit_master/preview?page=1&limit=50`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      assert.equal(previewRes.status, 200);
+      const preview = (await previewRes.json()) as {
+        primaryKeys: string[];
+        rows: Array<Record<string, unknown>>;
+        rowKeys: Array<Record<string, unknown>>;
+      };
+      assert.deepEqual(preview.primaryKeys, ['id']);
+      assert.ok(preview.rowKeys.some((k) => k.id === inserted.rowKey.id));
+
+      // Self-account delete guard on users table
+      const meRes = await fetch(`${baseUrl}/auth/me`, { headers: { Authorization: `Bearer ${token}` } });
+      const meJson = (await meRes.json()) as { user: { id: string } };
+      const selfDelRes = await fetch(
+        `${baseUrl}/admin/database/tables/users/rows?key=${encodeURIComponent(JSON.stringify({ id: meJson.user.id }))}`,
+        { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } }
+      );
+      assert.equal(selfDelRes.status, 400);
+
+      // Valid delete of inserted row
+      const delRes = await fetch(
+        `${baseUrl}/admin/database/tables/unit_master/rows?key=${encodeURIComponent(JSON.stringify(inserted.rowKey))}`,
+        { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } }
+      );
+      assert.equal(delRes.status, 200);
+
+      // Deleting again returns 404
+      const delAgainRes = await fetch(
+        `${baseUrl}/admin/database/tables/unit_master/rows?key=${encodeURIComponent(JSON.stringify(inserted.rowKey))}`,
+        { method: 'DELETE', headers: { Authorization: `Bearer ${token}` } }
+      );
+      assert.equal(delAgainRes.status, 404);
     });
   } finally {
     server.close();

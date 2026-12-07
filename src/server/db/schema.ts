@@ -1897,6 +1897,11 @@ export function initializeSchema(): void {
   ensureColumn('government_orders', 'extension_date', `TEXT`);
   ensureColumn('government_orders', 'mill_name', `TEXT DEFAULT 'BALLY JUTE COMPANY LTD.'`);
   ensureColumn('government_orders', 'colour_code', `TEXT`);
+  ensureColumn('government_orders', 'is_deleted', `INTEGER NOT NULL DEFAULT 0`);
+  ensureColumn('government_orders', 'delete_reason', `TEXT`);
+
+  // Transporters saved address column for Tax Invoice dispatch auto-populate
+  ensureColumn('transporters', 'address', `TEXT`);
 
   // Deduplicate any legacy case-insensitive duplicates before enforcing unique unit indexes
   db.exec(`

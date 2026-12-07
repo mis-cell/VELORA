@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { Router } from 'express';
 import { z } from 'zod';
-import { getAllSchemaTables, getDb, getDbPath, redactRow, runInTransaction } from '../db/connection.ts';
+import { getAllSchemaTables, getDb, getDbPath, isSensitiveColumn, redactRow, runInTransaction } from '../db/connection.ts';
 import { ALL_SUBMODULES, MODULE_TREE, PERMISSION_ACTIONS } from '../../shared/modules.ts';
 import {
   hashPassword,
@@ -593,13 +593,59 @@ adminRouter.put('/permissions/matrix', requirePermission('ADMIN_ROLES', 'update'
   res.json({ ok: true, grantedCount });
 });
 
-/** 7.6 Safe Read-Only Database Table Viewer (NO arbitrary SQL, NO sensitive columns exposed) */
+/** 7.6 Safe Database Table Viewer & Row Manager (NO arbitrary SQL, NO sensitive columns exposed/written) */
+const SAFE_SQL_IDENT = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
+
+type PragmaColumnInfo = {
+  cid?: number;
+  name: string;
+  type: string;
+  notnull: number;
+  dflt_value: string | null;
+  pk: number;
+};
+
+function resolveValidatedTable(tableNameRaw: string): {
+  tableName: string;
+  cols: PragmaColumnInfo[];
+  primaryKeys: string[];
+} | null {
+  if (!SAFE_SQL_IDENT.test(tableNameRaw)) return null;
+  const allowedTables = getAllSchemaTables();
+  if (!allowedTables.includes(tableNameRaw)) return null;
+  const db = getDb();
+  const cols = db.prepare(`PRAGMA table_info("${tableNameRaw}")`).all() as PragmaColumnInfo[];
+  const primaryKeys = cols
+    .filter((c) => c.pk > 0)
+    .sort((a, b) => a.pk - b.pk)
+    .map((c) => c.name);
+  return { tableName: tableNameRaw, cols, primaryKeys };
+}
+
+function isIntegerSqlType(typeStr: string): boolean {
+  const upper = typeStr.toUpperCase();
+  return upper.includes('INT');
+}
+
+function isRealSqlType(typeStr: string): boolean {
+  const upper = typeStr.toUpperCase();
+  return (
+    upper.includes('REAL') ||
+    upper.includes('NUM') ||
+    upper.includes('DEC') ||
+    upper.includes('FLOAT') ||
+    upper.includes('DOUBLE')
+  );
+}
+
 adminRouter.get('/database/tables', requirePermission('ADMIN_DB_VIEWER', 'view'), (_req, res) => {
   const db = getDb();
   const tableNames = getAllSchemaTables();
   const summary = tableNames.map((table) => {
     const count = (db.prepare(`SELECT COUNT(*) AS cnt FROM "${table}"`).get() as { cnt: number }).cnt;
-    const cols = db.prepare(`PRAGMA table_info("${table}")`).all() as Array<{ name: string; type: string; notnull: number; pk: number }>;
+    const cols = db
+      .prepare(`PRAGMA table_info("${table}")`)
+      .all() as PragmaColumnInfo[];
     const fks = db.prepare(`PRAGMA foreign_key_list("${table}")`).all() as Array<{ table: string; from: string; to: string }>;
     const indexes = db.prepare(`PRAGMA index_list("${table}")`).all() as Array<{ name: string; unique: number }>;
     return {
@@ -607,7 +653,7 @@ adminRouter.get('/database/tables', requirePermission('ADMIN_DB_VIEWER', 'view')
       tableName: table,
       recordCount: count,
       columnCount: cols.length,
-      primaryKeys: cols.filter((c) => c.pk > 0).map((c) => c.name),
+      primaryKeys: cols.filter((c) => c.pk > 0).sort((a, b) => a.pk - b.pk).map((c) => c.name),
       foreignKeyCount: fks.length,
       indexCount: indexes.length,
       columns: cols,
@@ -619,28 +665,288 @@ adminRouter.get('/database/tables', requirePermission('ADMIN_DB_VIEWER', 'view')
 });
 
 adminRouter.get('/database/tables/:tableName/preview', requirePermission('ADMIN_DB_VIEWER', 'view'), (req, res) => {
-  const tableName = req.params.tableName;
-  const allowedTables = getAllSchemaTables();
-  if (!allowedTables.includes(tableName)) {
+  const resolved = resolveValidatedTable(String(req.params.tableName || ''));
+  if (!resolved) {
     res.status(404).json({ error: 'Table not found in authorised Velora schema.' });
     return;
   }
 
+  const { tableName, primaryKeys } = resolved;
   const page = Math.max(1, Number(req.query.page) || 1);
   const limit = Math.min(50, Math.max(5, Number(req.query.limit) || 20));
   const offset = (page - 1) * limit;
 
   const db = getDb();
   const total = (db.prepare(`SELECT COUNT(*) AS cnt FROM "${tableName}"`).get() as { cnt: number }).cnt;
+
+  if (primaryKeys.length === 0) {
+    const rawRows = db
+      .prepare(`SELECT rowid AS __velora_rowid, * FROM "${tableName}" LIMIT ? OFFSET ?`)
+      .all(limit, offset) as Array<Record<string, unknown>>;
+    const rowKeys = rawRows.map((r) => ({ __rowid: r.__velora_rowid }));
+    const cleanRows = rawRows.map((r) => {
+      const { __velora_rowid: _ignored, ...rest } = r;
+      return redactRow(rest);
+    });
+    res.json({
+      tableName,
+      page,
+      limit,
+      total,
+      primaryKeys,
+      rows: cleanRows,
+      rowKeys,
+    });
+    return;
+  }
+
   const rows = db.prepare(`SELECT * FROM "${tableName}" LIMIT ? OFFSET ?`).all(limit, offset) as Array<Record<string, unknown>>;
+  const rowKeys = rows.map((r) => Object.fromEntries(primaryKeys.map((pk) => [pk, r[pk]])));
 
   res.json({
     tableName,
     page,
     limit,
     total,
+    primaryKeys,
     rows: rows.map((r) => redactRow(r)),
+    rowKeys,
   });
+});
+
+adminRouter.post('/database/tables/:tableName/rows', requirePermission('ADMIN_DB_VIEWER', 'add'), (req: VeloraRequest, res) => {
+  const resolved = resolveValidatedTable(String(req.params.tableName || ''));
+  if (!resolved) {
+    res.status(404).json({ error: 'Table not found in authorised Velora schema.' });
+    return;
+  }
+
+  const { tableName, cols, primaryKeys } = resolved;
+  const bodyObj = req.body as Record<string, unknown> | undefined;
+  const rawValues =
+    bodyObj && typeof bodyObj === 'object' && !Array.isArray(bodyObj) && bodyObj.values && typeof bodyObj.values === 'object' && !Array.isArray(bodyObj.values)
+      ? (bodyObj.values as Record<string, unknown>)
+      : bodyObj;
+
+  if (!rawValues || typeof rawValues !== 'object' || Array.isArray(rawValues)) {
+    res.status(400).json({ error: 'Request body must be a JSON object of column values.' });
+    return;
+  }
+
+  const colMap = new Map(cols.map((c) => [c.name, c]));
+  for (const key of Object.keys(rawValues)) {
+    if (!colMap.has(key)) {
+      res.status(400).json({ error: `Unknown column "${key}" for table "${tableName}".` });
+      return;
+    }
+    if (isSensitiveColumn(key) && rawValues[key] !== undefined && rawValues[key] !== null && String(rawValues[key]).trim() !== '') {
+      res.status(400).json({ error: `Direct writes to protected security column "${key}" are disabled.` });
+      return;
+    }
+  }
+
+  const insertCols: string[] = [];
+  const insertVals: Array<string | number | null> = [];
+
+  for (const col of cols) {
+    const providedRaw = Object.hasOwn(rawValues, col.name) ? rawValues[col.name] : undefined;
+    const isEmpty = providedRaw === undefined || providedRaw === null || String(providedRaw).trim() === '';
+    const isAutoUuidPk = col.pk > 0 && cols.filter((c) => c.pk > 0).length === 1 && col.name === 'id' && !isIntegerSqlType(col.type);
+    const isAutoIntPk = col.pk > 0 && cols.filter((c) => c.pk > 0).length === 1 && isIntegerSqlType(col.type);
+
+    if (isEmpty) {
+      if (isAutoUuidPk) {
+        insertCols.push(col.name);
+        insertVals.push(crypto.randomUUID());
+        continue;
+      }
+      if (isAutoIntPk) {
+        continue;
+      }
+      if (col.dflt_value !== null) {
+        continue;
+      }
+      if (col.notnull === 0 && !col.pk) {
+        if (providedRaw === null) {
+          insertCols.push(col.name);
+          insertVals.push(null);
+        }
+        continue;
+      }
+      res.status(400).json({ error: `Column "${col.name}" is required (${col.pk > 0 ? 'Primary Key' : 'NOT NULL'}).` });
+      return;
+    }
+
+    if (isIntegerSqlType(col.type)) {
+      const parsed = Number(providedRaw);
+      if (!Number.isInteger(parsed)) {
+        res.status(400).json({ error: `Column "${col.name}" requires an integer value.` });
+        return;
+      }
+      insertCols.push(col.name);
+      insertVals.push(parsed);
+    } else if (isRealSqlType(col.type)) {
+      const parsed = Number(providedRaw);
+      if (!Number.isFinite(parsed)) {
+        res.status(400).json({ error: `Column "${col.name}" requires a numeric value.` });
+        return;
+      }
+      insertCols.push(col.name);
+      insertVals.push(parsed);
+    } else {
+      insertCols.push(col.name);
+      insertVals.push(String(providedRaw));
+    }
+  }
+
+  try {
+    const resultRow = runInTransaction((tx) => {
+      const sql =
+        insertCols.length > 0
+          ? `INSERT INTO "${tableName}" (${insertCols.map((c) => `"${c}"`).join(', ')}) VALUES (${insertCols.map(() => '?').join(', ')})`
+          : `INSERT INTO "${tableName}" DEFAULT VALUES`;
+      const info = tx.prepare(sql).run(...insertVals);
+      const inserted = tx
+        .prepare(`SELECT * FROM "${tableName}" WHERE rowid = ?`)
+        .get(info.lastInsertRowid) as Record<string, unknown> | undefined;
+      return { inserted: inserted || {}, lastInsertRowid: info.lastInsertRowid };
+    });
+
+    const redacted = redactRow(resultRow.inserted);
+    const rowKey =
+      primaryKeys.length > 0
+        ? Object.fromEntries(primaryKeys.map((pk) => [pk, resultRow.inserted[pk]]))
+        : { __rowid: resultRow.lastInsertRowid };
+
+    writeAuditLog({
+      userId: req.user!.id,
+      username: req.user!.username,
+      action: 'DB_VIEWER_INSERT_ROW',
+      moduleCode: 'ADMIN_DB_VIEWER',
+      recordId: JSON.stringify(rowKey),
+      newValue: { tableName, row: redacted },
+      ipAddress: req.ip,
+      requestId: req.requestId,
+    });
+
+    res.status(201).json({ ok: true, tableName, row: redacted, rowKey });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Unable to insert row.';
+    if (msg.includes('UNIQUE constraint failed') || msg.includes('PRIMARY KEY constraint failed')) {
+      res.status(409).json({ error: `Duplicate key conflict: ${msg}` });
+      return;
+    }
+    if (msg.includes('FOREIGN KEY constraint failed')) {
+      res.status(400).json({ error: 'Foreign key constraint failed: referenced parent record does not exist.' });
+      return;
+    }
+    res.status(400).json({ error: msg });
+  }
+});
+
+adminRouter.delete('/database/tables/:tableName/rows', requirePermission('ADMIN_DB_VIEWER', 'delete'), (req: VeloraRequest, res) => {
+  const resolved = resolveValidatedTable(String(req.params.tableName || ''));
+  if (!resolved) {
+    res.status(404).json({ error: 'Table not found in authorised Velora schema.' });
+    return;
+  }
+
+  const { tableName, primaryKeys } = resolved;
+  let keyObj: Record<string, unknown> | null = null;
+  if (typeof req.query.key === 'string' && req.query.key.trim()) {
+    try {
+      const parsed = JSON.parse(req.query.key) as unknown;
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
+        keyObj = parsed as Record<string, unknown>;
+      }
+    } catch {
+      res.status(400).json({ error: 'Invalid row key query parameter.' });
+      return;
+    }
+  } else if (req.body && typeof req.body === 'object' && req.body.key && typeof req.body.key === 'object' && !Array.isArray(req.body.key)) {
+    keyObj = req.body.key as Record<string, unknown>;
+  }
+
+  if (!keyObj || Object.keys(keyObj).length === 0) {
+    res.status(400).json({ error: 'Row primary key selector is required.' });
+    return;
+  }
+
+  const whereClauses: string[] = [];
+  const whereParams: Array<string | number> = [];
+
+  if (primaryKeys.length === 0) {
+    const rowidVal = Number(keyObj.__rowid);
+    if (!Number.isInteger(rowidVal) || Object.keys(keyObj).some((k) => k !== '__rowid')) {
+      res.status(400).json({ error: 'Valid __rowid selector is required for tables without a primary key.' });
+      return;
+    }
+    whereClauses.push('rowid = ?');
+    whereParams.push(rowidVal);
+  } else {
+    for (const k of Object.keys(keyObj)) {
+      if (!primaryKeys.includes(k)) {
+        res.status(400).json({ error: `Invalid primary key column "${k}" for table "${tableName}".` });
+        return;
+      }
+    }
+    for (const pk of primaryKeys) {
+      const val = keyObj[pk];
+      if (val === undefined || val === null || val === '') {
+        res.status(400).json({ error: `Primary key column "${pk}" is required to identify the row.` });
+        return;
+      }
+      whereClauses.push(`"${pk}" = ?`);
+      whereParams.push(typeof val === 'number' ? val : String(val));
+    }
+  }
+
+  if (tableName === 'users' && String(keyObj.id || '') === String(req.user!.id)) {
+    res.status(400).json({ error: 'You cannot delete your own active administrator account while signed in.' });
+    return;
+  }
+  if (tableName === 'user_sessions' && String(keyObj.id || '') === String(req.user!.sessionId)) {
+    res.status(400).json({ error: 'You cannot delete your own active session while signed in.' });
+    return;
+  }
+
+  const whereSql = whereClauses.join(' AND ');
+
+  try {
+    const deletedRow = runInTransaction((tx) => {
+      const existing = tx
+        .prepare(`SELECT * FROM "${tableName}" WHERE ${whereSql}`)
+        .get(...whereParams) as Record<string, unknown> | undefined;
+      if (!existing) return null;
+      tx.prepare(`DELETE FROM "${tableName}" WHERE ${whereSql}`).run(...whereParams);
+      return existing;
+    });
+
+    if (!deletedRow) {
+      res.status(404).json({ error: 'Row not found or already deleted.' });
+      return;
+    }
+
+    writeAuditLog({
+      userId: req.user!.id,
+      username: req.user!.username,
+      action: 'DB_VIEWER_DELETE_ROW',
+      moduleCode: 'ADMIN_DB_VIEWER',
+      recordId: JSON.stringify(keyObj),
+      previousValue: { tableName, row: redactRow(deletedRow) },
+      ipAddress: req.ip,
+      requestId: req.requestId,
+    });
+
+    res.json({ ok: true, tableName, deletedKey: keyObj });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Unable to delete row.';
+    if (msg.includes('FOREIGN KEY constraint failed')) {
+      res.status(409).json({ error: 'Cannot delete this row because dependent records reference it.' });
+      return;
+    }
+    res.status(400).json({ error: msg });
+  }
 });
 
 /** Immutable Audit Trail & Login Activity */

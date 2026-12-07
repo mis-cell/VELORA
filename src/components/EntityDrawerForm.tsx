@@ -15,6 +15,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import type { EntityConfig, EntityFieldDef } from '../shared/entities';
 import { ERPFormSection, ERPSectionNav, ErpBadge, type SectionTone } from './ErpFormPrimitives';
+import { NumericInput } from './NumericInput';
 
 interface EntityDrawerFormProps {
   config: EntityConfig;
@@ -96,7 +97,7 @@ export function EntityDrawerForm({ config, mode, initialData, onClose, onSubmit 
       } else if (f.type === 'date' && f.required) {
         next[f.key] = today;
       } else if (f.defaultValue !== undefined) {
-        next[f.key] = f.defaultValue;
+        next[f.key] = f.defaultValue === 0 ? '' : f.defaultValue;
       } else if (f.type === 'boolean') {
         next[f.key] = false;
       } else {
@@ -309,10 +310,22 @@ export function EntityDrawerForm({ config, mode, initialData, onClose, onSubmit 
     const isNumeric = f.type === 'number' || f.type === 'currency';
     const cls = disabled ? 'velora-readonly-input' : isNumeric ? 'velora-mono-input' : 'velora-input';
 
+    if (isNumeric) {
+      return (
+        <NumericInput
+          step="any"
+          disabled={disabled}
+          placeholder={f.readOnly && mode === 'create' ? 'Auto-generated on save' : f.placeholder || ''}
+          value={val as number | string | null | undefined}
+          onChange={(e) => setField(f.key, e.target.value)}
+          className={cls}
+        />
+      );
+    }
+
     return (
       <input
-        type={isNumeric ? 'number' : f.type === 'date' ? 'date' : 'text'}
-        step={isNumeric ? 'any' : undefined}
+        type={f.type === 'date' ? 'date' : 'text'}
         disabled={disabled}
         placeholder={f.readOnly && mode === 'create' ? 'Auto-generated on save' : f.placeholder || ''}
         value={String(val ?? '')}

@@ -3,6 +3,7 @@ dotenv.config();
 
 import express from 'express';
 import fs from 'node:fs';
+import http from 'node:http';
 import path from 'node:path';
 import { getDb, resetCorruptedDb } from './src/server/db/connection.ts';
 import {
@@ -207,17 +208,42 @@ async function startServer() {
   const app = createVeloraApp();
   const isProd = process.env.NODE_ENV === 'production';
   const { port, host } = resolveServerBinding();
+  const httpServer = http.createServer(app);
 
   if (!isProd) {
-    const { createServer: createViteServer } = await import('vite');
-    const vite = await createViteServer({
-      server: {
-        middlewareMode: true,
-        hmr: process.env.DISABLE_HMR === 'true' ? false : undefined,
-      },
-      appType: 'spa',
+    let viteMiddlewares: express.RequestHandler | null = null;
+    const viteReadyPromise = import('vite')
+      .then(({ createServer: createViteServer }) =>
+        createViteServer({
+          server: {
+            middlewareMode: true,
+            allowedHosts: true,
+            hmr: process.env.DISABLE_HMR === 'true' ? false : { server: httpServer },
+          },
+          appType: 'spa',
+        })
+      )
+      .then((vite) => {
+        viteMiddlewares = vite.middlewares;
+        return vite;
+      });
+
+    viteReadyPromise.catch((viteErr) => {
+      console.error('[Velora Fatal Vite Error]', viteErr);
+      process.exit(1);
     });
-    app.use(vite.middlewares);
+
+    app.use((req, res, next) => {
+      if (viteMiddlewares) {
+        viteMiddlewares(req, res, next);
+        return;
+      }
+      viteReadyPromise
+        .then((vite) => {
+          vite.middlewares(req, res, next);
+        })
+        .catch(next);
+    });
   } else {
     const distDir = path.resolve(process.cwd(), 'dist');
     const indexHtml = path.join(distDir, 'index.html');
@@ -234,7 +260,7 @@ async function startServer() {
     });
   }
 
-  const server = app.listen(port, host, () => {
+  const server = httpServer.listen(port, host, () => {
     console.log(`Velora Enterprise ERP (Bally Jute Company Limited) listening on http://${host}:${port}`);
   });
 

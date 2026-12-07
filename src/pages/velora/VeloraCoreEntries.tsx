@@ -44,6 +44,7 @@ import {
   ERPSectionNav,
   ErpBadge,
 } from '../../components/ErpFormPrimitives';
+import { NumericInput } from '../../components/NumericInput';
 import {
   F11LookupModal,
   F11TriggerInput,
@@ -635,8 +636,7 @@ export function SalesAllocationPage({ onNavigate }: VeloraPageProps) {
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5">
                 <FieldRow label="Quantity" className="lg:col-span-4">
                   <div className="flex gap-1.5">
-                    <input
-                      type="number"
+                    <NumericInput
                       step="0.001"
                       className={monoInputCls}
                       value={form.quantity}
@@ -657,8 +657,7 @@ export function SalesAllocationPage({ onNavigate }: VeloraPageProps) {
 
                 <FieldRow label="Converted to" className="lg:col-span-4">
                   <div className="flex gap-1.5">
-                    <input
-                      type="number"
+                    <NumericInput
                       step="0.001"
                       className={monoInputCls}
                       value={form.converted_qty}
@@ -677,8 +676,7 @@ export function SalesAllocationPage({ onNavigate }: VeloraPageProps) {
                 </FieldRow>
 
                 <FieldRow label="Weight (in M.Ton)" className="lg:col-span-4">
-                  <input
-                    type="number"
+                  <NumericInput
                     step="0.001"
                     className={monoInputCls}
                     value={form.weight_mt}
@@ -687,8 +685,7 @@ export function SalesAllocationPage({ onNavigate }: VeloraPageProps) {
                 </FieldRow>
 
                 <FieldRow label="Basic Price (Rs.)" className="lg:col-span-3">
-                  <input
-                    type="number"
+                  <NumericInput
                     step="0.01"
                     className={monoInputCls}
                     value={form.basic_price}
@@ -709,8 +706,7 @@ export function SalesAllocationPage({ onNavigate }: VeloraPageProps) {
                 </FieldRow>
 
                 <FieldRow label="Actual Price (Rs.)" className="lg:col-span-3">
-                  <input
-                    type="number"
+                  <NumericInput
                     step="0.01"
                     className={monoInputCls}
                     value={form.actual_price}
@@ -731,8 +727,7 @@ export function SalesAllocationPage({ onNavigate }: VeloraPageProps) {
                 </FieldRow>
 
                 <FieldRow label="Rate / M.Ton (Rs.)" className="lg:col-span-2">
-                  <input
-                    type="number"
+                  <NumericInput
                     step="0.01"
                     className={calcInputCls}
                     value={form.rate_per_mt}
@@ -1374,8 +1369,7 @@ export function SalesContractPage({ onNavigate }: VeloraPageProps) {
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5">
                 <FieldRow label="Allocation Quantity" className="lg:col-span-4">
                   <div className="flex gap-1.5">
-                    <input
-                      type="number"
+                    <NumericInput
                       step="0.001"
                       className={monoInputCls}
                       value={form.allocation_qty}
@@ -1389,8 +1383,7 @@ export function SalesContractPage({ onNavigate }: VeloraPageProps) {
                   </div>
                 </FieldRow>
                 <FieldRow label="Meters" className="lg:col-span-4">
-                  <input
-                    type="number"
+                  <NumericInput
                     step="0.01"
                     className={monoInputCls}
                     value={form.meters}
@@ -1398,8 +1391,7 @@ export function SalesContractPage({ onNavigate }: VeloraPageProps) {
                   />
                 </FieldRow>
                 <FieldRow label="Quantity (M.Ton)" className="lg:col-span-4">
-                  <input
-                    type="number"
+                  <NumericInput
                     step="0.001"
                     className={monoInputCls}
                     value={form.net_contract_qty_mt}
@@ -1411,8 +1403,7 @@ export function SalesContractPage({ onNavigate }: VeloraPageProps) {
                 </FieldRow>
 
                 <FieldRow label="Basic price (Rs.)" className="lg:col-span-3">
-                  <input
-                    type="number"
+                  <NumericInput
                     step="0.01"
                     className={monoInputCls}
                     value={form.basic_price}
@@ -1427,8 +1418,7 @@ export function SalesContractPage({ onNavigate }: VeloraPageProps) {
                   />
                 </FieldRow>
                 <FieldRow label="Actual Rate (Rs.)" className="lg:col-span-3">
-                  <input
-                    type="number"
+                  <NumericInput
                     step="0.01"
                     className={monoInputCls}
                     value={form.actual_rate}
@@ -1444,8 +1434,7 @@ export function SalesContractPage({ onNavigate }: VeloraPageProps) {
                 </FieldRow>
 
                 <FieldRow label="Cont. Weight (M.Ton)" className="lg:col-span-4">
-                  <input
-                    type="number"
+                  <NumericInput
                     step="0.001"
                     className={monoInputCls}
                     value={form.cont_weight_mt}
@@ -1453,8 +1442,7 @@ export function SalesContractPage({ onNavigate }: VeloraPageProps) {
                   />
                 </FieldRow>
                 <FieldRow label="Cont. Rate" className="lg:col-span-4">
-                  <input
-                    type="number"
+                  <NumericInput
                     step="0.01"
                     className={monoInputCls}
                     value={form.cont_rate}
@@ -1465,8 +1453,7 @@ export function SalesContractPage({ onNavigate }: VeloraPageProps) {
                   />
                 </FieldRow>
                 <FieldRow label="Rate per M.Ton" className="lg:col-span-4">
-                  <input
-                    type="number"
+                  <NumericInput
                     step="0.01"
                     className={calcInputCls}
                     value={form.rate_per_mt_actual}
@@ -1735,10 +1722,13 @@ export function ProformaInvoicePage({ onNavigate }: VeloraPageProps) {
             <option value="">Select</option>
             {field.options.map((option) => <option key={option}>{option}</option>)}
           </select>
+        ) : 'type' in field && field.type === 'number' ? (
+          <NumericInput aria-label={field.label} className={monoInputCls} value={value}
+            step="any"
+            onChange={(e) => update(e.target.value)} />
         ) : (
           <input aria-label={field.label} className={monoInputCls} value={value}
             type={'type' in field ? field.type : 'text'}
-            step={'type' in field && field.type === 'number' ? 'any' : undefined}
             onChange={(e) => update(e.target.value)} />
         )}
       </FieldRow>
@@ -2269,8 +2259,7 @@ export function ProformaInvoicePage({ onNavigate }: VeloraPageProps) {
             <div className="space-y-3">
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5">
                 <FieldRow label="Net Weight (in M.Ton)" className="lg:col-span-3">
-                  <input
-                    type="number"
+                  <NumericInput
                     step="0.001"
                     className={monoInputCls}
                     value={form.net_weight_mt}
@@ -2278,8 +2267,7 @@ export function ProformaInvoicePage({ onNavigate }: VeloraPageProps) {
                   />
                 </FieldRow>
                 <FieldRow label="Gross Weight (in M.Ton)" className="lg:col-span-3">
-                  <input
-                    type="number"
+                  <NumericInput
                     step="0.001"
                     className={monoInputCls}
                     value={form.gross_weight_mt}
@@ -2288,18 +2276,17 @@ export function ProformaInvoicePage({ onNavigate }: VeloraPageProps) {
                 </FieldRow>
                 <FieldRow label="Quantity (MYP / UOM)" className="lg:col-span-3">
                   <div className="flex gap-1.5">
-                    <input type="number" className={monoInputCls} value={form.quantity} onChange={(e) => setForm({ ...form, quantity: Number(e.target.value) || 0 })} />
+                    <NumericInput className={monoInputCls} value={form.quantity} onChange={(e) => setForm({ ...form, quantity: Number(e.target.value) || 0 })} />
                     <input className={`${inputCls} max-w-[90px] shrink-0`} value={form.qty_uom} onChange={(e) => setForm({ ...form, qty_uom: e.target.value })} />
                   </div>
                 </FieldRow>
                 <FieldRow label="Meters" className="lg:col-span-3">
-                  <input type="number" step="0.01" className={monoInputCls} value={form.meters} onChange={(e) => setForm({ ...form, meters: Number(e.target.value) || 0 })} />
+                  <NumericInput step="0.01" className={monoInputCls} value={form.meters} onChange={(e) => setForm({ ...form, meters: Number(e.target.value) || 0 })} />
                 </FieldRow>
 
                 <FieldRow label="Rate" className="lg:col-span-4">
                   <div className="flex gap-1.5 items-center">
-                    <input
-                      type="number"
+                    <NumericInput
                       step="0.01"
                       className={monoInputCls}
                       value={form.rate}
@@ -2310,7 +2297,7 @@ export function ProformaInvoicePage({ onNavigate }: VeloraPageProps) {
                   </div>
                 </FieldRow>
                 <FieldRow label="Total Material Value" className="lg:col-span-4">
-                  <input type="number" step="0.01" className={monoInputCls} value={form.total_material_value} onChange={(e) => setForm((p) => recalcTotals({ ...p, total_material_value: Number(e.target.value) || 0 }))} />
+                  <NumericInput step="0.01" className={monoInputCls} value={form.total_material_value} onChange={(e) => setForm((p) => recalcTotals({ ...p, total_material_value: Number(e.target.value) || 0 }))} />
                 </FieldRow>
                 <FieldRow label="GST Percent" className="lg:col-span-4">
                   <select
@@ -2326,35 +2313,35 @@ export function ProformaInvoicePage({ onNavigate }: VeloraPageProps) {
                 </FieldRow>
 
                 <FieldRow label="Basic" className="lg:col-span-2">
-                  <input type="number" step="0.01" className={monoInputCls} value={form.basic_amount} onChange={(e) => setForm((p) => recalcTotals({ ...p, basic_amount: Number(e.target.value) || 0 }))} />
+                  <NumericInput step="0.01" className={monoInputCls} value={form.basic_amount} onChange={(e) => setForm((p) => recalcTotals({ ...p, basic_amount: Number(e.target.value) || 0 }))} />
                 </FieldRow>
                 <FieldRow label="Cess" className="lg:col-span-2">
-                  <input type="number" step="0.01" className={monoInputCls} value={form.cess_amount} onChange={(e) => setForm((p) => recalcTotals({ ...p, cess_amount: Number(e.target.value) || 0 }))} />
+                  <NumericInput step="0.01" className={monoInputCls} value={form.cess_amount} onChange={(e) => setForm((p) => recalcTotals({ ...p, cess_amount: Number(e.target.value) || 0 }))} />
                 </FieldRow>
                 <FieldRow label="Special" className="lg:col-span-2">
-                  <input type="number" step="0.01" className={monoInputCls} value={form.special_amount} onChange={(e) => setForm((p) => recalcTotals({ ...p, special_amount: Number(e.target.value) || 0 }))} />
+                  <NumericInput step="0.01" className={monoInputCls} value={form.special_amount} onChange={(e) => setForm((p) => recalcTotals({ ...p, special_amount: Number(e.target.value) || 0 }))} />
                 </FieldRow>
                 <FieldRow label="Additional Tax" className="lg:col-span-2">
-                  <input type="number" step="0.01" className={monoInputCls} value={form.additional_tax} onChange={(e) => setForm((p) => recalcTotals({ ...p, additional_tax: Number(e.target.value) || 0 }))} />
+                  <NumericInput step="0.01" className={monoInputCls} value={form.additional_tax} onChange={(e) => setForm((p) => recalcTotals({ ...p, additional_tax: Number(e.target.value) || 0 }))} />
                 </FieldRow>
                 <FieldRow label="Lorry Hire" className="lg:col-span-2">
-                  <input type="number" step="0.01" className={monoInputCls} value={form.lorry_hire} onChange={(e) => setForm((p) => recalcTotals({ ...p, lorry_hire: Number(e.target.value) || 0 }))} />
+                  <NumericInput step="0.01" className={monoInputCls} value={form.lorry_hire} onChange={(e) => setForm((p) => recalcTotals({ ...p, lorry_hire: Number(e.target.value) || 0 }))} />
                 </FieldRow>
                 <FieldRow label="Bank Charges" className="lg:col-span-2">
-                  <input type="number" step="0.01" className={monoInputCls} value={form.bank_charges} onChange={(e) => setForm((p) => recalcTotals({ ...p, bank_charges: Number(e.target.value) || 0 }))} />
+                  <NumericInput step="0.01" className={monoInputCls} value={form.bank_charges} onChange={(e) => setForm((p) => recalcTotals({ ...p, bank_charges: Number(e.target.value) || 0 }))} />
                 </FieldRow>
 
                 <FieldRow label="Discount" className="lg:col-span-3">
-                  <input type="number" step="0.01" className={monoInputCls} value={form.discount} onChange={(e) => setForm((p) => recalcTotals({ ...p, discount: Number(e.target.value) || 0 }))} />
+                  <NumericInput step="0.01" className={monoInputCls} value={form.discount} onChange={(e) => setForm((p) => recalcTotals({ ...p, discount: Number(e.target.value) || 0 }))} />
                 </FieldRow>
                 <FieldRow label="F.O.B Value" className="lg:col-span-3">
-                  <input type="number" step="0.01" className={monoInputCls} value={form.fob_value} onChange={(e) => setForm({ ...form, fob_value: Number(e.target.value) || 0 })} />
+                  <NumericInput step="0.01" className={monoInputCls} value={form.fob_value} onChange={(e) => setForm({ ...form, fob_value: Number(e.target.value) || 0 })} />
                 </FieldRow>
                 <FieldRow label="Taxable Amount" className="lg:col-span-3">
-                  <output className={`${calcInputCls} flex items-center`}>{taxableAmount(form).toFixed(2)}</output>
+                  <output className={`${calcInputCls} flex items-center`}>{taxableAmount(form) === 0 ? '' : taxableAmount(form).toFixed(2)}</output>
                 </FieldRow>
                 <FieldRow label="Net Amount" className="lg:col-span-3">
-                  <input type="number" step="0.01" className={`${calcInputCls} text-[var(--velora-coral)]`} value={form.net_amount} onChange={(e) => setForm({ ...form, net_amount: Number(e.target.value) || 0 })} />
+                  <NumericInput step="0.01" className={`${calcInputCls} text-[var(--velora-coral)]`} value={form.net_amount} onChange={(e) => setForm({ ...form, net_amount: Number(e.target.value) || 0 })} />
                 </FieldRow>
               </div>
 
@@ -2366,26 +2353,26 @@ export function ProformaInvoicePage({ onNavigate }: VeloraPageProps) {
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                   <div className="grid grid-cols-2 gap-1.5">
                     <FieldRow label="CGST Rate %">
-                      <input type="number" step="0.01" className={monoInputCls} value={form.cgst_rate} onChange={(e) => setForm({ ...form, cgst_rate: Number(e.target.value) || 0 })} />
+                      <NumericInput step="0.01" className={monoInputCls} value={form.cgst_rate} onChange={(e) => setForm({ ...form, cgst_rate: Number(e.target.value) || 0 })} />
                     </FieldRow>
                     <FieldRow label="CGST Amount">
-                      <input type="number" step="0.01" className={monoInputCls} value={form.cgst_amount} onChange={(e) => setForm({ ...form, cgst_amount: Number(e.target.value) || 0 })} />
+                      <NumericInput step="0.01" className={monoInputCls} value={form.cgst_amount} onChange={(e) => setForm({ ...form, cgst_amount: Number(e.target.value) || 0 })} />
                     </FieldRow>
                   </div>
                   <div className="grid grid-cols-2 gap-1.5">
                     <FieldRow label="SGST Rate %">
-                      <input type="number" step="0.01" className={monoInputCls} value={form.sgst_rate} onChange={(e) => setForm({ ...form, sgst_rate: Number(e.target.value) || 0 })} />
+                      <NumericInput step="0.01" className={monoInputCls} value={form.sgst_rate} onChange={(e) => setForm({ ...form, sgst_rate: Number(e.target.value) || 0 })} />
                     </FieldRow>
                     <FieldRow label="SGST Amount">
-                      <input type="number" step="0.01" className={monoInputCls} value={form.sgst_amount} onChange={(e) => setForm({ ...form, sgst_amount: Number(e.target.value) || 0 })} />
+                      <NumericInput step="0.01" className={monoInputCls} value={form.sgst_amount} onChange={(e) => setForm({ ...form, sgst_amount: Number(e.target.value) || 0 })} />
                     </FieldRow>
                   </div>
                   <div className="grid grid-cols-2 gap-1.5">
                     <FieldRow label="IGST Rate %">
-                      <input type="number" step="0.01" className={monoInputCls} value={form.igst_rate} onChange={(e) => setForm({ ...form, igst_rate: Number(e.target.value) || 0 })} />
+                      <NumericInput step="0.01" className={monoInputCls} value={form.igst_rate} onChange={(e) => setForm({ ...form, igst_rate: Number(e.target.value) || 0 })} />
                     </FieldRow>
                     <FieldRow label="IGST Amount">
-                      <input type="number" step="0.01" className={monoInputCls} value={form.igst_amount} onChange={(e) => setForm({ ...form, igst_amount: Number(e.target.value) || 0 })} />
+                      <NumericInput step="0.01" className={monoInputCls} value={form.igst_amount} onChange={(e) => setForm({ ...form, igst_amount: Number(e.target.value) || 0 })} />
                     </FieldRow>
                   </div>
                 </div>
@@ -2520,6 +2507,31 @@ const HIDDEN_DISPATCH_KEYS = new Set([
   'colour_code',
 ]);
 
+const REUSABLE_TRANSPORT_KEYS = [
+  'transporter_name',
+  'transporter_address',
+  'transporter_gstin',
+  'transport_mode',
+  'vehicle_no',
+  'destination',
+  'shipping_pin',
+  'distance_km',
+] as const;
+
+function pickReusableTransport(source?: Record<string, unknown> | null): InvoiceDispatchDetails | null {
+  if (!source) return null;
+  const picked: InvoiceDispatchDetails = {};
+  let hasAny = false;
+  for (const key of REUSABLE_TRANSPORT_KEYS) {
+    const val = source[key];
+    if (typeof val === 'string' && val.trim()) {
+      picked[key] = val.trim();
+      hasAny = true;
+    }
+  }
+  return hasAny ? picked : null;
+}
+
 const readOnlyInputCls = 'velora-readonly-input font-sans';
 const readOnlyMonoInputCls = 'velora-readonly-input';
 
@@ -2536,11 +2548,42 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
   const [isDirty, setIsDirty] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<Record<string, unknown> | null>(null);
   const [lookupModal, setLookupModal] = useState<LookupSpec>(null);
+  const [lastDispatchDefaults, setLastDispatchDefaults] = useState<InvoiceDispatchDetails | null>(null);
   const [savedOriginalUnits, setSavedOriginalUnits] = useState<{
     packing_unit: string;
     quantity_unit: string;
     unit_name: string;
   } | null>(null);
+
+  const savedTransporters = useMemo(() => {
+    const byName = new Map<string, { id: string; code: string; name: string; address: string; gstin: string }>();
+    for (const t of lookups?.transporters || []) {
+      const name = String(t.name || '').trim();
+      if (!name) continue;
+      byName.set(name.toLowerCase(), {
+        id: String(t.id),
+        code: String(t.code || 'TRN'),
+        name,
+        address: String(t.address || ''),
+        gstin: String(t.gstin || ''),
+      });
+    }
+    for (const r of [...rows].reverse()) {
+      const name = String(r.transporter_name || '').trim();
+      if (!name) continue;
+      const key = name.toLowerCase();
+      const addr = String(r.transporter_address || '').trim();
+      const gstin = String(r.transporter_gstin || '').trim();
+      const existing = byName.get(key);
+      if (!existing) {
+        byName.set(key, { id: `row-trn-${byName.size + 1}`, code: 'SAVED', name, address: addr, gstin });
+      } else {
+        if (!existing.address && addr) existing.address = addr;
+        if (!existing.gstin && gstin) existing.gstin = gstin;
+      }
+    }
+    return Array.from(byName.values()).sort((a, b) => a.name.localeCompare(b.name));
+  }, [lookups?.transporters, rows]);
 
   const activeMeasurementUnits = useMemo(() => {
     const merged = [
@@ -2589,11 +2632,12 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   };
 
-  const blankForm = (docNo: string, channel = 'Local') => {
+  const blankForm = (docNo: string, channel = 'Local', presetDispatch?: InvoiceDispatchDetails | null) => {
     const today = getTodayIsoDate();
     return {
       id: '',
       dispatch_details: {
+        ...(presetDispatch || {}),
         consignment_date: today,
         ar_date: today,
       } as InvoiceDispatchDetails,
@@ -2673,15 +2717,33 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
   const [form, setForm] = useState(() => blankForm('GH/26-27/0430', 'Local'));
 
   const loadData = async () => {
-    const res = await apiGet<{ rows: Array<Record<string, unknown>>; nextLocalNo: string; nextExportNo: string }>(
-      '/velora/tax-invoices'
-    );
-    setRows(res.rows || []);
-    setNextLocalNo(res.nextLocalNo || 'GH/26-27/0430');
-    setNextExportNo(res.nextExportNo || 'EXP/26-27/0007');
-    if (idx === -1) {
-      setForm(blankForm(res.nextLocalNo || 'GH/26-27/0430', 'Local'));
+    const res = await apiGet<{
+      rows: Array<Record<string, unknown>>;
+      nextLocalNo: string;
+      nextExportNo: string;
+      lastDispatch?: Record<string, unknown> | null;
+    }>('/velora/tax-invoices');
+    const fetchedRows = res.rows || [];
+    const localNo = res.nextLocalNo || 'GH/26-27/0430';
+    const exportNo = res.nextExportNo || 'EXP/26-27/0007';
+    let preset = pickReusableTransport(res.lastDispatch || null);
+    if (!preset) {
+      for (let i = fetchedRows.length - 1; i >= 0; i--) {
+        const candidate = pickReusableTransport(fetchedRows[i]);
+        if (candidate) {
+          preset = candidate;
+          break;
+        }
+      }
     }
+    setRows(fetchedRows);
+    setNextLocalNo(localNo);
+    setNextExportNo(exportNo);
+    setLastDispatchDefaults((prev) => preset || prev);
+    if (idx === -1) {
+      setForm(blankForm(localNo, 'Local', preset));
+    }
+    return { rows: fetchedRows, nextLocalNo: localNo, nextExportNo: exportNo, preset };
   };
 
   useEffect(() => {
@@ -2927,14 +2989,19 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
         const created = await apiPost<Record<string, unknown>>('/velora/tax-invoices', payload);
         notify('success', `Tax Invoice ${String(created.document_number)} posted.`);
       }
+      const savedTransport = pickReusableTransport(form.dispatch_details);
+      if (savedTransport) {
+        setLastDispatchDefaults(savedTransport);
+      }
       setIsDirty(false);
-      await loadData();
+      const loaded = await loadData();
       await reloadLookups();
       if (submitMode === 'save_new') {
         const ch = form.sale_channel;
-        const nextDoc = ch === 'Export' ? nextExportNo : nextLocalNo;
+        const nextDoc = ch === 'Export' ? loaded.nextExportNo : loaded.nextLocalNo;
+        const nextPreset = savedTransport || loaded.preset || lastDispatchDefaults;
         setSavedOriginalUnits(null);
-        setForm(blankForm(nextDoc, ch));
+        setForm(blankForm(nextDoc, ch, nextPreset));
         setIdx(-1);
       } else {
         setFormMode(null);
@@ -3036,7 +3103,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
           setIdx(-1);
           setSavedOriginalUnits(null);
           setAbove50L(false);
-          setForm(blankForm(nextLocalNo, 'Local'));
+          setForm(blankForm(nextLocalNo, 'Local', lastDispatchDefaults));
           setIsDirty(false);
           setFormMode('create');
         }}
@@ -3598,8 +3665,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-12 gap-2">
                   <FieldRow label="Packing" className="lg:col-span-2">
-                    <input
-                      type="number"
+                    <NumericInput
                       min={0}
                       step="any"
                       aria-label="Packing"
@@ -3638,8 +3704,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                     </select>
                   </FieldRow>
                   <FieldRow label="No. of Unit" className="lg:col-span-2">
-                    <input
-                      type="number"
+                    <NumericInput
                       min={0}
                       step="any"
                       aria-label="No. of Unit"
@@ -3670,8 +3735,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                     </select>
                   </FieldRow>
                   <FieldRow label="Quantity (MYP)" className="lg:col-span-2">
-                    <input
-                      type="number"
+                    <NumericInput
                       min={0}
                       step="any"
                       aria-label="Quantity"
@@ -3719,8 +3783,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
           >
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5">
               <FieldRow label="Net Weight (M.T.)" className="lg:col-span-3">
-                <input
-                  type="number"
+                <NumericInput
                   min={0}
                   step="0.001"
                   aria-label="Net Weight (M.T.)"
@@ -3735,8 +3798,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
               </FieldRow>
               <FieldRow label={`P/Sht in ${form.p_sht_unit === 'Kg' ? `Kg (= ${form.p_sht_mt.toFixed(3)} M.T)` : 'M.T'}`} className="lg:col-span-3">
                 <div className="flex gap-1.5">
-                  <input
-                    type="number"
+                  <NumericInput
                     min={0}
                     step={form.p_sht_unit === 'Kg' ? '1' : '0.001'}
                     aria-label="P/SHT"
@@ -3756,8 +3818,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                 </div>
               </FieldRow>
               <FieldRow label="Gross Weight (M.T.)" className="lg:col-span-3">
-                <input
-                  type="number"
+                <NumericInput
                   step="0.001"
                   readOnly
                   tabIndex={-1}
@@ -3770,8 +3831,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                 label={form.sale_channel === 'Government' ? 'Branding Price (₹) · Gov Fixed' : 'Branding Price (₹)'}
                 className="lg:col-span-3"
               >
-                <input
-                  type="number"
+                <NumericInput
                   step="0.01"
                   min={0}
                   readOnly={form.sale_channel === 'Government'}
@@ -3800,8 +3860,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
             <div className="space-y-3">
               <div className="grid grid-cols-2 lg:grid-cols-12 gap-2.5">
                 <FieldRow label="Rate" className="lg:col-span-3">
-                  <input
-                    type="number"
+                  <NumericInput
                     step="0.01"
                     className={monoInputCls}
                     value={form.rate_value}
@@ -3809,8 +3868,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                   />
                 </FieldRow>
                 <FieldRow label="Type (%)" className="lg:col-span-3">
-                  <input
-                    type="number"
+                  <NumericInput
                     step="0.01"
                     className={monoInputCls}
                     value={form.rate_type_pct}
@@ -3818,8 +3876,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                   />
                 </FieldRow>
                 <FieldRow label="Material Value" className="lg:col-span-3">
-                  <input
-                    type="number"
+                  <NumericInput
                     step="0.01"
                     className={monoInputCls}
                     value={form.material_value}
@@ -3827,8 +3884,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                   />
                 </FieldRow>
                 <FieldRow label="P/Sht Value" className="lg:col-span-3">
-                  <input
-                    type="number"
+                  <NumericInput
                     step="0.01"
                     className={monoInputCls}
                     value={form.p_sht_value}
@@ -3855,8 +3911,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                       <option value="By Container">By Container (₹21.54)</option>
                       <option value="By Road">By Road (₹0.00 Free)</option>
                     </select>
-                    <input
-                      type="number"
+                    <NumericInput
                       step="0.01"
                       readOnly
                       tabIndex={-1}
@@ -3877,8 +3932,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                       <option value="+">+</option>
                       <option value="-">-</option>
                     </select>
-                    <input
-                      type="number"
+                    <NumericInput
                       step="0.01"
                       aria-label="Other Charges Amount"
                       className={monoInputCls}
@@ -3888,8 +3942,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                   </div>
                 </FieldRow>
                 <FieldRow label="Total Dollar" className="lg:col-span-2">
-                  <input
-                    type="number"
+                  <NumericInput
                     step="0.01"
                     className={monoInputCls}
                     value={form.total_dollar}
@@ -3897,8 +3950,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                   />
                 </FieldRow>
                 <FieldRow label="Conversion Rate" className="lg:col-span-2">
-                  <input
-                    type="number"
+                  <NumericInput
                     step="0.01"
                     className={monoInputCls}
                     value={form.conversion_rate}
@@ -3909,8 +3961,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
 
               <div className="grid grid-cols-2 lg:grid-cols-12 gap-2.5">
                 <FieldRow label="Discount" className="lg:col-span-2">
-                  <input
-                    type="number"
+                  <NumericInput
                     step="0.01"
                     className={monoInputCls}
                     value={form.discount_amount}
@@ -3918,10 +3969,10 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                   />
                 </FieldRow>
                 <FieldRow label="FOB Value" className="lg:col-span-2">
-                  <input type="number" step="0.01" className={monoInputCls} value={form.fob_value} onChange={(e) => { setIsDirty(true); setForm({ ...form, fob_value: Number(e.target.value) || 0 }); }} />
+                  <NumericInput step="0.01" className={monoInputCls} value={form.fob_value} onChange={(e) => { setIsDirty(true); setForm({ ...form, fob_value: Number(e.target.value) || 0 }); }} />
                 </FieldRow>
                 <FieldRow label="Taxable Amount (Rs.)" className="lg:col-span-3">
-                  <input type="number" step="0.01" className={calcInputCls} value={form.taxable_value_inr} onChange={(e) => { setIsDirty(true); setForm({ ...form, taxable_value_inr: Number(e.target.value) || 0 }); }} />
+                  <NumericInput step="0.01" className={calcInputCls} value={form.taxable_value_inr} onChange={(e) => { setIsDirty(true); setForm({ ...form, taxable_value_inr: Number(e.target.value) || 0 }); }} />
                 </FieldRow>
                 <FieldRow label="GST Percent" className="lg:col-span-2">
                   <select
@@ -3936,7 +3987,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                   </select>
                 </FieldRow>
                 <FieldRow label="TCS Amount" className="lg:col-span-3">
-                  <input type="number" step="0.01" className={monoInputCls} value={form.tcs_amount} onChange={(e) => { setIsDirty(true); setForm({ ...form, tcs_amount: Number(e.target.value) || 0 }); }} />
+                  <NumericInput step="0.01" className={monoInputCls} value={form.tcs_amount} onChange={(e) => { setIsDirty(true); setForm({ ...form, tcs_amount: Number(e.target.value) || 0 }); }} />
                 </FieldRow>
               </div>
 
@@ -3948,24 +3999,24 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2">
                   <FieldRow label="CGST (%) / Amt." className="lg:col-span-3">
                     <div className="flex gap-1.5">
-                      <input type="number" step="0.01" className={`${monoInputCls} max-w-[68px] shrink-0`} value={form.cgst_pct} onChange={(e) => { setIsDirty(true); setForm({ ...form, cgst_pct: Number(e.target.value) || 0 }); }} />
-                      <input type="number" step="0.01" className={monoInputCls} value={form.cgst_inr} onChange={(e) => { setIsDirty(true); setForm({ ...form, cgst_inr: Number(e.target.value) || 0 }); }} />
+                      <NumericInput step="0.01" className={`${monoInputCls} max-w-[68px] shrink-0`} value={form.cgst_pct} onChange={(e) => { setIsDirty(true); setForm({ ...form, cgst_pct: Number(e.target.value) || 0 }); }} />
+                      <NumericInput step="0.01" className={monoInputCls} value={form.cgst_inr} onChange={(e) => { setIsDirty(true); setForm({ ...form, cgst_inr: Number(e.target.value) || 0 }); }} />
                     </div>
                   </FieldRow>
                   <FieldRow label="SGST (%) / Amt." className="lg:col-span-3">
                     <div className="flex gap-1.5">
-                      <input type="number" step="0.01" className={`${monoInputCls} max-w-[68px] shrink-0`} value={form.sgst_pct} onChange={(e) => { setIsDirty(true); setForm({ ...form, sgst_pct: Number(e.target.value) || 0 }); }} />
-                      <input type="number" step="0.01" className={monoInputCls} value={form.sgst_inr} onChange={(e) => { setIsDirty(true); setForm({ ...form, sgst_inr: Number(e.target.value) || 0 }); }} />
+                      <NumericInput step="0.01" className={`${monoInputCls} max-w-[68px] shrink-0`} value={form.sgst_pct} onChange={(e) => { setIsDirty(true); setForm({ ...form, sgst_pct: Number(e.target.value) || 0 }); }} />
+                      <NumericInput step="0.01" className={monoInputCls} value={form.sgst_inr} onChange={(e) => { setIsDirty(true); setForm({ ...form, sgst_inr: Number(e.target.value) || 0 }); }} />
                     </div>
                   </FieldRow>
                   <FieldRow label="IGST (%) / Amt." className="lg:col-span-3">
                     <div className="flex gap-1.5">
-                      <input type="number" step="0.01" className={`${monoInputCls} max-w-[68px] shrink-0`} value={form.igst_pct} onChange={(e) => { setIsDirty(true); setForm({ ...form, igst_pct: Number(e.target.value) || 0 }); }} />
-                      <input type="number" step="0.01" className={monoInputCls} value={form.igst_inr} onChange={(e) => { setIsDirty(true); setForm({ ...form, igst_inr: Number(e.target.value) || 0 }); }} />
+                      <NumericInput step="0.01" className={`${monoInputCls} max-w-[68px] shrink-0`} value={form.igst_pct} onChange={(e) => { setIsDirty(true); setForm({ ...form, igst_pct: Number(e.target.value) || 0 }); }} />
+                      <NumericInput step="0.01" className={monoInputCls} value={form.igst_inr} onChange={(e) => { setIsDirty(true); setForm({ ...form, igst_inr: Number(e.target.value) || 0 }); }} />
                     </div>
                   </FieldRow>
                   <FieldRow label="Total Invoice Amount (Rs.)" className="lg:col-span-3">
-                    <input type="number" step="0.01" className={`${calcInputCls} text-[var(--velora-coral)]`} value={form.total_invoice_inr} onChange={(e) => { setIsDirty(true); setForm({ ...form, total_invoice_inr: Number(e.target.value) || 0 }); }} />
+                    <NumericInput step="0.01" className={`${calcInputCls} text-[var(--velora-coral)]`} value={form.total_invoice_inr} onChange={(e) => { setIsDirty(true); setForm({ ...form, total_invoice_inr: Number(e.target.value) || 0 }); }} />
                   </FieldRow>
                 </div>
               </div>
@@ -4086,6 +4137,54 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                 </FieldRow>
               </div>
 
+              <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[var(--velora-border)] bg-[var(--velora-surface-alt)] px-2.5 py-1.5">
+                <div className="text-[11px] text-[var(--velora-ink-muted)]">
+                  <span className="font-semibold text-[var(--velora-ink)]">Transporter Auto-Populate:</span>{' '}
+                  Saved transporter name &amp; address auto-fill on new entries and when selected via F11.
+                </div>
+                <div className="flex items-center gap-1.5">
+                  {lastDispatchDefaults && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsDirty(true);
+                        setForm((p) => ({
+                          ...p,
+                          dispatch_details: { ...p.dispatch_details, ...lastDispatchDefaults },
+                        }));
+                      }}
+                      className="velora-btn-outline h-7 px-2 text-[11px]"
+                    >
+                      Fill Last Transport
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setIsDirty(true);
+                      setForm((p) => {
+                        const nextDispatch = { ...p.dispatch_details };
+                        for (const k of REUSABLE_TRANSPORT_KEYS) {
+                          delete nextDispatch[k];
+                        }
+                        return { ...p, dispatch_details: nextDispatch };
+                      });
+                    }}
+                    className="velora-btn-outline h-7 px-2 text-[11px]"
+                  >
+                    Clear Transport
+                  </button>
+                </div>
+              </div>
+
+              <datalist id="velora-saved-transporters">
+                {savedTransporters.map((t) => (
+                  <option key={t.id} value={t.name}>
+                    {t.address ? `${t.name} — ${t.address}` : t.name}
+                  </option>
+                ))}
+              </datalist>
+
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5">
                 {invoiceDispatchFields
                   .filter((field) => !HIDDEN_DISPATCH_KEYS.has(field.key))
@@ -4101,15 +4200,65 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                     };
                     return (
                       <FieldRow key={field.key} label={field.label}>
-                        {'options' in field ? (
+                        {field.key === 'transporter_name' ? (
+                          <F11TriggerInput
+                            compactTag
+                            ariaLabel={field.label}
+                            listId="velora-saved-transporters"
+                            placeholder="Type or F11 for saved transporter"
+                            value={value}
+                            onChange={(nextValue) => {
+                              const match = savedTransporters.find(
+                                (t) => t.name.toLowerCase() === nextValue.trim().toLowerCase()
+                              );
+                              setIsDirty(true);
+                              setForm((current) => ({
+                                ...current,
+                                dispatch_details: {
+                                  ...current.dispatch_details,
+                                  transporter_name: match ? match.name : nextValue,
+                                  ...(match?.address ? { transporter_address: match.address } : {}),
+                                  ...(match?.gstin ? { transporter_gstin: match.gstin } : {}),
+                                },
+                              }));
+                            }}
+                            onOpenLookup={() =>
+                              setLookupModal({
+                                title: 'Saved Transporters',
+                                rows: savedTransporters as Array<Record<string, unknown>>,
+                                columns: [
+                                  { key: 'code', label: 'Code' },
+                                  { key: 'name', label: 'Transporter Name' },
+                                  { key: 'address', label: 'Transporter Address' },
+                                  { key: 'gstin', label: 'Transporter GSTIN' },
+                                ],
+                                onSelect: (r) => {
+                                  setIsDirty(true);
+                                  setForm((current) => ({
+                                    ...current,
+                                    dispatch_details: {
+                                      ...current.dispatch_details,
+                                      transporter_name: String(r.name || ''),
+                                      transporter_address: String(r.address || current.dispatch_details.transporter_address || ''),
+                                      transporter_gstin: String(r.gstin || current.dispatch_details.transporter_gstin || ''),
+                                    },
+                                  }));
+                                },
+                              })
+                            }
+                          />
+                        ) : 'options' in field ? (
                           <select aria-label={field.label} className={inputCls} value={value} onChange={onChange}>
                             <option value="">Select</option>
                             {field.options.map((option) => <option key={option}>{option}</option>)}
                           </select>
+                        ) : 'type' in field && field.type === 'number' ? (
+                          <NumericInput aria-label={field.label} className={monoInputCls} value={value}
+                            step="any"
+                            onChange={onChange} />
                         ) : (
                           <input aria-label={field.label} className={monoInputCls} value={value}
                             type={'type' in field ? field.type : 'text'}
-                            step={'type' in field && field.type === 'number' ? 'any' : undefined}
                             onChange={onChange} />
                         )}
                       </FieldRow>

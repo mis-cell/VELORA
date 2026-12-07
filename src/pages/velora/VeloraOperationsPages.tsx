@@ -27,6 +27,7 @@ import { DashboardKpis } from '../../components/DashboardKpis';
 import { EnterpriseTable, type TableColumnDef } from '../../components/EnterpriseTable';
 import { IntegratedEntryModal } from '../../components/IntegratedEntryModal';
 import { ERPFinancialSummary, ERPFormSection, ErpBadge } from '../../components/ErpFormPrimitives';
+import { NumericInput } from '../../components/NumericInput';
 import {
   F11LookupModal,
   F11TriggerInput,
@@ -419,8 +420,10 @@ export function ContractUploadPage() {
 // 7. PCSO ORDER ENTRY
 // ============================================================================
 export function PcsoOrderEntryPage() {
-  const { notify } = useAuth();
+  const { notify, can } = useAuth();
   const { lookups } = useVeloraLookups();
+  const canEdit = can('VELORA_PCSO_ENTRY', 'edit');
+  const canDelete = can('VELORA_PCSO_ENTRY', 'delete');
   const [rows, setRows] = useState<Array<Record<string, unknown>>>([]);
   const [busy, setBusy] = useState(false);
   const [formMode, setFormMode] = useState<'create' | 'edit' | 'view' | null>(null);
@@ -623,12 +626,14 @@ export function PcsoOrderEntryPage() {
               populateForm(r);
               setFormMode('edit');
             },
+            disabled: !canEdit,
           },
           {
             label: 'Delete',
             icon: <Trash2 className="w-3.5 h-3.5" />,
             onClick: (r) => setConfirmDelete(r),
             danger: true,
+            disabled: !canDelete,
           },
         ]}
       />
@@ -680,8 +685,7 @@ export function PcsoOrderEntryPage() {
                 />
               </FieldRow>
               <FieldRow label="Quantity (Bales)" className="md:col-span-4">
-                <input
-                  type="number"
+                <NumericInput
                   className={monoInputCls}
                   value={form.allocated_bales}
                   onChange={(e) => {
@@ -746,8 +750,7 @@ export function PcsoOrderEntryPage() {
                 </select>
               </FieldRow>
               <FieldRow label="Price (₹/MT)" className="md:col-span-3">
-                <input
-                  type="number"
+                <NumericInput
                   step="0.01"
                   className={monoInputCls}
                   value={form.rate_per_mt_inr}
@@ -1066,14 +1069,14 @@ export function IwEntryPage({ mode = 'iw' }: { mode?: 'iw' | 'container' }) {
                       <>
                         <td className="px-2 py-1"><input className={`${monoInputCls} min-w-[110px]`} value={String(r.iw_tax_inv1 || '')} onChange={(e) => updateCell(idx, 'iw_tax_inv1', e.target.value)} /></td>
                         <td className="px-2 py-1"><input type="date" className={monoInputCls} value={String(r.iw_tax_date || '')} onChange={(e) => updateCell(idx, 'iw_tax_date', e.target.value)} /></td>
-                        <td className="px-2 py-1"><input type="number" className={`${monoInputCls} text-right min-w-[90px]`} value={Number(r.iw_value || 0)} onChange={(e) => updateCell(idx, 'iw_value', Number(e.target.value) || 0)} /></td>
+                        <td className="px-2 py-1"><NumericInput className={`${monoInputCls} text-right min-w-[90px]`} value={Number(r.iw_value || 0)} onChange={(e) => updateCell(idx, 'iw_value', Number(e.target.value) || 0)} /></td>
                       </>
                     ) : (
                       <>
                         <td className="px-2 py-1"><input className={`${monoInputCls} min-w-[110px]`} value={String(r.container_inv_no || '')} onChange={(e) => updateCell(idx, 'container_inv_no', e.target.value)} /></td>
                         <td className="px-2 py-1"><input type="date" className={monoInputCls} value={String(r.container_inv_date || '')} onChange={(e) => updateCell(idx, 'container_inv_date', e.target.value)} /></td>
-                        <td className="px-2 py-1"><input type="number" className={`${monoInputCls} text-right min-w-[90px]`} value={Number(r.container_value || 0)} onChange={(e) => updateCell(idx, 'container_value', Number(e.target.value) || 0)} /></td>
-                        <td className="px-2 py-1"><input type="number" className={`${monoInputCls} text-right min-w-[90px]`} value={Number(r.cont_reverse || 0)} onChange={(e) => updateCell(idx, 'cont_reverse', Number(e.target.value) || 0)} /></td>
+                        <td className="px-2 py-1"><NumericInput className={`${monoInputCls} text-right min-w-[90px]`} value={Number(r.container_value || 0)} onChange={(e) => updateCell(idx, 'container_value', Number(e.target.value) || 0)} /></td>
+                        <td className="px-2 py-1"><NumericInput className={`${monoInputCls} text-right min-w-[90px]`} value={Number(r.cont_reverse || 0)} onChange={(e) => updateCell(idx, 'cont_reverse', Number(e.target.value) || 0)} /></td>
                       </>
                     )}
                   </tr>
@@ -1356,13 +1359,12 @@ export function FreightEntryPage() {
                 />
               </FieldRow>
               <FieldRow label="No of Cont :" className="md:col-span-2">
-                <input
-                  type="number"
+                <NumericInput
                   className={monoInputCls}
                   value={noOfCont}
                   onChange={(e) => {
                     setIsDirty(true);
-                    setNoOfCont(Number(e.target.value) || 1);
+                    setNoOfCont(Number(e.target.value) || 0);
                   }}
                 />
               </FieldRow>
@@ -1436,8 +1438,7 @@ export function FreightEntryPage() {
                         />
                       </td>
                       <td className="px-2 py-1">
-                        <input
-                          type="number"
+                        <NumericInput
                           className={`${monoInputCls} w-16 text-right`}
                           value={l.tax_pct}
                           onChange={(e) => {
@@ -1447,8 +1448,7 @@ export function FreightEntryPage() {
                         />
                       </td>
                       <td className="px-2 py-1">
-                        <input
-                          type="number"
+                        <NumericInput
                           className={`${monoInputCls} w-20 text-right`}
                           value={l.fix}
                           onChange={(e) => {
@@ -1458,8 +1458,7 @@ export function FreightEntryPage() {
                         />
                       </td>
                       <td className="px-2 py-1">
-                        <input
-                          type="number"
+                        <NumericInput
                           className={`${monoInputCls} w-24 text-right`}
                           value={l.value}
                           onChange={(e) => {
@@ -1469,8 +1468,7 @@ export function FreightEntryPage() {
                         />
                       </td>
                       <td className="px-2 py-1">
-                        <input
-                          type="number"
+                        <NumericInput
                           className={`${monoInputCls} w-24 text-right`}
                           value={l.cgst}
                           onChange={(e) => {
@@ -1480,8 +1478,7 @@ export function FreightEntryPage() {
                         />
                       </td>
                       <td className="px-2 py-1">
-                        <input
-                          type="number"
+                        <NumericInput
                           className={`${monoInputCls} w-24 text-right`}
                           value={l.sgst}
                           onChange={(e) => {
@@ -1504,8 +1501,7 @@ export function FreightEntryPage() {
                         </select>
                       </td>
                       <td className="px-2 py-1">
-                        <input
-                          type="number"
+                        <NumericInput
                           className={`${monoInputCls} w-24 text-right`}
                           value={l.reverse_value}
                           onChange={(e) => {
@@ -1794,8 +1790,7 @@ export function JcTdsPage() {
                 />
               </FieldRow>
               <FieldRow label="Year" className="md:col-span-4">
-                <input
-                  type="number"
+                <NumericInput
                   className={monoInputCls}
                   value={form.tds_year}
                   onChange={(e) => {
@@ -1837,8 +1832,7 @@ export function JcTdsPage() {
           >
             <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
               <FieldRow label="Taxable Value (Rs.)" className="md:col-span-3">
-                <input
-                  type="number"
+                <NumericInput
                   step="0.01"
                   className={monoInputCls}
                   value={form.taxable_value}
@@ -1849,8 +1843,7 @@ export function JcTdsPage() {
                 />
               </FieldRow>
               <FieldRow label="TDS on CGST (Rs.)" className="md:col-span-3">
-                <input
-                  type="number"
+                <NumericInput
                   step="0.01"
                   className={monoInputCls}
                   value={form.tds_cgst}
@@ -1862,8 +1855,7 @@ export function JcTdsPage() {
                 />
               </FieldRow>
               <FieldRow label="TDS on SGST (Rs.)" className="md:col-span-3">
-                <input
-                  type="number"
+                <NumericInput
                   step="0.01"
                   className={monoInputCls}
                   value={form.tds_sgst}
@@ -1875,8 +1867,7 @@ export function JcTdsPage() {
                 />
               </FieldRow>
               <FieldRow label="TDS on IGST (Rs.)" className="md:col-span-3">
-                <input
-                  type="number"
+                <NumericInput
                   step="0.01"
                   className={monoInputCls}
                   value={form.tds_igst}
@@ -1888,8 +1879,7 @@ export function JcTdsPage() {
                 />
               </FieldRow>
               <FieldRow label="Total TDS Amount (Rs.)" className="md:col-span-4">
-                <input
-                  type="number"
+                <NumericInput
                   step="0.01"
                   className={calcInputCls}
                   value={form.total_amount}
@@ -2232,7 +2222,7 @@ export function PackStockEntryPage() {
               </FieldRow>
               <FieldRow label="Unit" className="md:col-span-6">
                 <div className="flex gap-1.5">
-                  <input type="number" className={monoInputCls} value={form.unit_qty} onChange={(e) => setForm({ ...form, unit_qty: Number(e.target.value) || 0 })} />
+                  <NumericInput className={monoInputCls} value={form.unit_qty} onChange={(e) => setForm({ ...form, unit_qty: Number(e.target.value) || 0 })} />
                   <select className={`${inputCls} max-w-[110px]`} value={form.unit_uom} onChange={(e) => setForm({ ...form, unit_uom: e.target.value })}>
                     <option value="Bales">Bales</option>
                     <option value="Rolls">Rolls</option>
@@ -2262,8 +2252,7 @@ export function PackStockEntryPage() {
           >
             <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
               <FieldRow label="Gross Weight (in M.Ton)" className="md:col-span-4">
-                <input
-                  type="number"
+                <NumericInput
                   step="0.001"
                   className={monoInputCls}
                   value={form.gross_weight_mt}
@@ -2274,8 +2263,7 @@ export function PackStockEntryPage() {
                 />
               </FieldRow>
               <FieldRow label="Pack Sheet Weight (in M.Ton)" className="md:col-span-4">
-                <input
-                  type="number"
+                <NumericInput
                   step="0.001"
                   className={monoInputCls}
                   value={form.pack_sheet_weight_mt}
@@ -2287,7 +2275,7 @@ export function PackStockEntryPage() {
               </FieldRow>
               <FieldRow label="Quantity (MYP)" className="md:col-span-4">
                 <div className="flex gap-1.5">
-                  <input type="number" step="0.001" className={calcInputCls} value={form.quantity_myp} onChange={(e) => setForm({ ...form, quantity_myp: Number(e.target.value) || 0 })} />
+                  <NumericInput step="0.001" className={calcInputCls} value={form.quantity_myp} onChange={(e) => setForm({ ...form, quantity_myp: Number(e.target.value) || 0 })} />
                   <input className={`${inputCls} max-w-[95px]`} value={form.qty_myp_uom} onChange={(e) => setForm({ ...form, qty_myp_uom: e.target.value })} />
                 </div>
               </FieldRow>
