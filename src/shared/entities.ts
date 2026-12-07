@@ -212,6 +212,7 @@ export const ENTITY_CONFIGS: Record<string, EntityConfig> = {
       { key: 'payment_term_id', label: 'Payment Terms', type: 'lookup', lookupKey: 'payment_terms', hideInTable: true },
       { key: 'credit_limit_inr', label: 'Credit Limit (INR)', type: 'currency', required: true, summable: true },
       { key: 'credit_exposure_inr', label: 'Credit Exposure (INR)', type: 'currency', summable: true },
+      { key: 'rate_basis', label: 'Rate Basis', type: 'select', options: ['Auto', 'Bale', 'Weight'], defaultValue: 'Auto' },
       { key: 'sales_executive', label: 'Sales Executive', type: 'text' },
       { key: 'status', label: 'Status', type: 'select', options: ['Active', 'On Hold', 'Inactive'], defaultValue: 'Active' },
     ],

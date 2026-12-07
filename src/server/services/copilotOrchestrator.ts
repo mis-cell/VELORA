@@ -23,6 +23,7 @@ import {
   type CopilotToolResult,
 } from './copilotTools.ts';
 import type { GeneratedFileMeta } from './copilotPdf.ts';
+import { formatGeminiFallbackReason } from './copilotErrorFormatter.ts';
 import { validateActiveRouteContext } from './copilotCapabilities.ts';
 
 export type CopilotStreamEvent =
@@ -44,7 +45,8 @@ export function getGeminiConfig() {
   const apiKey = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
   const model = (process.env.GEMINI_MODEL || 'gemini-2.5-flash').trim();
   const timeoutMs = Math.max(5000, Math.min(120000, Number(process.env.COPILOT_TIMEOUT_MS) || 30000));
-  const vertexai = process.env.GEMINI_VERTEX_AI === 'true' || apiKey.startsWith('AQ.');
+  const rawVertex = (process.env.GEMINI_VERTEX_AI || 'auto').trim().toLowerCase();
+  const vertexai = rawVertex === 'false' ? false : rawVertex === 'true' || apiKey.startsWith('AQ.');
   return { apiKey, configured: apiKey.length > 0, model, timeoutMs, vertexai };
 }
 
@@ -691,11 +693,12 @@ export async function runCopilotTurn(params: {
       throw err;
     }
     // Graceful temporary-failure fallback if Gemini errors or times out
-    params.onEvent({ type: 'status', message: 'Model unavailable — falling back to direct ERP query...' });
+    console.warn('[velora-copilot] Gemini request failed, using deterministic ERP fallback:', err instanceof Error ? err.message : err);
+    params.onEvent({ type: 'status', message: 'Live AI unavailable — showing direct ERP query results...' });
     const fb = await runDeterministicDispatch(params.prompt, params.history, params.ctx);
     for (const r of fb.results) absorbToolResult(r);
-    const errMsg = err instanceof Error ? err.message : 'Temporary AI provider failure.';
-    const fallbackText = `${fb.text}\n\n_Fallback note: Live Gemini request failed (${errMsg}). Displayed direct ERP query results._`;
+    const reason = formatGeminiFallbackReason(err);
+    const fallbackText = `${fb.text}\n\nNote: Live Gemini AI is unavailable (${reason}). Displayed direct ERP query results.`;
     params.onEvent({ type: 'delta', text: fallbackText });
     return {
       text: fallbackText,

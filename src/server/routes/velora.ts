@@ -9,6 +9,12 @@ import {
 } from '../../shared/proformaDetails.ts';
 import crypto from 'node:crypto';
 import { Router } from 'express';
+import {
+  computeProformaMaterialValuation,
+  computeTaxInvoiceMaterialValuation,
+  normalizeRateBasis,
+  type UnitLookupEntry,
+} from '../../shared/uomCalculations.ts';
 import { getDb, runInTransaction } from '../db/connection.ts';
 import { roundDecimal } from '../../shared/formatters.ts';
 import { requireAuth, requirePermission, writeAuditLog, type VeloraRequest } from '../security/auth.ts';
@@ -73,7 +79,8 @@ veloraRouter.get('/lookups', (_req: VeloraRequest, res) => {
   res.json({
     customers: db
       .prepare(
-        `SELECT id, code, name, segment, gstin, gst_state_code, city, state, address, tds_tcs_flag, is_above_50l, cumulative_sale_inr
+        `SELECT id, code, name, segment, gstin, gst_state_code, city, state, address, tds_tcs_flag, is_above_50l, cumulative_sale_inr,
+                COALESCE(NULLIF(rate_basis, ''), 'Auto') AS rate_basis
          FROM customers WHERE company_id = ? ORDER BY name`
       )
       .all(COMPANY_ID),
@@ -480,6 +487,29 @@ veloraRouter.post('/proformas', requirePermission('VELORA_PROFORMA', 'add'), (re
   const b = req.body || {};
   const profNo = String(b.prof_inv_no || '').trim() || nextSeqCode('proforma_invoices', 'prof_inv_no', 'H/26-27/', 5);
   const id = `prof-${crypto.randomUUID().slice(0, 8)}`;
+  const custBasisRow = b.customer_id
+    ? (db.prepare(`SELECT rate_basis FROM customers WHERE id = ?`).get(String(b.customer_id)) as { rate_basis?: string | null } | undefined)
+    : undefined;
+  const rateBasis =
+    b.rate_basis !== undefined && String(b.rate_basis).trim() !== ''
+      ? normalizeRateBasis(b.rate_basis)
+      : normalizeRateBasis(custBasisRow?.rate_basis);
+  const parsedDetails = readProformaDetails(b.details);
+  const unitEntries = loadActiveUnitEntries(db);
+  const computedMatVal = computeProformaMaterialValuation({
+    rateBasis,
+    netWeightMt: Number(b.net_weight_mt) || 0,
+    quantity: Number(b.quantity) || 0,
+    qtyUom: String(b.qty_uom || 'Bales'),
+    unitCount: Number(parsedDetails.unit_count || 0),
+    meters: Number(b.meters) || 0,
+    packingQty: Number(parsedDetails.packing_quantity || 0),
+    packingUom: parsedDetails.packing_uom,
+    rate: Number(b.rate) || 0,
+    ratePerUom: String(b.rate_per_uom || 'Meters'),
+    unitEntries,
+  }).materialValue;
+  const matVal = b.total_material_value !== undefined ? (Number(b.total_material_value) || 0) : computedMatVal;
 
   db.prepare(
     `INSERT INTO proforma_invoices (
@@ -488,11 +518,11 @@ veloraRouter.post('/proformas', requirePermission('VELORA_PROFORMA', 'add'), (re
       customer_id, party_name, is_nafed, party_address, city, state, shipping_address,
       broker_id, broker_name, product_id, quality_name, party_quality_name,
       net_weight_mt, gross_weight_mt, packing_code, packing_name, quantity, qty_uom,
-      total_material_value, rate, rate_per_uom, meters, basic_amount, cess_amount, special_amount,
+      total_material_value, rate, rate_per_uom, rate_basis, meters, basic_amount, cess_amount, special_amount,
       gst_percent, cgst_rate, cgst_amount, sgst_rate, sgst_amount, igst_rate, igst_amount,
       additional_tax, lorry_hire, fob_value, bank_charges, discount, net_amount,
       manual_do, remarks, delete_reason, authorised_by_ho, details, created_by
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ).run(
     id, COMPANY_ID, MILL_ID, profNo, String(b.prof_inv_date || new Date().toISOString().slice(0, 10)),
     String(b.sale_type || 'Local'), b.sdo_no || null, b.pdo_no || null, b.pdo_date || null,
@@ -502,14 +532,14 @@ veloraRouter.post('/proformas', requirePermission('VELORA_PROFORMA', 'add'), (re
     b.party_address || null, b.city || null, b.state || null, b.shipping_address || null,
     b.broker_id || null, b.broker_name || null, b.product_id || null, String(b.quality_name || ''), b.party_quality_name || null,
     Number(b.net_weight_mt) || 0, Number(b.gross_weight_mt) || 0, b.packing_code || null, b.packing_name || null,
-    Number(b.quantity) || 0, String(b.qty_uom || 'Bales'), Number(b.total_material_value) || 0,
-    Number(b.rate) || 0, String(b.rate_per_uom || 'Meters'), Number(b.meters) || 0,
+    Number(b.quantity) || 0, String(b.qty_uom || 'Bales'), matVal,
+    Number(b.rate) || 0, String(b.rate_per_uom || 'Meters'), rateBasis, Number(b.meters) || 0,
     Number(b.basic_amount) || 0, Number(b.cess_amount) || 0, Number(b.special_amount) || 0,
     Number(b.gst_percent ?? 5) || 0, Number(b.cgst_rate) || 0, Number(b.cgst_amount) || 0,
     Number(b.sgst_rate) || 0, Number(b.sgst_amount) || 0, Number(b.igst_rate) || 0, Number(b.igst_amount) || 0,
     Number(b.additional_tax) || 0, Number(b.lorry_hire) || 0, Number(b.fob_value) || 0,
     Number(b.bank_charges) || 0, Number(b.discount) || 0, Number(b.net_amount) || 0,
-    String(b.manual_do || 'No'), b.remarks || null, b.delete_reason || null, b.authorised_by_ho ? 1 : 0, JSON.stringify(readProformaDetails(b.details)), req.user!.username
+    String(b.manual_do || 'No'), b.remarks || null, b.delete_reason || null, b.authorised_by_ho ? 1 : 0, JSON.stringify(parsedDetails), req.user!.username
   );
 
   writeAuditLog({ userId: req.user!.id, username: req.user!.username, action: 'CREATE', moduleCode: 'VELORA_PROFORMA', recordId: id, documentNumber: profNo, requestId: req.requestId });
@@ -519,6 +549,30 @@ veloraRouter.post('/proformas', requirePermission('VELORA_PROFORMA', 'add'), (re
 veloraRouter.put('/proformas/:id', requirePermission('VELORA_PROFORMA', 'edit'), (req: VeloraRequest, res) => {
   const db = getDb();
   const b = req.body || {};
+  const existing = db.prepare(`SELECT rate_basis, details FROM proforma_invoices WHERE id = ?`).get(req.params.id) as
+    | { rate_basis?: string | null; details?: string | null }
+    | undefined;
+  const rateBasis =
+    b.rate_basis !== undefined && String(b.rate_basis).trim() !== ''
+      ? normalizeRateBasis(b.rate_basis)
+      : normalizeRateBasis(existing?.rate_basis);
+  const parsedDetails = b.details !== undefined ? readProformaDetails(b.details) : readProformaDetails(existing?.details);
+  const unitEntries = loadActiveUnitEntries(db);
+  const computedMatVal = computeProformaMaterialValuation({
+    rateBasis,
+    netWeightMt: Number(b.net_weight_mt) || 0,
+    quantity: Number(b.quantity) || 0,
+    qtyUom: String(b.qty_uom || 'Bales'),
+    unitCount: Number(parsedDetails.unit_count || 0),
+    meters: Number(b.meters) || 0,
+    packingQty: Number(parsedDetails.packing_quantity || 0),
+    packingUom: parsedDetails.packing_uom,
+    rate: Number(b.rate) || 0,
+    ratePerUom: String(b.rate_per_uom || 'Meters'),
+    unitEntries,
+  }).materialValue;
+  const matVal = b.total_material_value !== undefined ? (Number(b.total_material_value) || 0) : computedMatVal;
+
   db.prepare(
     `UPDATE proforma_invoices SET
       prof_inv_date = ?, sale_type = ?, sdo_no = ?, pdo_no = ?, pdo_date = ?,
@@ -526,7 +580,7 @@ veloraRouter.put('/proformas/:id', requirePermission('VELORA_PROFORMA', 'edit'),
       customer_id = ?, party_name = ?, is_nafed = ?, party_address = ?, city = ?, state = ?, shipping_address = ?,
       broker_id = ?, broker_name = ?, product_id = ?, quality_name = ?, party_quality_name = ?,
       net_weight_mt = ?, gross_weight_mt = ?, packing_code = ?, packing_name = ?, quantity = ?, qty_uom = ?,
-      total_material_value = ?, rate = ?, rate_per_uom = ?, meters = ?, basic_amount = ?, cess_amount = ?, special_amount = ?,
+      total_material_value = ?, rate = ?, rate_per_uom = ?, rate_basis = ?, meters = ?, basic_amount = ?, cess_amount = ?, special_amount = ?,
       gst_percent = ?, cgst_rate = ?, cgst_amount = ?, sgst_rate = ?, sgst_amount = ?, igst_rate = ?, igst_amount = ?,
       additional_tax = ?, lorry_hire = ?, fob_value = ?, bank_charges = ?, discount = ?, net_amount = ?,
       manual_do = ?, remarks = ?, delete_reason = ?, authorised_by_ho = ?, details = COALESCE(?, details), updated_at = datetime('now')
@@ -539,14 +593,14 @@ veloraRouter.put('/proformas/:id', requirePermission('VELORA_PROFORMA', 'edit'),
     b.party_address || null, b.city || null, b.state || null, b.shipping_address || null,
     b.broker_id || null, b.broker_name || null, b.product_id || null, String(b.quality_name || ''), b.party_quality_name || null,
     Number(b.net_weight_mt) || 0, Number(b.gross_weight_mt) || 0, b.packing_code || null, b.packing_name || null,
-    Number(b.quantity) || 0, String(b.qty_uom || 'Bales'), Number(b.total_material_value) || 0,
-    Number(b.rate) || 0, String(b.rate_per_uom || 'Meters'), Number(b.meters) || 0,
+    Number(b.quantity) || 0, String(b.qty_uom || 'Bales'), matVal,
+    Number(b.rate) || 0, String(b.rate_per_uom || 'Meters'), rateBasis, Number(b.meters) || 0,
     Number(b.basic_amount) || 0, Number(b.cess_amount) || 0, Number(b.special_amount) || 0,
     Number(b.gst_percent ?? 5) || 0, Number(b.cgst_rate) || 0, Number(b.cgst_amount) || 0,
     Number(b.sgst_rate) || 0, Number(b.sgst_amount) || 0, Number(b.igst_rate) || 0, Number(b.igst_amount) || 0,
     Number(b.additional_tax) || 0, Number(b.lorry_hire) || 0, Number(b.fob_value) || 0,
     Number(b.bank_charges) || 0, Number(b.discount) || 0, Number(b.net_amount) || 0,
-    String(b.manual_do || 'No'), b.remarks || null, b.delete_reason || null, b.authorised_by_ho ? 1 : 0, b.details === undefined ? null : JSON.stringify(readProformaDetails(b.details)), req.params.id
+    String(b.manual_do || 'No'), b.remarks || null, b.delete_reason || null, b.authorised_by_ho ? 1 : 0, b.details === undefined ? null : JSON.stringify(parsedDetails), req.params.id
   );
   res.json(db.prepare(`SELECT * FROM proforma_invoices WHERE id = ?`).get(req.params.id));
 });
@@ -700,6 +754,16 @@ type TaxInvoiceValidationResult =
       handlingVal: number;
       brandingCharge: number;
     };
+
+function loadActiveUnitEntries(db: ReturnType<typeof getDb>): UnitLookupEntry[] {
+  const umRows = db
+    .prepare(`SELECT code, name, unit_type, category, base_factor_kg FROM unit_master WHERE status = 'Active'`)
+    .all() as UnitLookupEntry[];
+  const uomRows = db
+    .prepare(`SELECT code, name, unit_type, category, base_factor_kg FROM units_of_measure WHERE status = 'Active'`)
+    .all() as UnitLookupEntry[];
+  return [...umRows, ...uomRows];
+}
 
 function resolveActiveUnits(db: ReturnType<typeof getDb>) {
   const umRows = db
@@ -881,8 +945,8 @@ veloraRouter.post('/tax-invoices', requirePermission('VELORA_TAX_INVOICE', 'add'
     res.status(400).json({ error: 'Please select a Customer (F11) or add a Customer in Customer Master before creating a Tax Invoice.' });
     return;
   }
-  const custRow = db.prepare(`SELECT id, name, gst_state_code FROM customers WHERE id = ?`).get(customerId) as
-    | { id: string; name: string; gst_state_code: string | null }
+  const custRow = db.prepare(`SELECT id, name, gst_state_code, rate_basis FROM customers WHERE id = ?`).get(customerId) as
+    | { id: string; name: string; gst_state_code: string | null; rate_basis: string | null }
     | undefined;
   if (!custRow) {
     res.status(400).json({ error: 'Selected Customer was not found in Customer Master.' });
@@ -912,16 +976,38 @@ veloraRouter.post('/tax-invoices', requirePermission('VELORA_TAX_INVOICE', 'add'
   const netWt = validated.netWt;
   const rateVal = Number(b.rate_value) || 0;
   const ratePct = (Number(b.rate_type_pct) || 100) / 100;
-  const billableQty = validated.packingQty <= 0
-    ? (validated.quantityMyp > 0 ? validated.quantityMyp : netWt)
-    : roundDecimal(validated.packingQty * validated.noOfUnit, 3);
-  const computedMatVal = billableQty > 0 && rateVal > 0 ? roundDecimal(billableQty * rateVal * ratePct, 2) : 0;
+  const rateBasis =
+    b.rate_basis !== undefined && String(b.rate_basis).trim() !== ''
+      ? normalizeRateBasis(b.rate_basis)
+      : normalizeRateBasis(custRow?.rate_basis);
+  const rateUom = optStr(b.rate_uom);
+  const unitEntries = loadActiveUnitEntries(db);
+  const valuation = computeTaxInvoiceMaterialValuation({
+    rateBasis,
+    rateUom,
+    packingQty: validated.packingQty,
+    packingUnit: validated.packingUnit,
+    noOfUnit: validated.noOfUnit,
+    unitName: validated.unitName,
+    quantityMyp: validated.quantityMyp,
+    netWeightMt: netWt,
+    pShtMt: validated.pShtMt,
+    rateValue: rateVal,
+    rateTypePct: ratePct * 100,
+    saleChannel,
+    totalDollar: Number(b.total_dollar) || 0,
+    conversionRate: Number(b.conversion_rate) || 1,
+    unitEntries,
+  });
   const matVal = b.material_value !== undefined || b.gross_value_inr !== undefined
     ? (Number(b.material_value ?? b.gross_value_inr) || 0)
-    : computedMatVal;
-  const computedPShtVal = validated.pShtMt > 0 && rateVal > 0 ? roundDecimal(validated.pShtMt * rateVal * ratePct, 2) : 0;
-  const pShtVal = b.p_sht_value !== undefined ? (Number(b.p_sht_value) || 0) : computedPShtVal;
-  const taxable = Number(b.taxable_value_inr) || roundDecimal(matVal + pShtVal, 2);
+    : valuation.materialValue;
+  const pShtVal = b.p_sht_value !== undefined ? (Number(b.p_sht_value) || 0) : valuation.pShtValue;
+  const otherSigned = String(b.other_charges_sign || '+') === '-' ? -(Number(b.other_charges_val) || 0) : (Number(b.other_charges_val) || 0);
+  const discountAmt = Number(b.discount_amount) || 0;
+  const taxable = b.taxable_value_inr !== undefined
+    ? (Number(b.taxable_value_inr) || 0)
+    : roundDecimal(Math.max(0, matVal + pShtVal + validated.handlingVal + otherSigned - discountAmt), 2);
   const cgst = Number(b.cgst_inr) || 0;
   const sgst = Number(b.sgst_inr) || 0;
   const igst = Number(b.igst_inr) || 0;
@@ -941,21 +1027,21 @@ veloraRouter.post('/tax-invoices', requirePermission('VELORA_TAX_INVOICE', 'add'
         shipping_party_name, shipping_address, broker_name, broker_gstin, broker_state_code,
         quality_name, packing_code, packing_name, packing_qty, packing_unit, allocation_no,
         no_of_unit, unit_name, quantity_myp, quantity_unit,
-        net_weight_mt, p_sht_mt, gross_weight_mt, p_sht_value, rate_value, rate_type_pct, material_value,
+        net_weight_mt, p_sht_mt, gross_weight_mt, p_sht_value, rate_value, rate_type_pct, rate_basis, rate_uom, material_value,
         handling_charge_type, handling_charge_val, other_charges_sign, other_charges_val,
         total_dollar, conversion_rate, branding_charge_ps, discount_amount, fob_value,
         cgst_pct, sgst_pct, igst_pct, tcs_amount, last_mod_date, is_misc, remarks,
         ${invoiceDispatchFields.map(({ key }) => key).join(', ')}
       ) VALUES (
         ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Posted', ?,
-        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+        ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
         ${invoiceDispatchFields.map(() => '?').join(', ')}
       )`
     ).run(
       id, COMPANY_ID, MILL_ID, FY_ID, docNo, invDate, invDate, saleChannel,
       customerId, productId, String(b.hsn_code || '63051040'), netWt, Number(b.rate_value) || 0,
       saleChannel === 'Export' ? 'USD' : 'INR', Number(b.conversion_rate) || 1,
-      matVal, Number(b.discount_amount) || 0, taxable, cgst, sgst, igst, totalInv, totalInv, req.user!.username,
+      matVal, discountAmt, taxable, cgst, sgst, igst, totalInv, totalInv, req.user!.username,
       b.is_nafed ? 1 : 0, optStr(b.lorry_pass_no), optStr(b.lorry_pass_date), optStr(b.proforma_inv_no), optStr(b.proforma_inv_date), optStr(b.our_bill),
       optStr(b.party_contract_no), optStr(b.party_contract_date), optStr(b.our_contract_no), optStr(b.our_contract_date),
       optStr(b.pcso_no), optStr(b.order_qlty), optStr(b.pcso_date), partyName, optStr(b.party_gstin), buyerStateCode,
@@ -964,9 +1050,9 @@ veloraRouter.post('/tax-invoices', requirePermission('VELORA_TAX_INVOICE', 'add'
       optStr(b.packing_code), optStr(b.packing_name), validated.packingQty, validated.packingUnit, allocationNo,
       validated.noOfUnit, validated.unitName, validated.quantityMyp, validated.quantityUnit,
       netWt, validated.pShtMt, validated.grossWt, pShtVal,
-      rateVal, Number(b.rate_type_pct) || 100, matVal,
+      rateVal, Number(b.rate_type_pct) || 100, rateBasis, rateUom ?? valuation.effectiveRateUom, matVal,
       validated.handlingType, validated.handlingVal, String(b.other_charges_sign || '+'), Number(b.other_charges_val) || 0,
-      Number(b.total_dollar) || 0, Number(b.conversion_rate) || 1, validated.brandingCharge, Number(b.discount_amount) || 0, Number(b.fob_value) || 0,
+      Number(b.total_dollar) || 0, Number(b.conversion_rate) || 1, validated.brandingCharge, discountAmt, Number(b.fob_value) || 0,
       Number(b.cgst_pct) || 0, Number(b.sgst_pct) || 0, Number(b.igst_pct) || 0, tcs,
       `${invDate} ${new Date().toTimeString().slice(0, 5)}`, b.is_misc ? 1 : 0, String(b.remarks ?? ''),
       ...invoiceDispatchFields.map(({ key }) => dispatch[key] ?? null)
@@ -990,9 +1076,9 @@ veloraRouter.post('/tax-invoices', requirePermission('VELORA_TAX_INVOICE', 'add'
 veloraRouter.put('/tax-invoices/:id', requirePermission('VELORA_TAX_INVOICE', 'edit'), (req: VeloraRequest, res) => {
   const db = getDb();
   const existing = db
-    .prepare(`SELECT id, sale_channel, customer_id, party_name, allocation_no, packing_unit, unit_name, quantity_unit FROM sales_invoices WHERE id = ?`)
+    .prepare(`SELECT id, sale_channel, customer_id, party_name, allocation_no, packing_unit, unit_name, quantity_unit, rate_basis, rate_uom FROM sales_invoices WHERE id = ?`)
     .get(req.params.id) as
-    | { id: string; sale_channel: string; customer_id: string; party_name: string | null; allocation_no: string | null; packing_unit: string | null; unit_name: string | null; quantity_unit: string | null }
+    | { id: string; sale_channel: string; customer_id: string; party_name: string | null; allocation_no: string | null; packing_unit: string | null; unit_name: string | null; quantity_unit: string | null; rate_basis: string | null; rate_uom: string | null }
     | undefined;
   if (!existing) {
     res.status(404).json({ error: 'Tax Invoice not found.' });
@@ -1026,16 +1112,38 @@ veloraRouter.put('/tax-invoices/:id', requirePermission('VELORA_TAX_INVOICE', 'e
   const netWt = validated.netWt;
   const rateVal = Number(b.rate_value) || 0;
   const ratePct = (Number(b.rate_type_pct) || 100) / 100;
-  const billableQty = validated.packingQty <= 0
-    ? (validated.quantityMyp > 0 ? validated.quantityMyp : netWt)
-    : roundDecimal(validated.packingQty * validated.noOfUnit, 3);
-  const computedMatVal = billableQty > 0 && rateVal > 0 ? roundDecimal(billableQty * rateVal * ratePct, 2) : 0;
+  const rateBasis =
+    b.rate_basis !== undefined && String(b.rate_basis).trim() !== ''
+      ? normalizeRateBasis(b.rate_basis)
+      : normalizeRateBasis(existing.rate_basis);
+  const rateUom = b.rate_uom === undefined ? existing.rate_uom : optStr(b.rate_uom);
+  const unitEntries = loadActiveUnitEntries(db);
+  const valuation = computeTaxInvoiceMaterialValuation({
+    rateBasis,
+    rateUom,
+    packingQty: validated.packingQty,
+    packingUnit: validated.packingUnit,
+    noOfUnit: validated.noOfUnit,
+    unitName: validated.unitName,
+    quantityMyp: validated.quantityMyp,
+    netWeightMt: netWt,
+    pShtMt: validated.pShtMt,
+    rateValue: rateVal,
+    rateTypePct: ratePct * 100,
+    saleChannel,
+    totalDollar: Number(b.total_dollar) || 0,
+    conversionRate: Number(b.conversion_rate) || 1,
+    unitEntries,
+  });
   const matVal = b.material_value !== undefined || b.gross_value_inr !== undefined
     ? (Number(b.material_value ?? b.gross_value_inr) || 0)
-    : computedMatVal;
-  const computedPShtVal = validated.pShtMt > 0 && rateVal > 0 ? roundDecimal(validated.pShtMt * rateVal * ratePct, 2) : 0;
-  const pShtVal = b.p_sht_value !== undefined ? (Number(b.p_sht_value) || 0) : computedPShtVal;
-  const taxable = Number(b.taxable_value_inr) || roundDecimal(matVal + pShtVal, 2);
+    : valuation.materialValue;
+  const pShtVal = b.p_sht_value !== undefined ? (Number(b.p_sht_value) || 0) : valuation.pShtValue;
+  const otherSigned = String(b.other_charges_sign || '+') === '-' ? -(Number(b.other_charges_val) || 0) : (Number(b.other_charges_val) || 0);
+  const discountAmt = Number(b.discount_amount) || 0;
+  const taxable = b.taxable_value_inr !== undefined
+    ? (Number(b.taxable_value_inr) || 0)
+    : roundDecimal(Math.max(0, matVal + pShtVal + validated.handlingVal + otherSigned - discountAmt), 2);
   const cgst = Number(b.cgst_inr) || 0;
   const sgst = Number(b.sgst_inr) || 0;
   const igst = Number(b.igst_inr) || 0;
@@ -1052,7 +1160,7 @@ veloraRouter.put('/tax-invoices/:id', requirePermission('VELORA_TAX_INVOICE', 'e
       product_id = COALESCE(?, product_id), quality_name = ?, hsn_code = ?, packing_code = ?, packing_name = ?,
       packing_qty = ?, packing_unit = ?, allocation_no = ?,
       no_of_unit = ?, unit_name = ?, quantity_myp = ?, quantity_unit = ?, billed_qty_mt = ?, net_weight_mt = ?, p_sht_mt = ?,
-      gross_weight_mt = ?, p_sht_value = ?, rate_per_mt = ?, rate_value = ?, rate_type_pct = ?,
+      gross_weight_mt = ?, p_sht_value = ?, rate_per_mt = ?, rate_value = ?, rate_type_pct = ?, rate_basis = ?, rate_uom = ?,
       gross_value_inr = ?, material_value = ?, handling_charge_type = ?, handling_charge_val = ?,
       other_charges_sign = ?, other_charges_val = ?, total_dollar = ?, conversion_rate = ?,
       branding_charge_ps = ?, discount_amount = ?, fob_value = ?, taxable_value_inr = ?,
@@ -1069,10 +1177,10 @@ veloraRouter.put('/tax-invoices/:id', requirePermission('VELORA_TAX_INVOICE', 'e
     optStr(b.product_id), optStr(b.quality_name), String(b.hsn_code || '63051040'), optStr(b.packing_code), optStr(b.packing_name),
     validated.packingQty, validated.packingUnit, allocationNo,
     validated.noOfUnit, validated.unitName, validated.quantityMyp, validated.quantityUnit, netWt, netWt, validated.pShtMt,
-    validated.grossWt, pShtVal, rateVal, rateVal, Number(b.rate_type_pct) || 100,
+    validated.grossWt, pShtVal, rateVal, rateVal, Number(b.rate_type_pct) || 100, rateBasis, rateUom ?? valuation.effectiveRateUom,
     matVal, matVal, validated.handlingType, validated.handlingVal,
     String(b.other_charges_sign || '+'), Number(b.other_charges_val) || 0, Number(b.total_dollar) || 0, Number(b.conversion_rate) || 1,
-    validated.brandingCharge, Number(b.discount_amount) || 0, Number(b.fob_value) || 0, taxable,
+    validated.brandingCharge, discountAmt, Number(b.fob_value) || 0, taxable,
     Number(b.cgst_pct) || 0, cgst, Number(b.sgst_pct) || 0, sgst, Number(b.igst_pct) || 0, igst, tcs,
     totalInv, `${invDate} ${new Date().toTimeString().slice(0, 5)}`, b.remarks === undefined ? null : String(b.remarks ?? ''),
     ...invoiceDispatchFields.flatMap(({ key }) => [b.dispatch_details === undefined ? 0 : 1, dispatch[key] ?? null]),
@@ -1625,9 +1733,10 @@ veloraRouter.get('/print/tax-invoices', (req, res) => {
       `C.N. NO / DATE : ${String(inv.consignment_no || '—')} (${String(inv.consignment_date || '—')})  |  AR3/AR4 : ${String(inv.ar_no || '—')} (${String(inv.ar_date || '—')})`,
       `QUALITY / HSN  : ${String(inv.quality_name || inv.prod_name || '')} (HSN ${String(inv.hsn_code || inv.prod_hsn || '63051040')})`,
       `PACKING        : ${packingDisplay.padEnd(28)} NO. OF UNIT : ${Number(inv.no_of_unit || 0)} ${String(inv.unit_name || 'Bales')}`,
-      `QUANTITY (MYP) : ${`${quantityVal} ${quantityUnit}`.padEnd(28)}`,
+      `QUANTITY (MYP) : ${`${quantityVal} ${quantityUnit}`.padEnd(28)} RATE BASIS  : ${String(inv.rate_basis || 'Auto')}${inv.rate_uom ? ` (${String(inv.rate_uom)})` : ''}`,
       '-'.repeat(86),
       `NET WT (MT)    : ${Number(inv.net_weight_mt || inv.billed_qty_mt || 0).toFixed(3)}   P/SHT (MT) : ${Number(inv.p_sht_mt || 0).toFixed(3)}   GROSS WT (MT) : ${Number(inv.gross_weight_mt || 0).toFixed(3)}`,
+      `RATE           : INR ${Number(inv.rate_value || inv.rate_per_mt || 0).toFixed(2).padEnd(20)} MATERIAL VAL : INR ${Number(inv.material_value || inv.gross_value_inr || 0).toFixed(2)}`,
       `TRANSPORT TYPE : ${String(inv.handling_charge_type || '—').padEnd(18)} HANDLING CHG : INR ${Number(inv.handling_charge_val || 0).toFixed(2)}   BRANDING PRICE : INR ${Number(inv.branding_charge_ps || 0).toFixed(2)}`,
       `TAXABLE VALUE  : INR ${Number(inv.taxable_value_inr || 0).toFixed(2)}`,
       `CGST           : INR ${Number(inv.cgst_inr || 0).toFixed(2)}   SGST : INR ${Number(inv.sgst_inr || 0).toFixed(2)}   IGST : INR ${Number(inv.igst_inr || 0).toFixed(2)}`,

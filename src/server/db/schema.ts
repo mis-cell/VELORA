@@ -1853,12 +1853,13 @@ export function initializeSchema(): void {
     }
   };
 
-  // Customers VELORA parity columns (TDS/TCS + Above 50L + GST State Code + Address)
+  // Customers VELORA parity columns (TDS/TCS + Above 50L + GST State Code + Address + Rate Basis)
   ensureColumn('customers', 'tds_tcs_flag', `TEXT NOT NULL DEFAULT 'None'`);
   ensureColumn('customers', 'is_above_50l', `INTEGER NOT NULL DEFAULT 0`);
   ensureColumn('customers', 'cumulative_sale_inr', `REAL NOT NULL DEFAULT 0`);
   ensureColumn('customers', 'gst_state_code', `TEXT`);
   ensureColumn('customers', 'address', `TEXT`);
+  ensureColumn('customers', 'rate_basis', `TEXT NOT NULL DEFAULT 'Auto'`);
 
   // Sales Contracts VELORA parity columns
   ensureColumn('sales_contracts', 'party_contract_no', `TEXT`);
@@ -1931,6 +1932,8 @@ export function initializeSchema(): void {
   ensureColumn('sales_invoices', 'p_sht_value', `REAL NOT NULL DEFAULT 0`);
   ensureColumn('sales_invoices', 'rate_value', `REAL NOT NULL DEFAULT 0`);
   ensureColumn('sales_invoices', 'rate_type_pct', `REAL NOT NULL DEFAULT 100`);
+  ensureColumn('sales_invoices', 'rate_basis', `TEXT NOT NULL DEFAULT 'Auto'`);
+  ensureColumn('sales_invoices', 'rate_uom', `TEXT`);
   ensureColumn('sales_invoices', 'material_value', `REAL NOT NULL DEFAULT 0`);
   ensureColumn('sales_invoices', 'handling_charge_type', `TEXT`);
   ensureColumn('sales_invoices', 'handling_charge_val', `REAL NOT NULL DEFAULT 0`);
@@ -1945,6 +1948,7 @@ export function initializeSchema(): void {
   ensureColumn('sales_invoices', 'sgst_pct', `REAL NOT NULL DEFAULT 0`);
   ensureColumn('sales_invoices', 'igst_pct', `REAL NOT NULL DEFAULT 0`);
   ensureColumn('sales_invoices', 'tcs_amount', `REAL NOT NULL DEFAULT 0`);
+  ensureColumn('proforma_invoices', 'rate_basis', `TEXT NOT NULL DEFAULT 'Auto'`);
   ensureColumn('proforma_invoices', 'details', `TEXT NOT NULL DEFAULT '{}'`);
   ensureColumn('credit_debit_notes', 'irn_no', `TEXT`);
   for (const field of invoiceDispatchFields) {

@@ -247,6 +247,14 @@ export function buildTaxInvoicePdfBuffer(
   const pShtMt = Number(inv.p_sht_mt || 0);
   const grossWt = Number(inv.gross_weight_mt ?? netWt + pShtMt);
   const rateVal = Number(inv.rate_value ?? inv.rate_per_mt ?? 0);
+  const rateBasis = String(inv.rate_basis || 'Auto');
+  const rateUom = String(inv.rate_uom || '');
+  const rateDisplay =
+    rateBasis === 'Bale'
+      ? `${rateVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / ${unitName}`
+      : rateBasis === 'Weight'
+      ? `${rateVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / ${rateUom || 'MT'}`
+      : rateVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   const matVal = Number(inv.material_value ?? inv.gross_value_inr ?? 0);
   const taxableVal = Number(inv.taxable_value_inr || 0);
 
@@ -267,7 +275,7 @@ export function buildTaxInvoicePdfBuffer(
         netWt.toFixed(3),
         pShtMt.toFixed(3),
         grossWt.toFixed(3),
-        rateVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+        rateDisplay,
         formatMoney(taxableVal, currency),
       ],
     ],

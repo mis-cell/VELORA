@@ -736,7 +736,7 @@ export function CopilotPanel({ open, onClose, currentRoute, onNavigate }: Copilo
           {messages.map((msg) => (
             <div key={msg.id} className={`flex flex-col ${msg.role === 'user' ? 'items-end' : 'items-start'} space-y-2`}>
               <div
-                className={`max-w-[92%] rounded-xl px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-wrap ${
+                className={`max-w-[92%] rounded-xl px-3.5 py-2.5 text-xs leading-relaxed whitespace-pre-wrap break-words [overflow-wrap:anywhere] ${
                   msg.role === 'user'
                     ? 'bg-[#1F1926] text-white'
                     : 'bg-[#FDF7F8] dark:bg-[#13111B] border border-[#EBDCE2] dark:border-[#2D293E] text-[#1F1926] dark:text-[#E7D7DF]'

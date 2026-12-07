@@ -122,7 +122,7 @@ export function ProformaPrintPage() {
                   <td className="px-3 py-2 text-right font-mono">{Number(selected.quantity || 0)} {String(selected.qty_uom || '')}</td>
                   <td className="px-3 py-2 text-right font-mono">{Number(selected.net_weight_mt || 0).toFixed(3)}</td>
                   <td className="px-3 py-2 text-right font-mono">{Number(selected.gross_weight_mt || 0).toFixed(3)}</td>
-                  <td className="px-3 py-2 text-right font-mono">{formatINR(Number(selected.rate || 0))}</td>
+                  <td className="px-3 py-2 text-right font-mono">{formatINR(Number(selected.rate || 0))} / {String(selected.rate_per_uom || 'M.Ton')}{selected.rate_basis && String(selected.rate_basis) !== 'Auto' ? ` (${String(selected.rate_basis)})` : ''}</td>
                   <td className="px-3 py-2 text-right font-mono font-semibold">{formatINR(Number(selected.total_material_value || 0))}</td>
                 </tr>
               </tbody>

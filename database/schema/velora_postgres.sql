@@ -385,6 +385,7 @@ CREATE TABLE IF NOT EXISTS public."customers" (
   "is_credit_blocked" BIGINT,
   "sales_executive" TEXT,
   "retained_from_prior_fy" BIGINT,
+  "rate_basis" TEXT DEFAULT 'Auto',
   "status" TEXT,
   "created_at" TEXT,
   "updated_at" TEXT
@@ -1343,6 +1344,8 @@ CREATE TABLE IF NOT EXISTS public."sales_invoices" (
   "p_sht_value" DOUBLE PRECISION DEFAULT 0,
   "rate_value" DOUBLE PRECISION DEFAULT 0,
   "rate_type_pct" DOUBLE PRECISION DEFAULT 100,
+  "rate_basis" TEXT DEFAULT 'Auto',
+  "rate_uom" TEXT,
   "material_value" DOUBLE PRECISION DEFAULT 0,
   "handling_charge_type" TEXT,
   "handling_charge_val" DOUBLE PRECISION DEFAULT 0,

@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { z } from 'zod';
 import { getDb, runInTransaction } from '../db/connection.ts';
 import { roundDecimal, safePercentage } from '../../shared/formatters.ts';
+import { computeTaxInvoiceMaterialValuation, normalizeRateBasis } from '../../shared/uomCalculations.ts';
 import { hasPermission, writeAuditLog, type AuthenticatedUser } from '../security/auth.ts';
 import { computeExecutiveDashboard, computeStatisticalForecasts } from './analytics.ts';
 import { ALL_50_MIS_REPORTS, generateMisReport } from './reports.ts';
@@ -1436,6 +1437,8 @@ export async function handleProposeCreateInvoiceFromOrder(
     noOfUnit: z.number().nonnegative().optional(),
     unitName: z.string().optional(),
     packingUnit: z.string().optional(),
+    rateBasis: z.string().optional(),
+    rateUom: z.string().optional(),
     invoiceDate: z.string().optional(),
     remarks: z.string().max(400).optional(),
   });
@@ -1565,9 +1568,22 @@ export async function handleProposeCreateInvoiceFromOrder(
   const unitName = args.unitName || String(orderRow.secondary_uom || 'Bales');
   const packingUnit = args.packingUnit || 'Meter';
 
-  // Exact Velora rule: Packing == 0 -> Actual/Ton (quantity * rate); Packing > 0 -> packing * no_of_unit * rate
-  const billableQty = packingQty <= 0 ? requestedMt : roundDecimal(packingQty * noOfUnit, 3);
-  const materialValue = roundDecimal(billableQty * ratePerMt, 2);
+  const rateBasis = args.rateBasis ? normalizeRateBasis(args.rateBasis) : normalizeRateBasis(customer?.rate_basis);
+  const valuation = computeTaxInvoiceMaterialValuation({
+    rateBasis,
+    rateUom: args.rateUom,
+    packingQty,
+    packingUnit,
+    noOfUnit,
+    unitName,
+    quantityMyp: packingQty > 0 ? roundDecimal(packingQty * noOfUnit, 3) : requestedMt,
+    netWeightMt: requestedMt,
+    pShtMt: 0,
+    rateValue: ratePerMt,
+    rateTypePct: 100,
+    saleChannel,
+  });
+  const materialValue = valuation.materialValue;
   const discountPct = Number(contract?.discount_pct || 0);
   const discountAmount = roundDecimal(materialValue * (discountPct / 100), 2);
   const brandingCharge = saleChannel === 'Government' ? 50 : 0;
@@ -1631,6 +1647,8 @@ export async function handleProposeCreateInvoiceFromOrder(
     packingUnit,
     noOfUnit,
     unitName,
+    rateBasis,
+    rateUom: valuation.effectiveRateUom,
     ratePerMt,
     materialValue,
     discountAmount,
@@ -2091,13 +2109,13 @@ export async function confirmActionProposal(
             party_name, party_gstin, party_state_code, party_address, party_city, party_state,
             shipping_party_name, shipping_address, our_contract_no, our_contract_date,
             quality_name, packing_qty, packing_unit, no_of_unit, unit_name, quantity_myp, quantity_unit,
-            net_weight_mt, p_sht_mt, gross_weight_mt, p_sht_value, rate_value, rate_type_pct, material_value,
+            net_weight_mt, p_sht_mt, gross_weight_mt, p_sht_value, rate_value, rate_type_pct, rate_basis, rate_uom, material_value,
             branding_charge_ps, discount_amount, cgst_pct, sgst_pct, igst_pct, tcs_amount, last_mod_date, remarks
           ) VALUES (
             ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
             ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 'Posted', 1, ?,
             ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-            ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 0, ?, 100, ?,
+            ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 0, ?, 100, ?, ?, ?,
             ?, ?, ?, ?, ?, ?, ?, ?
           )`
         ).run(
@@ -2148,6 +2166,8 @@ export async function confirmActionProposal(
           qtyMt,
           qtyMt,
           Number(payload.ratePerMt),
+          String(payload.rateBasis || 'Auto'),
+          payload.rateUom ? String(payload.rateUom) : null,
           Number(payload.materialValue),
           Number(payload.brandingCharge || 0),
           Number(payload.discountAmount || 0),

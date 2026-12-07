@@ -706,6 +706,101 @@ async function run() {
       assert.ok(pieceInv.document_number.startsWith('EXP/26-27/'));
       assert.equal(pieceInv.material_value, 225000);
       assert.equal(pieceInv.p_sht_value, 9);
+
+      // Bale-wise Rate: Material Value = Number of Units × Rate
+      const baleRateInvRes = await veloraRequest('/tax-invoices', 'POST', {
+        sale_channel: 'Local',
+        customer_id: 'cust-fci',
+        product_id: 'prod-bt580',
+        rate_basis: 'Bale',
+        packing_qty: 500,
+        packing_unit: 'Pieces',
+        no_of_unit: 20,
+        unit_name: 'Bales',
+        quantity_unit: 'Pieces',
+        net_weight_mt: 5.8,
+        rate_value: 34365,
+      });
+      assert.equal(baleRateInvRes.status, 201, await baleRateInvRes.clone().text());
+      const baleRateInv = (await baleRateInvRes.json()) as {
+        rate_basis: string;
+        material_value: number;
+        p_sht_value: number;
+      };
+      assert.equal(baleRateInv.rate_basis, 'Bale');
+      assert.equal(baleRateInv.material_value, 687300);
+      assert.equal(baleRateInv.p_sht_value, 0);
+
+      // Weight-wise Rate: Material Value = Net Weight × Rate (with Dynamic UOM conversion for Kg / Quintal / Metric Ton)
+      const weightMtInvRes = await veloraRequest('/tax-invoices', 'POST', {
+        sale_channel: 'Local',
+        customer_id: 'cust-fci',
+        product_id: 'prod-bt580',
+        rate_basis: 'Weight',
+        rate_uom: 'Metric Ton',
+        packing_qty: 500,
+        packing_unit: 'Pieces',
+        no_of_unit: 20,
+        unit_name: 'Bales',
+        quantity_unit: 'Pieces',
+        net_weight_mt: 5.8,
+        p_sht_mt: 0.1,
+        rate_value: 118500,
+      });
+      assert.equal(weightMtInvRes.status, 201, await weightMtInvRes.clone().text());
+      const weightMtInv = (await weightMtInvRes.json()) as {
+        rate_basis: string;
+        rate_uom: string;
+        material_value: number;
+        p_sht_value: number;
+      };
+      assert.equal(weightMtInv.rate_basis, 'Weight');
+      assert.equal(weightMtInv.rate_uom, 'Metric Ton');
+      assert.equal(weightMtInv.material_value, 687300);
+      assert.equal(weightMtInv.p_sht_value, 11850);
+
+      // Weight-wise Rate when UOM changes to Kg -> converts Net Weight from MT to Kg
+      const weightKgInvRes = await veloraRequest('/tax-invoices', 'POST', {
+        sale_channel: 'Local',
+        customer_id: 'cust-fci',
+        product_id: 'prod-bt580',
+        rate_basis: 'Weight',
+        rate_uom: 'Kg',
+        packing_qty: 500,
+        packing_unit: 'Pieces',
+        no_of_unit: 20,
+        unit_name: 'Bales',
+        quantity_unit: 'Pieces',
+        net_weight_mt: 5.8,
+        p_sht_mt: 0.1,
+        rate_value: 118.5,
+      });
+      assert.equal(weightKgInvRes.status, 201, await weightKgInvRes.clone().text());
+      const weightKgInv = (await weightKgInvRes.json()) as {
+        rate_basis: string;
+        rate_uom: string;
+        material_value: number;
+        p_sht_value: number;
+      };
+      assert.equal(weightKgInv.rate_basis, 'Weight');
+      assert.equal(weightKgInv.rate_uom, 'Kg');
+      assert.equal(weightKgInv.material_value, 687300);
+      assert.equal(weightKgInv.p_sht_value, 11850);
+
+      // Proforma Bale-wise & Weight-wise UOM calculation
+      const baleProfRes = await veloraRequest('/proformas', 'POST', {
+        party_name: 'Bale Rate Buyer',
+        rate_basis: 'Bale',
+        quantity: 25,
+        qty_uom: 'Bales',
+        net_weight_mt: 7.25,
+        rate: 34000,
+        rate_per_uom: 'Bales',
+      });
+      assert.equal(baleProfRes.status, 201, await baleProfRes.clone().text());
+      const baleProf = (await baleProfRes.json()) as { rate_basis: string; total_material_value: number };
+      assert.equal(baleProf.rate_basis, 'Bale');
+      assert.equal(baleProf.total_material_value, 850000);
     });
 
     await test('Unit Master & UOM Master seed core units, prevent duplicates/referenced deletes, and preserve historical inactive units', async () => {

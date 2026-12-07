@@ -17,6 +17,7 @@ export interface VeloraLookups {
     tds_tcs_flag: string;
     is_above_50l: number;
     cumulative_sale_inr: number;
+    rate_basis?: string | null;
   }>;
   brokers: Array<{
     id: string;
