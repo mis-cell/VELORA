@@ -4,12 +4,13 @@ import os from 'node:os';
 import path from 'node:path';
 
 import {
-  computeProformaMaterialValuation,
   computeTaxInvoiceMaterialValuation,
   convertUomQuantity,
   convertWeightFromMt,
   convertWeightToMt,
+  isBaleUnit,
   normalizeRateBasis,
+  resolveTaxInvoiceRateBasis,
   tryConvertUomQuantity,
 } from '../src/shared/uomCalculations.ts';
 import { closeDb, getDb } from '../src/server/db/connection.ts';
@@ -26,7 +27,7 @@ function test(name: string, fn: () => void) {
 
 console.log('Running UOM & Rate Basis Calculation Verification...\n');
 
-test('Bale-wise Rate computes Material Value = Number of Units × Rate regardless of packing qty', () => {
+test('Bale-wise Rate computes Material Value = Number of Units × Rate regardless of Net Weight', () => {
   const res = computeTaxInvoiceMaterialValuation({
     rateBasis: 'Bale',
     packingQty: 500,
@@ -42,63 +43,89 @@ test('Bale-wise Rate computes Material Value = Number of Units × Rate regardles
   assert.equal(res.rateBasis, 'Bale');
   assert.equal(res.billableQty, 20);
   assert.equal(res.materialValue, 687300);
-  assert.equal(res.pShtValue, 0);
-});
+  assert.equal(res.pShtValue, 8591.25);
 
-test('Weight-wise Rate computes Material Value = Net Weight × Rate in Metric Ton', () => {
-  const res = computeTaxInvoiceMaterialValuation({
-    rateBasis: 'Weight',
-    rateUom: 'Metric Ton',
+  const differentWeight = computeTaxInvoiceMaterialValuation({
+    rateBasis: 'Bale',
     packingQty: 500,
     packingUnit: 'Pieces',
+    noOfUnit: 20,
+    unitName: 'Bales',
+    quantityMyp: 10000,
+    netWeightMt: 99.5,
+    pShtMt: 0,
+    rateValue: 34365,
+    rateTypePct: 100,
+  });
+  assert.equal(differentWeight.materialValue, 687300);
+});
+
+test('Weight-wise Rate computes Material Value = Net Weight × Rate for any unit other than Bale', () => {
+  for (const unitName of ['Piece', 'Pieces', 'Truss', 'Rolls']) {
+    const res = computeTaxInvoiceMaterialValuation({
+      rateBasis: 'Auto',
+      packingQty: 500,
+      packingUnit: 'Pieces',
+      noOfUnit: 20,
+      unitName,
+      quantityMyp: 10000,
+      netWeightMt: 5.8,
+      pShtMt: 0.1,
+      rateValue: 118500,
+      rateTypePct: 100,
+    });
+    assert.equal(res.rateBasis, 'Weight');
+    assert.equal(res.effectiveRateUom, 'Metric Ton');
+    assert.equal(res.billableQty, 5.8);
+    assert.equal(res.materialValue, 687300);
+    assert.equal(res.pShtValue, 11850);
+  }
+});
+
+test('Party configuration (customers.rate_basis) automatically drives Bale vs Weight calculation', () => {
+  const weightPartyOnBales = computeTaxInvoiceMaterialValuation({
+    rateBasis: 'Auto',
+    customerRateBasis: 'Weight',
+    packingQty: 500,
+    packingUnit: 'Meter',
     noOfUnit: 20,
     unitName: 'Bales',
     quantityMyp: 10000,
     netWeightMt: 5.8,
     pShtMt: 0.1,
     rateValue: 118500,
-    rateTypePct: 100,
   });
-  assert.equal(res.rateBasis, 'Weight');
-  assert.equal(res.effectiveRateUom, 'Metric Ton');
-  assert.equal(res.billableQty, 5.8);
-  assert.equal(res.materialValue, 687300);
-  assert.equal(res.pShtValue, 11850);
-});
+  assert.equal(weightPartyOnBales.rateBasis, 'Weight');
+  assert.equal(weightPartyOnBales.materialValue, 687300);
 
-test('Dynamic UOM Calculation converts Net Weight when Weight UOM changes (Metric Ton <-> Quintal <-> Kg)', () => {
-  const kgRes = computeTaxInvoiceMaterialValuation({
-    rateBasis: 'Weight',
-    rateUom: 'Kg',
+  const balePartyOnPieces = computeTaxInvoiceMaterialValuation({
+    rateBasis: 'Auto',
+    customerRateBasis: 'Bale',
     packingQty: 500,
-    packingUnit: 'Pieces',
+    packingUnit: 'Meter',
     noOfUnit: 20,
-    unitName: 'Bales',
+    unitName: 'Piece',
     quantityMyp: 10000,
     netWeightMt: 5.8,
-    pShtMt: 0.1,
-    rateValue: 118.5,
+    pShtMt: 0,
+    rateValue: 34365,
   });
-  assert.equal(kgRes.effectiveRateUom, 'Kg');
-  assert.equal(kgRes.billableQty, 5800);
-  assert.equal(kgRes.materialValue, 687300);
-  assert.equal(kgRes.pShtValue, 11850);
+  assert.equal(balePartyOnPieces.rateBasis, 'Bale');
+  assert.equal(balePartyOnPieces.materialValue, 687300);
+});
 
-  const qtlRes = computeTaxInvoiceMaterialValuation({
-    rateBasis: 'Weight',
-    packingQty: 0,
-    packingUnit: 'Quintal',
-    noOfUnit: 20,
-    unitName: 'Bales',
-    quantityMyp: 0,
-    netWeightMt: 5.8,
-    pShtMt: 0.1,
-    rateValue: 11850,
-  });
-  assert.equal(qtlRes.effectiveRateUom, 'Quintal');
-  assert.equal(qtlRes.billableQty, 58);
-  assert.equal(qtlRes.materialValue, 687300);
-  assert.equal(qtlRes.pShtValue, 11850);
+test('Dynamic unit check & rate basis resolution handles Auto, explicit, and party config cleanly', () => {
+  assert.equal(isBaleUnit('Bale'), true);
+  assert.equal(isBaleUnit('Bales'), true);
+  assert.equal(isBaleUnit('Piece'), false);
+  assert.equal(isBaleUnit('Truss'), false);
+  assert.equal(isBaleUnit('Rolls'), false);
+
+  assert.equal(resolveTaxInvoiceRateBasis('Auto', 'Bales', 'Auto'), 'Bale');
+  assert.equal(resolveTaxInvoiceRateBasis('Auto', 'Rolls', 'Auto'), 'Weight');
+  assert.equal(resolveTaxInvoiceRateBasis('Auto', 'Bales', 'Weight'), 'Weight');
+  assert.equal(resolveTaxInvoiceRateBasis('Bale', 'Rolls', 'Weight'), 'Bale');
+  assert.equal(resolveTaxInvoiceRateBasis('Weight', 'Bales', 'Bale'), 'Weight');
 });
 
 test('Dynamic UOM conversion converts Length (Meter <-> Yards) and Weight (Kg <-> Quintal <-> Metric Ton) quantities', () => {
@@ -114,68 +141,36 @@ test('Dynamic UOM conversion converts Length (Meter <-> Yards) and Weight (Kg <-
   assert.equal(cross.value, 500);
 });
 
-test('Auto mode preserves existing Packing and Actual mode calculations', () => {
-  const actual = computeTaxInvoiceMaterialValuation({
-    rateBasis: 'Auto',
-    packingQty: 0,
-    packingUnit: 'Meter',
-    noOfUnit: 15,
-    unitName: 'Bales',
-    quantityMyp: 12,
-    netWeightMt: 12,
-    pShtMt: 0.25,
-    rateValue: 100000,
-  });
-  assert.equal(actual.materialValue, 1200000);
-  assert.equal(actual.pShtValue, 25000);
-
-  const piece = computeTaxInvoiceMaterialValuation({
-    rateBasis: 'Auto',
+test('Export FX invoice continues using Total $ × Conversion Rate and rate_type_pct scales Domestic rate', () => {
+  const scaled = computeTaxInvoiceMaterialValuation({
+    rateBasis: 'Bale',
     packingQty: 500,
     packingUnit: 'Meter',
     noOfUnit: 10,
     unitName: 'Bales',
     quantityMyp: 5000,
     netWeightMt: 2.9,
-    pShtMt: 0.2,
-    rateValue: 45,
+    pShtMt: 0,
+    rateValue: 1000,
+    rateTypePct: 50,
   });
-  assert.equal(piece.materialValue, 225000);
-  assert.equal(piece.pShtValue, 9);
-});
+  assert.equal(scaled.materialValue, 5000);
 
-test('Proforma valuation supports Bale-wise, Weight-wise, and Dynamic Length/Weight UOMs', () => {
-  const bale = computeProformaMaterialValuation({
+  const fx = computeTaxInvoiceMaterialValuation({
     rateBasis: 'Bale',
-    netWeightMt: 5.8,
-    quantity: 20,
-    qtyUom: 'Bales',
-    rate: 35000,
-    ratePerUom: 'Bales',
+    packingQty: 500,
+    packingUnit: 'Meter',
+    noOfUnit: 10,
+    unitName: 'Bales',
+    quantityMyp: 5000,
+    netWeightMt: 2.9,
+    pShtMt: 0,
+    rateValue: 45,
+    saleChannel: 'Export',
+    totalDollar: 2000,
+    conversionRate: 85,
   });
-  assert.equal(bale.materialValue, 700000);
-
-  const weightKg = computeProformaMaterialValuation({
-    rateBasis: 'Weight',
-    netWeightMt: 5.8,
-    quantity: 20,
-    qtyUom: 'Bales',
-    rate: 120,
-    ratePerUom: 'Kg',
-  });
-  assert.equal(weightKg.billableQty, 5800);
-  assert.equal(weightKg.materialValue, 696000);
-
-  const lengthYds = computeProformaMaterialValuation({
-    rateBasis: 'Auto',
-    netWeightMt: 5.2,
-    quantity: 10000,
-    qtyUom: 'Meter',
-    rate: 45,
-    ratePerUom: 'Yards',
-  });
-  assert.equal(lengthYds.billableQty, 10936.133);
-  assert.equal(lengthYds.materialValue, 492125.99);
+  assert.equal(fx.materialValue, 170000);
 });
 
 test('Rate basis normalization handles case and variant inputs', () => {

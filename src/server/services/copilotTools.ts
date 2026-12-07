@@ -1571,6 +1571,7 @@ export async function handleProposeCreateInvoiceFromOrder(
   const rateBasis = args.rateBasis ? normalizeRateBasis(args.rateBasis) : normalizeRateBasis(customer?.rate_basis);
   const valuation = computeTaxInvoiceMaterialValuation({
     rateBasis,
+    customerRateBasis: customer?.rate_basis,
     rateUom: args.rateUom,
     packingQty,
     packingUnit,

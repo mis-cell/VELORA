@@ -217,8 +217,25 @@ export function convertUomQuantity(
   return tryConvertUomQuantity(value, fromUom, toUom, unitEntries, decimals).value;
 }
 
+export function isBaleUnit(unitName: unknown): boolean {
+  return /^\s*bales?\s*$/i.test(String(unitName || ''));
+}
+
+export function resolveTaxInvoiceRateBasis(
+  rateBasis: unknown,
+  unitName: unknown,
+  customerRateBasis?: unknown
+): 'Bale' | 'Weight' {
+  const explicit = normalizeRateBasis(rateBasis);
+  if (explicit === 'Bale' || explicit === 'Weight') return explicit;
+  const partyBasis = normalizeRateBasis(customerRateBasis);
+  if (partyBasis === 'Bale' || partyBasis === 'Weight') return partyBasis;
+  return isBaleUnit(unitName) ? 'Bale' : 'Weight';
+}
+
 export interface TaxInvoiceValuationInput {
   rateBasis?: unknown;
+  customerRateBasis?: unknown;
   rateUom?: unknown;
   packingQty: number;
   packingUnit: string;
@@ -236,7 +253,7 @@ export interface TaxInvoiceValuationInput {
 }
 
 export interface TaxInvoiceValuationResult {
-  rateBasis: RateBasis;
+  rateBasis: 'Bale' | 'Weight';
   effectiveRateUom: string;
   billableQty: number;
   materialValue: number;
@@ -247,33 +264,29 @@ export interface TaxInvoiceValuationResult {
 export function computeTaxInvoiceMaterialValuation(
   input: TaxInvoiceValuationInput
 ): TaxInvoiceValuationResult {
-  const basis = normalizeRateBasis(input.rateBasis);
-  const packingQty = Math.max(0, Number(input.packingQty) || 0);
   const noOfUnit = Math.max(0, Number(input.noOfUnit) || 0);
-  const qtyMyp = Math.max(0, Number(input.quantityMyp) || 0);
   const netWtMt = Math.max(0, Number(input.netWeightMt) || 0);
   const pShtMt = Math.max(0, Number(input.pShtMt) || 0);
   const rate = Math.max(0, Number(input.rateValue) || 0);
   const ratePct = (Number.isFinite(Number(input.rateTypePct)) && Number(input.rateTypePct) > 0 ? Number(input.rateTypePct) : 100) / 100;
   const unitName = String(input.unitName || 'Bales').trim() || 'Bales';
-  const packingUnit = String(input.packingUnit || 'Meter').trim() || 'Meter';
-  const unitEntries = input.unitEntries;
+  const effectiveBasis = resolveTaxInvoiceRateBasis(input.rateBasis, unitName, input.customerRateBasis);
+  const pShtValue = pShtMt > 0 && rate > 0 ? roundDecimal(pShtMt * rate * ratePct, 2) : 0;
 
   if (input.saleChannel === 'Export' && Number(input.totalDollar || 0) > 0) {
     const fxRate = Number(input.conversionRate) || 1;
     const fxMatVal = roundDecimal(Number(input.totalDollar) * fxRate, 2);
-    const pShtVal = pShtMt > 0 && rate > 0 ? roundDecimal(pShtMt * rate * ratePct, 2) : 0;
     return {
-      rateBasis: basis,
+      rateBasis: effectiveBasis,
       effectiveRateUom: 'USD',
       billableQty: Number(input.totalDollar),
       materialValue: fxMatVal,
-      pShtValue: pShtVal,
+      pShtValue,
       formulaDescription: `Export FX: $${Number(input.totalDollar).toFixed(2)} × ${fxRate}`,
     };
   }
 
-  if (basis === 'Bale') {
+  if (effectiveBasis === 'Bale') {
     const billableQty = noOfUnit;
     const materialValue = billableQty > 0 && rate > 0 ? roundDecimal(billableQty * rate * ratePct, 2) : 0;
     return {
@@ -281,57 +294,20 @@ export function computeTaxInvoiceMaterialValuation(
       effectiveRateUom: unitName,
       billableQty,
       materialValue,
-      pShtValue: 0,
+      pShtValue,
       formulaDescription: `Bale-wise: ${billableQty} ${unitName} × ${rate}${ratePct !== 1 ? ` × ${(ratePct * 100).toFixed(2)}%` : ''}`,
     };
   }
 
-  if (basis === 'Weight') {
-    const requestedRateUom = String(input.rateUom || '').trim();
-    const effectiveWeightUom = isWeightUom(requestedRateUom, unitEntries)
-      ? requestedRateUom
-      : isWeightUom(packingUnit, unitEntries)
-      ? packingUnit
-      : 'Metric Ton';
-    const billableQty = convertWeightFromMt(netWtMt, effectiveWeightUom, unitEntries, 3);
-    const pShtQty = convertWeightFromMt(pShtMt, effectiveWeightUom, unitEntries, 3);
-    const materialValue = billableQty > 0 && rate > 0 ? roundDecimal(billableQty * rate * ratePct, 2) : 0;
-    const pShtValue = pShtQty > 0 && rate > 0 ? roundDecimal(pShtQty * rate * ratePct, 2) : 0;
-    return {
-      rateBasis: 'Weight',
-      effectiveRateUom: effectiveWeightUom,
-      billableQty,
-      materialValue,
-      pShtValue,
-      formulaDescription: `Weight-wise (${effectiveWeightUom}): ${billableQty} × ${rate}${ratePct !== 1 ? ` × ${(ratePct * 100).toFixed(2)}%` : ''}`,
-    };
-  }
-
-  // Standard Auto mode: Packing > 0 -> Packing × No. of Unit; Packing == 0 -> Quantity (or Net Weight)
-  const isActualMode = packingQty <= 0;
-  let billableQty: number;
-  if (!isActualMode) {
-    billableQty = roundDecimal(packingQty * noOfUnit, 3);
-  } else if (qtyMyp > 0) {
-    billableQty = qtyMyp;
-  } else if (isWeightUom(packingUnit, unitEntries) && netWtMt > 0) {
-    billableQty = convertWeightFromMt(netWtMt, packingUnit, unitEntries, 3);
-  } else {
-    billableQty = netWtMt;
-  }
-
+  const billableQty = netWtMt;
   const materialValue = billableQty > 0 && rate > 0 ? roundDecimal(billableQty * rate * ratePct, 2) : 0;
-  const pShtValue = pShtMt > 0 && rate > 0 ? roundDecimal(pShtMt * rate * ratePct, 2) : 0;
-  const effectiveUom = !isActualMode ? packingUnit : qtyMyp > 0 ? packingUnit : isWeightUom(packingUnit, unitEntries) ? packingUnit : 'Metric Ton';
   return {
-    rateBasis: 'Auto',
-    effectiveRateUom: effectiveUom,
+    rateBasis: 'Weight',
+    effectiveRateUom: 'Metric Ton',
     billableQty,
     materialValue,
     pShtValue,
-    formulaDescription: !isActualMode
-      ? `Packing Mode (${packingUnit}): ${packingQty} × ${noOfUnit} = ${billableQty} × ${rate}`
-      : `Actual Mode (${effectiveUom}): ${billableQty} × ${rate}`,
+    formulaDescription: `Weight-wise: ${billableQty} MT × ${rate}${ratePct !== 1 ? ` × ${(ratePct * 100).toFixed(2)}%` : ''}`,
   };
 }
 

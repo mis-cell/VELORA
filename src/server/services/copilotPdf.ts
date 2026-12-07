@@ -5,6 +5,7 @@ import { jsPDF } from 'jspdf';
 import { autoTable } from 'jspdf-autotable';
 import { getDb } from '../db/connection.ts';
 import type { AuthenticatedUser } from '../security/auth.ts';
+import { resolveTaxInvoiceRateBasis } from '../../shared/uomCalculations.ts';
 
 export interface GeneratedFileMeta {
   fileId: string;
@@ -247,14 +248,12 @@ export function buildTaxInvoicePdfBuffer(
   const pShtMt = Number(inv.p_sht_mt || 0);
   const grossWt = Number(inv.gross_weight_mt ?? netWt + pShtMt);
   const rateVal = Number(inv.rate_value ?? inv.rate_per_mt ?? 0);
-  const rateBasis = String(inv.rate_basis || 'Auto');
+  const rateBasis = resolveTaxInvoiceRateBasis(inv.rate_basis, unitName);
   const rateUom = String(inv.rate_uom || '');
   const rateDisplay =
     rateBasis === 'Bale'
       ? `${rateVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / ${unitName}`
-      : rateBasis === 'Weight'
-      ? `${rateVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / ${rateUom || 'MT'}`
-      : rateVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      : `${rateVal.toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} / ${rateUom || 'MT'}`;
   const matVal = Number(inv.material_value ?? inv.gross_value_inr ?? 0);
   const taxableVal = Number(inv.taxable_value_inr || 0);
 

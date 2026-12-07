@@ -72,15 +72,6 @@ export function LoginScreen() {
           <div className="relative z-10 p-6">
             <VeloraLogo size="md" surface="dark" showWordmark subtitle="Bally Jute Company Limited" />
           </div>
-
-          <div className="relative z-10 p-6 text-white">
-            <h1 className="text-xl font-bold tracking-tight leading-snug">
-              Enterprise Sales &amp; Distribution ERP
-            </h1>
-            <p className="mt-1.5 text-xs text-white/85 leading-relaxed">
-              Bally Jute Company Limited · Contracts, Bales, JUTE-SMART, Logistics, GST Billing &amp; Analytics.
-            </p>
-          </div>
         </div>
 
         {/* Right Clean Normal Login Form */}

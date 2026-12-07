@@ -35,17 +35,11 @@ import { apiDelete, apiGet, apiPost, apiPut } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { formatINR, roundDecimal } from '../../shared/formatters';
 import {
-  computeProformaMaterialValuation,
   computeTaxInvoiceMaterialValuation,
-  convertUomQuantity,
-  convertWeightFromMt,
-  convertWeightToMt,
-  isLengthUom,
-  isWeightUom,
+  isBaleUnit,
   normalizeRateBasis,
-  tryConvertUomQuantity,
+  resolveTaxInvoiceRateBasis,
   type RateBasis,
-  type UnitLookupEntry,
 } from '../../shared/uomCalculations';
 import { DashboardHeader } from '../../components/DashboardHeader';
 import { DashboardKpis } from '../../components/DashboardKpis';
@@ -187,44 +181,17 @@ export function SalesAllocationPage({ onNavigate }: VeloraPageProps) {
 
   const recalcIfAuto = (next: typeof form) => {
     if (next.manual_entry) return next;
-    const pkgMatch = lookups?.packaging_types.find((p) => p.code === next.packing_code || p.id === next.packing_id);
-    const prodMatch = lookups?.products.find((p) => p.id === next.product_id);
-    const pkgKg = pkgMatch?.standard_bale_weight_kg || prodMatch?.kg_per_secondary_unit || 290;
-    const pcsPerBale = pkgMatch?.pieces_per_bale || 500;
-    const wtMt = isWeightUom(next.quantity_uom)
-      ? convertWeightToMt(next.quantity, next.quantity_uom, undefined, 3)
-      : roundDecimal((next.quantity * pkgKg) / 1000, 3);
-    const convQty = isWeightUom(next.converted_uom)
-      ? convertWeightFromMt(wtMt, next.converted_uom, undefined, 3)
-      : isLengthUom(next.converted_uom)
-      ? convertUomQuantity(roundDecimal(next.quantity * pcsPerBale, 3), 'Yards', next.converted_uom, undefined, 2)
-      : wtMt;
-    const qUom = String(next.basic_price_uom || 'M.Ton').trim().toLowerCase();
-    const rateMt =
-      qUom === 'bale' || qUom === 'bales'
-        ? (pkgKg > 0 ? roundDecimal((next.basic_price * 1000) / pkgKg, 2) : next.basic_price)
-        : qUom === 'kg' || qUom === 'kgs'
-        ? roundDecimal(next.basic_price * 1000, 2)
-        : qUom === 'quintal' || qUom === 'qtl'
-        ? roundDecimal(next.basic_price * 10, 2)
-        : qUom === 'per 100'
-        ? roundDecimal(next.basic_price * 20, 2)
-        : next.basic_price;
-    const aUom = String(next.per_100_uom || 'Per 100').trim().toLowerCase();
-    const actPrice =
-      aUom === 'per 100'
-        ? roundDecimal(rateMt / 20, 2)
-        : aUom === 'per bale' || aUom === 'bale'
-        ? roundDecimal((rateMt * pkgKg) / 1000, 2)
-        : aUom === 'kg' || aUom === 'kgs'
-        ? roundDecimal(rateMt / 1000, 2)
-        : aUom === 'quintal' || aUom === 'qtl'
-        ? roundDecimal(rateMt / 10, 2)
-        : rateMt;
+    const pkgKg =
+      lookups?.packaging_types.find((p) => p.code === next.packing_code || p.id === next.packing_id)?.standard_bale_weight_kg ||
+      lookups?.products.find((p) => p.id === next.product_id)?.kg_per_secondary_unit ||
+      290;
+    const wtMt = next.quantity_uom === 'M.Ton' ? next.quantity : roundDecimal((next.quantity * pkgKg) / 1000, 3);
+    const rateMt = next.basic_price_uom === 'M.Ton' ? next.basic_price : roundDecimal(next.basic_price * 20, 2);
+    const actPrice = next.per_100_uom === 'Per 100' ? roundDecimal(rateMt / 20, 2) : rateMt;
     return {
       ...next,
       weight_mt: wtMt,
-      converted_qty: convQty,
+      converted_qty: wtMt,
       rate_per_mt: rateMt,
       actual_price: actPrice,
     };
@@ -685,24 +652,12 @@ export function SalesAllocationPage({ onNavigate }: VeloraPageProps) {
                     <select
                       className={`${inputCls} max-w-[105px] shrink-0`}
                       value={form.quantity_uom}
-                      onChange={(e) => {
-                        const nextUom = e.target.value;
-                        setForm((p) => {
-                          const conv = tryConvertUomQuantity(p.quantity, p.quantity_uom, nextUom);
-                          return recalcIfAuto({
-                            ...p,
-                            quantity: conv.converted ? conv.value : p.quantity,
-                            quantity_uom: nextUom,
-                          });
-                        });
-                      }}
+                      onChange={(e) => setForm((p) => recalcIfAuto({ ...p, quantity_uom: e.target.value }))}
                     >
                       <option value="Bales">Bales</option>
                       <option value="Rolls">Rolls</option>
                       <option value="Bags">Bags</option>
                       <option value="M.Ton">M.Ton</option>
-                      <option value="Quintal">Quintal</option>
-                      <option value="Kg">Kg</option>
                     </select>
                   </div>
                 </FieldRow>
@@ -718,13 +673,11 @@ export function SalesAllocationPage({ onNavigate }: VeloraPageProps) {
                     <select
                       className={`${inputCls} max-w-[105px] shrink-0`}
                       value={form.converted_uom}
-                      onChange={(e) => setForm((p) => recalcIfAuto({ ...p, converted_uom: e.target.value }))}
+                      onChange={(e) => setForm({ ...form, converted_uom: e.target.value })}
                     >
                       <option value="M.Ton">M.Ton</option>
-                      <option value="Quintal">Quintal</option>
                       <option value="Kgs">Kgs</option>
                       <option value="Meters">Meters</option>
-                      <option value="Yards">Yards</option>
                     </select>
                   </div>
                 </FieldRow>
@@ -967,50 +920,6 @@ export function SalesContractPage({ onNavigate }: VeloraPageProps) {
   });
 
   const [form, setForm] = useState(() => blankForm('C/26-27/00295'));
-
-  const recalcContract = (next: typeof form, options?: { syncWeightFromQty?: boolean }) => {
-    const pkgMatch = lookups?.packaging_types.find((p) => p.code === next.packing_code || p.name === next.packing_name);
-    const prodMatch = lookups?.products.find((p) => p.id === next.product_id);
-    const pkgKg = pkgMatch?.standard_bale_weight_kg || prodMatch?.kg_per_secondary_unit || 290;
-    const bUom = String(next.basic_uom || 'M.Ton').trim().toLowerCase();
-    const rateMt =
-      bUom === 'bale' || bUom === 'bales'
-        ? (pkgKg > 0 ? roundDecimal((next.basic_price * 1000) / pkgKg, 2) : next.basic_price)
-        : bUom === 'kg' || bUom === 'kgs'
-        ? roundDecimal(next.basic_price * 1000, 2)
-        : bUom === 'quintal' || bUom === 'qtl'
-        ? roundDecimal(next.basic_price * 10, 2)
-        : bUom === 'per 100'
-        ? roundDecimal(next.basic_price * 20, 2)
-        : next.basic_price;
-    const aUom = String(next.actual_uom || 'Per 100').trim().toLowerCase();
-    const actRate =
-      aUom === 'per 100'
-        ? roundDecimal(rateMt / 20, 2)
-        : aUom === 'per bale' || aUom === 'bale' || aUom === 'bales'
-        ? roundDecimal((rateMt * pkgKg) / 1000, 2)
-        : aUom === 'kg' || aUom === 'kgs'
-        ? roundDecimal(rateMt / 1000, 2)
-        : aUom === 'quintal' || aUom === 'qtl'
-        ? roundDecimal(rateMt / 10, 2)
-        : rateMt;
-    let nextNetMt = next.net_contract_qty_mt;
-    let nextContMt = next.cont_weight_mt;
-    if (options?.syncWeightFromQty) {
-      nextNetMt = isWeightUom(next.allocation_uom)
-        ? convertWeightToMt(next.allocation_qty, next.allocation_uom, undefined, 3)
-        : roundDecimal((next.allocation_qty * pkgKg) / 1000, 3);
-      nextContMt = nextNetMt;
-    }
-    return {
-      ...next,
-      net_contract_qty_mt: nextNetMt,
-      cont_weight_mt: nextContMt,
-      rate_per_mt_actual: rateMt,
-      cont_rate: rateMt,
-      actual_rate: actRate,
-    };
-  };
 
   const loadData = async () => {
     const res = await apiGet<{ rows: Array<Record<string, unknown>>; nextNo: string }>('/velora/contracts');
@@ -1471,28 +1380,13 @@ export function SalesContractPage({ onNavigate }: VeloraPageProps) {
                       step="0.001"
                       className={monoInputCls}
                       value={form.allocation_qty}
-                      onChange={(e) => setForm((p) => recalcContract({ ...p, allocation_qty: Number(e.target.value) || 0 }, { syncWeightFromQty: true }))}
+                      onChange={(e) => setForm({ ...form, allocation_qty: Number(e.target.value) || 0 })}
                     />
-                    <select
-                      aria-label="Contract Allocation UOM"
+                    <input
                       className={`${inputCls} max-w-[100px] shrink-0`}
                       value={form.allocation_uom}
-                      onChange={(e) => {
-                        const nextUom = e.target.value;
-                        setForm((p) => {
-                          const conv = tryConvertUomQuantity(p.allocation_qty, p.allocation_uom, nextUom);
-                          return recalcContract({
-                            ...p,
-                            allocation_qty: conv.converted ? conv.value : p.allocation_qty,
-                            allocation_uom: nextUom,
-                          }, { syncWeightFromQty: true });
-                        });
-                      }}
-                    >
-                      {Array.from(new Set(['Bales', 'Rolls', 'Bags', 'M.Ton', 'Quintal', 'Kg', form.allocation_uom].filter(Boolean))).map((u) => (
-                        <option key={u} value={u}>{u}</option>
-                      ))}
-                    </select>
+                      onChange={(e) => setForm({ ...form, allocation_uom: e.target.value })}
+                    />
                   </div>
                 </FieldRow>
                 <FieldRow label="Meters" className="lg:col-span-4">
@@ -1520,20 +1414,15 @@ export function SalesContractPage({ onNavigate }: VeloraPageProps) {
                     step="0.01"
                     className={monoInputCls}
                     value={form.basic_price}
-                    onChange={(e) => setForm((p) => recalcContract({ ...p, basic_price: Number(e.target.value) || 0 }))}
+                    onChange={(e) => setForm({ ...form, basic_price: Number(e.target.value) || 0 })}
                   />
                 </FieldRow>
                 <FieldRow label="UOM /" className="lg:col-span-3">
-                  <select
-                    aria-label="Contract Basic Price UOM"
+                  <input
                     className={inputCls}
                     value={form.basic_uom}
-                    onChange={(e) => setForm((p) => recalcContract({ ...p, basic_uom: e.target.value }))}
-                  >
-                    {Array.from(new Set(['M.Ton', 'Quintal', 'Kg', 'Bale', 'Per 100', form.basic_uom].filter(Boolean))).map((u) => (
-                      <option key={u} value={u}>{u}</option>
-                    ))}
-                  </select>
+                    onChange={(e) => setForm({ ...form, basic_uom: e.target.value })}
+                  />
                 </FieldRow>
                 <FieldRow label="Actual Rate (Rs.)" className="lg:col-span-3">
                   <NumericInput
@@ -1544,16 +1433,11 @@ export function SalesContractPage({ onNavigate }: VeloraPageProps) {
                   />
                 </FieldRow>
                 <FieldRow label="UOM /" className="lg:col-span-3">
-                  <select
-                    aria-label="Contract Actual Rate UOM"
+                  <input
                     className={inputCls}
                     value={form.actual_uom}
-                    onChange={(e) => setForm((p) => recalcContract({ ...p, actual_uom: e.target.value }))}
-                  >
-                    {Array.from(new Set(['Per 100', 'M.Ton', 'Quintal', 'Kg', 'Per Bale', form.actual_uom].filter(Boolean))).map((u) => (
-                      <option key={u} value={u}>{u}</option>
-                    ))}
-                  </select>
+                    onChange={(e) => setForm({ ...form, actual_uom: e.target.value })}
+                  />
                 </FieldRow>
 
                 <FieldRow label="Cont. Weight (M.Ton)" className="lg:col-span-4">
@@ -1753,8 +1637,7 @@ export function ProformaInvoicePage({ onNavigate }: VeloraPageProps) {
     qty_uom: 'Bales',
     total_material_value: 0,
     rate: 0,
-    rate_per_uom: 'M.Ton',
-    rate_basis: 'Auto' as RateBasis,
+    rate_per_uom: 'Meters',
     meters: 0,
     basic_amount: 0,
     cess_amount: 0,
@@ -1791,47 +1674,6 @@ export function ProformaInvoicePage({ onNavigate }: VeloraPageProps) {
     void loadData();
   }, []);
 
-  const activeUnitEntries = useMemo<UnitLookupEntry[]>(() => {
-    const merged = [
-      ...(lookups?.unit_master || []),
-      ...(lookups?.units_of_measure || []),
-    ].filter((u) => u.status === 'Active');
-    return merged.map((u) => ({
-      code: u.code,
-      name: u.name,
-      unit_type: u.unit_type,
-      category: u.category,
-      base_factor_kg: u.base_factor_kg,
-    }));
-  }, [lookups]);
-
-  const proformaUomOptions = useMemo(() => {
-    const base = ['Bales', 'Rolls', 'Truss', 'Piece', 'M.Ton', 'Metric Ton', 'Quintal', 'Kg', 'Meters', 'Meter', 'Yards', 'Pieces'];
-    const dynamic = activeUnitEntries.map((u) => u.name).filter(Boolean);
-    const merged = Array.from(new Set([...base, ...dynamic]));
-    if (form.qty_uom && !merged.includes(form.qty_uom)) merged.push(form.qty_uom);
-    if (form.rate_per_uom && !merged.includes(form.rate_per_uom)) merged.push(form.rate_per_uom);
-    return merged;
-  }, [activeUnitEntries, form.qty_uom, form.rate_per_uom]);
-
-  const proformaValuation = useMemo(
-    () =>
-      computeProformaMaterialValuation({
-        rateBasis: form.rate_basis,
-        netWeightMt: form.net_weight_mt,
-        quantity: form.quantity,
-        qtyUom: form.qty_uom,
-        unitCount: Number(form.details.unit_count || 0),
-        meters: form.meters,
-        packingQty: Number(form.details.packing_quantity || 0),
-        packingUom: form.details.packing_uom,
-        rate: form.rate,
-        ratePerUom: form.rate_per_uom,
-        unitEntries: activeUnitEntries,
-      }),
-    [form.rate_basis, form.net_weight_mt, form.quantity, form.qty_uom, form.details.unit_count, form.meters, form.details.packing_quantity, form.details.packing_uom, form.rate, form.rate_per_uom, activeUnitEntries]
-  );
-
   const taxableAmount = (next: typeof form) => {
     const details = next.details;
     const otherCharges = Number(details.other_charges || 0) * (details.other_charge_sign === 'Subtract' ? -1 : 1);
@@ -1843,23 +1685,8 @@ export function ProformaInvoicePage({ onNavigate }: VeloraPageProps) {
   };
 
   const recalcTotals = (next: typeof form, recalcMaterial = false) => {
-    const valuation = recalcMaterial
-      ? computeProformaMaterialValuation({
-          rateBasis: next.rate_basis,
-          netWeightMt: next.net_weight_mt,
-          quantity: next.quantity,
-          qtyUom: next.qty_uom,
-          unitCount: Number(next.details.unit_count || 0),
-          meters: next.meters,
-          packingQty: Number(next.details.packing_quantity || 0),
-          packingUom: next.details.packing_uom,
-          rate: next.rate,
-          ratePerUom: next.rate_per_uom,
-          unitEntries: activeUnitEntries,
-        })
-      : null;
-    const matVal = recalcMaterial && Number(next.rate || 0) > 0 && valuation
-      ? valuation.materialValue
+    const matVal = recalcMaterial && next.net_weight_mt > 0 && next.rate > 0
+      ? roundDecimal(next.net_weight_mt * next.rate, 2)
       : next.total_material_value;
     const baseTaxable = taxableAmount({ ...next, total_material_value: matVal });
     const isIntraState = (next.state || '').toLowerCase().includes('west bengal');
@@ -1891,9 +1718,6 @@ export function ProformaInvoicePage({ onNavigate }: VeloraPageProps) {
     const value = form.details[field.key] ?? '';
     const update = (value: string) => setForm((current) => {
       const next = { ...current, details: { ...current.details, [field.key]: value } };
-      if (['unit_count', 'packing_quantity', 'packing_uom'].includes(field.key)) {
-        return recalcTotals(next, true);
-      }
       return ['handling_amount', 'branding_amount', 'other_charge_sign', 'other_charges', 'tcs_amount'].includes(field.key)
         ? recalcTotals(next)
         : next;
@@ -1955,8 +1779,7 @@ export function ProformaInvoicePage({ onNavigate }: VeloraPageProps) {
       qty_uom: String(r.qty_uom || 'Bales'),
       total_material_value: Number(r.total_material_value || 0),
       rate: Number(r.rate || 0),
-      rate_per_uom: String(r.rate_per_uom || 'M.Ton'),
-      rate_basis: normalizeRateBasis(r.rate_basis),
+      rate_per_uom: String(r.rate_per_uom || 'Meters'),
       meters: Number(r.meters || 0),
       basic_amount: Number(r.basic_amount || 0),
       cess_amount: Number(r.cess_amount || 0),
@@ -2271,12 +2094,7 @@ export function ProformaInvoicePage({ onNavigate }: VeloraPageProps) {
                             party_quality_name: String(r.buyer_quality || r.product_name || ''),
                             net_weight_mt: Number(r.net_contract_qty_mt || 0),
                             gross_weight_mt: roundDecimal(Number(r.net_contract_qty_mt || 0) * 1.018, 3),
-                            quantity: Number(r.allocation_qty || p.quantity || 0),
-                            qty_uom: String(r.allocation_uom || p.qty_uom || 'Bales'),
-                            meters: Number(r.meters || p.meters || 0),
                             rate: Number(r.rate_per_mt || 0),
-                            rate_per_uom: String(r.basic_uom || 'M.Ton'),
-                            rate_basis: cust?.rate_basis ? normalizeRateBasis(cust.rate_basis) : p.rate_basis,
                           }, true)
                         );
                       },
@@ -2341,10 +2159,7 @@ export function ProformaInvoicePage({ onNavigate }: VeloraPageProps) {
                             city: String(r.city || ''),
                             state: String(r.state || ''),
                             shipping_address: String(r.address || `${r.city || ''}, ${r.state || ''}`),
-                            rate_basis: r.rate_basis && normalizeRateBasis(r.rate_basis) !== 'Auto'
-                              ? normalizeRateBasis(r.rate_basis)
-                              : p.rate_basis,
-                          }, true)
+                          })
                         ),
                     })
                   }
@@ -2468,82 +2283,14 @@ export function ProformaInvoicePage({ onNavigate }: VeloraPageProps) {
                 </FieldRow>
                 <FieldRow label="Quantity (MYP / UOM)" className="lg:col-span-3">
                   <div className="flex gap-1.5">
-                    <NumericInput
-                      className={monoInputCls}
-                      value={form.quantity}
-                      onChange={(e) => {
-                        const val = Number(e.target.value) || 0;
-                        setForm((p) => {
-                          const nextMeters = isLengthUom(p.qty_uom)
-                            ? convertUomQuantity(val, p.qty_uom, 'Meter', activeUnitEntries, 2)
-                            : p.meters;
-                          const nextNetWt = isWeightUom(p.qty_uom, activeUnitEntries) && (p.net_weight_mt === 0 || p.net_weight_mt === convertWeightToMt(p.quantity, p.qty_uom, activeUnitEntries, 3))
-                            ? convertWeightToMt(val, p.qty_uom, activeUnitEntries, 3)
-                            : p.net_weight_mt;
-                          return recalcTotals({ ...p, quantity: val, meters: nextMeters, net_weight_mt: nextNetWt }, true);
-                        });
-                      }}
-                    />
-                    <select
-                      aria-label="Proforma Quantity UOM"
-                      className={`${inputCls} max-w-[100px] shrink-0`}
-                      value={form.qty_uom}
-                      onChange={(e) => {
-                        const nextUom = e.target.value;
-                        setForm((p) => {
-                          const conv = tryConvertUomQuantity(p.quantity, p.qty_uom, nextUom, activeUnitEntries, 3);
-                          const nextQty = conv.converted ? conv.value : p.quantity;
-                          const nextMeters = isLengthUom(nextUom)
-                            ? convertUomQuantity(nextQty, nextUom, 'Meter', activeUnitEntries, 2)
-                            : p.meters;
-                          const nextNetWt = isWeightUom(nextUom, activeUnitEntries) && p.net_weight_mt === 0 && nextQty > 0
-                            ? convertWeightToMt(nextQty, nextUom, activeUnitEntries, 3)
-                            : p.net_weight_mt;
-                          return recalcTotals({ ...p, quantity: nextQty, qty_uom: nextUom, meters: nextMeters, net_weight_mt: nextNetWt }, true);
-                        });
-                      }}
-                    >
-                      {proformaUomOptions.map((u) => (
-                        <option key={u} value={u}>{u}</option>
-                      ))}
-                    </select>
+                    <NumericInput className={monoInputCls} value={form.quantity} onChange={(e) => setForm({ ...form, quantity: Number(e.target.value) || 0 })} />
+                    <input className={`${inputCls} max-w-[90px] shrink-0`} value={form.qty_uom} onChange={(e) => setForm({ ...form, qty_uom: e.target.value })} />
                   </div>
                 </FieldRow>
                 <FieldRow label="Meters" className="lg:col-span-3">
-                  <NumericInput
-                    step="0.01"
-                    className={monoInputCls}
-                    value={form.meters}
-                    onChange={(e) => setForm((p) => recalcTotals({ ...p, meters: Number(e.target.value) || 0 }, true))}
-                  />
+                  <NumericInput step="0.01" className={monoInputCls} value={form.meters} onChange={(e) => setForm({ ...form, meters: Number(e.target.value) || 0 })} />
                 </FieldRow>
 
-                <FieldRow label="Rate Basis" className="lg:col-span-2">
-                  <select
-                    aria-label="Proforma Rate Basis"
-                    className={inputCls}
-                    value={form.rate_basis}
-                    onChange={(e) => {
-                      const basis = normalizeRateBasis(e.target.value);
-                      setForm((p) =>
-                        recalcTotals({
-                          ...p,
-                          rate_basis: basis,
-                          rate_per_uom:
-                            basis === 'Bale'
-                              ? 'Bales'
-                              : basis === 'Weight' && !isWeightUom(p.rate_per_uom, activeUnitEntries)
-                              ? 'M.Ton'
-                              : p.rate_per_uom,
-                        }, true)
-                      );
-                    }}
-                  >
-                    <option value="Auto">Auto (UOM)</option>
-                    <option value="Bale">Bale (Units × Rate)</option>
-                    <option value="Weight">Weight (Net Wt × Rate)</option>
-                  </select>
-                </FieldRow>
                 <FieldRow label="Rate" className="lg:col-span-4">
                   <div className="flex gap-1.5 items-center">
                     <NumericInput
@@ -2553,22 +2300,13 @@ export function ProformaInvoicePage({ onNavigate }: VeloraPageProps) {
                       onChange={(e) => setForm((p) => recalcTotals({ ...p, rate: Number(e.target.value) || 0 }, true))}
                     />
                     <span className="text-xs text-[var(--velora-ink-muted)]">/</span>
-                    <select
-                      aria-label="Proforma Rate UOM"
-                      className={`${inputCls} max-w-[105px] shrink-0`}
-                      value={form.rate_per_uom}
-                      onChange={(e) => setForm((p) => recalcTotals({ ...p, rate_per_uom: e.target.value }, true))}
-                    >
-                      {proformaUomOptions.map((u) => (
-                        <option key={u} value={u}>{u}</option>
-                      ))}
-                    </select>
+                    <input className={`${inputCls} max-w-[95px] shrink-0`} value={form.rate_per_uom} onChange={(e) => setForm({ ...form, rate_per_uom: e.target.value })} />
                   </div>
                 </FieldRow>
-                <FieldRow label="Total Material Value" className="lg:col-span-3">
+                <FieldRow label="Total Material Value" className="lg:col-span-4">
                   <NumericInput step="0.01" className={monoInputCls} value={form.total_material_value} onChange={(e) => setForm((p) => recalcTotals({ ...p, total_material_value: Number(e.target.value) || 0 }))} />
                 </FieldRow>
-                <FieldRow label="GST Percent" className="lg:col-span-3">
+                <FieldRow label="GST Percent" className="lg:col-span-4">
                   <select
                     className={inputCls}
                     value={form.gst_percent}
@@ -2580,10 +2318,6 @@ export function ProformaInvoicePage({ onNavigate }: VeloraPageProps) {
                     <option value={18}>18%</option>
                   </select>
                 </FieldRow>
-                <div className="lg:col-span-12 flex items-center justify-between text-[11px] px-2.5 py-1 rounded bg-[var(--velora-surface-alt)] border border-[var(--velora-border)] text-[var(--velora-ink-muted)]">
-                  <span>Active Material Formula: <strong className="text-[var(--velora-ink)]">{proformaValuation.formulaDescription}</strong></span>
-                  <span className="font-mono font-semibold text-[var(--velora-ocean)]">{formatINR(form.total_material_value)}</span>
-                </div>
 
                 <FieldRow label="Basic" className="lg:col-span-2">
                   <NumericInput step="0.01" className={monoInputCls} value={form.basic_amount} onChange={(e) => setForm((p) => recalcTotals({ ...p, basic_amount: Number(e.target.value) || 0 }))} />
@@ -2901,31 +2635,6 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
     return list.length > 0 ? list : [...TAX_INVOICE_QUANTITY_UNITS];
   }, [lookups]);
 
-  const activeUnitEntries = useMemo<UnitLookupEntry[]>(() => {
-    const merged = [
-      ...(lookups?.unit_master || []),
-      ...(lookups?.units_of_measure || []),
-    ].filter((u) => u.status === 'Active');
-    return merged.map((u) => ({
-      code: u.code,
-      name: u.name,
-      unit_type: u.unit_type,
-      category: u.category,
-      base_factor_kg: u.base_factor_kg,
-    }));
-  }, [lookups]);
-
-  const weightRateUomOptions = useMemo(() => {
-    const activeWeights = activeUnitEntries
-      .filter((u) => isWeightUom(u.name, activeUnitEntries))
-      .map((u) => u.name);
-    const merged = Array.from(new Set([...(activeWeights.length > 0 ? activeWeights : ['Metric Ton', 'Quintal', 'Kg'])]));
-    if (!merged.some((u) => u.toLowerCase() === 'metric ton' || u.toLowerCase() === 'm.ton')) {
-      merged.unshift('Metric Ton');
-    }
-    return merged;
-  }, [activeUnitEntries]);
-
   const getTodayIsoDate = () => {
     const d = new Date();
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -2990,7 +2699,6 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
     rate_value: 0,
     rate_type_pct: 100,
     rate_basis: 'Auto' as RateBasis,
-    rate_uom: 'Metric Ton',
     material_value: 0,
     handling_charge_type: '',
     handling_charge_val: 0,
@@ -3087,10 +2795,12 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
     const noOfUnit = Number(next.no_of_unit || 0);
     const qtyMyp = Number(next.quantity_myp || 0);
     const rate = Number(next.rate_value || 0);
-    const rateBasis = normalizeRateBasis(next.rate_basis);
+    const custRecord = next.customer_id
+      ? lookups?.customers.find((c) => c.id === next.customer_id)
+      : undefined;
     const valuation = computeTaxInvoiceMaterialValuation({
-      rateBasis,
-      rateUom: next.rate_uom,
+      rateBasis: next.rate_basis,
+      customerRateBasis: custRecord?.rate_basis,
       packingQty,
       packingUnit: next.packing_unit,
       noOfUnit,
@@ -3103,7 +2813,6 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
       saleChannel: next.sale_channel,
       totalDollar: Number(next.total_dollar || 0),
       conversionRate: Number(next.conversion_rate || 1),
-      unitEntries: activeUnitEntries,
     });
     const hasAutoMatVal = (next.sale_channel === 'Export' && Number(next.total_dollar || 0) > 0) || rate > 0;
     const matVal = options?.manualMaterialValue
@@ -3238,7 +2947,6 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
       rate_value: Number(r.rate_value || r.rate_per_mt || 0),
       rate_type_pct: Number(r.rate_type_pct || 100),
       rate_basis: normalizeRateBasis(r.rate_basis),
-      rate_uom: String(r.rate_uom || (isWeightUom(packingUnit, activeUnitEntries) ? packingUnit : 'Metric Ton')),
       material_value: Number(r.material_value || r.gross_value_inr || 0),
       handling_charge_type: handlingType,
       handling_charge_val: handlingVal,
@@ -3427,7 +3135,6 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
     { key: 'handling_charge_val', label: 'Handling (₹)', type: 'currency' },
     { key: 'branding_charge_ps', label: 'Branding (₹)', type: 'currency' },
     { key: 'taxable_value_inr', label: 'Taxable (₹)', type: 'currency', summable: true },
-    { key: 'rate_basis', label: 'Rate Basis' },
     { key: 'total_invoice_inr', label: 'Total Invoice (₹)', type: 'currency', summable: true },
     ...invoiceDispatchFields.map((field) => ({ key: field.key, label: field.label })),
     { key: 'remarks', label: 'Remarks' },
@@ -3436,90 +3143,6 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
   const canAdd = can('VELORA_TAX_INVOICE', 'add');
   const canEdit = can('VELORA_TAX_INVOICE', 'edit');
   const canDelete = can('VELORA_TAX_INVOICE', 'delete');
-
-  const handleUomChange = (nextUom: string) => {
-    setIsDirty(true);
-    setForm((p) => {
-      const prevUom = p.packing_unit;
-      let nextPackingQty = Number(p.packing_qty || 0);
-      let nextQtyMyp = Number(p.quantity_myp || 0);
-      let nextNetWt = Number(p.net_weight_mt || 0);
-      const noOfUnit = Number(p.no_of_unit || 0);
-
-      if (nextPackingQty > 0) {
-        const convPack = tryConvertUomQuantity(nextPackingQty, prevUom, nextUom, activeUnitEntries, 3);
-        if (convPack.converted) {
-          nextPackingQty = convPack.value;
-        }
-        nextQtyMyp = roundDecimal(nextPackingQty * noOfUnit, 3);
-      } else {
-        const convQty = tryConvertUomQuantity(nextQtyMyp, prevUom, nextUom, activeUnitEntries, 3);
-        if (convQty.converted && nextQtyMyp > 0) {
-          nextQtyMyp = convQty.value;
-        } else if (isWeightUom(nextUom, activeUnitEntries) && nextNetWt > 0) {
-          nextQtyMyp = convertWeightFromMt(nextNetWt, nextUom, activeUnitEntries, 3);
-        }
-      }
-
-      if (isWeightUom(nextUom, activeUnitEntries) && nextNetWt === 0 && nextQtyMyp > 0) {
-        nextNetWt = convertWeightToMt(nextQtyMyp, nextUom, activeUnitEntries, 3);
-      }
-
-      const nextRateBasis = normalizeRateBasis(p.rate_basis);
-      const nextRateUom =
-        nextRateBasis === 'Weight' && isWeightUom(nextUom, activeUnitEntries)
-          ? nextUom
-          : p.rate_uom;
-
-      return recalcInvoice({
-        ...p,
-        packing_qty: nextPackingQty,
-        packing_unit: nextUom,
-        quantity_unit: nextUom,
-        quantity_myp: nextQtyMyp,
-        net_weight_mt: nextNetWt,
-        rate_uom: nextRateUom,
-      });
-    });
-  };
-
-  const taxValuation = useMemo(
-    () =>
-      computeTaxInvoiceMaterialValuation({
-        rateBasis: form.rate_basis,
-        rateUom: form.rate_uom,
-        packingQty: form.packing_qty,
-        packingUnit: form.packing_unit,
-        noOfUnit: form.no_of_unit,
-        unitName: form.unit_name,
-        quantityMyp: form.quantity_myp,
-        netWeightMt: form.net_weight_mt,
-        pShtMt: form.p_sht_mt,
-        rateValue: form.rate_value,
-        rateTypePct: form.rate_type_pct,
-        saleChannel: form.sale_channel,
-        totalDollar: form.total_dollar,
-        conversionRate: form.conversion_rate,
-        unitEntries: activeUnitEntries,
-      }),
-    [
-      form.rate_basis,
-      form.rate_uom,
-      form.packing_qty,
-      form.packing_unit,
-      form.no_of_unit,
-      form.unit_name,
-      form.quantity_myp,
-      form.net_weight_mt,
-      form.p_sht_mt,
-      form.rate_value,
-      form.rate_type_pct,
-      form.sale_channel,
-      form.total_dollar,
-      form.conversion_rate,
-      activeUnitEntries,
-    ]
-  );
 
   const updatePSht = (inputVal: number, unit: 'MT' | 'Kg') => {
     const safeInput = Number.isFinite(inputVal) && inputVal >= 0 ? inputVal : 0;
@@ -3777,10 +3400,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                               quantity_myp: roundDecimal(packQtyVal * noOfUnitVal, 3),
                               net_weight_mt: Number(r.net_weight_mt || 0),
                               rate_value: Number(r.rate || 0),
-                              rate_basis: normalizeRateBasis(r.rate_basis || cust?.rate_basis),
-                              rate_uom: isWeightUom(r.rate_per_uom, activeUnitEntries)
-                                ? String(r.rate_per_uom)
-                                : p.rate_uom,
+                              rate_basis: normalizeRateBasis(cust?.rate_basis || r.rate_basis),
                             },
                             is50L
                           );
@@ -3898,10 +3518,12 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                         const buyerStateCode = String(r.gst_state_code || (r.gstin ? String(r.gstin).slice(0, 2) : '') || '');
                         const partyName = String(r.name || '');
                         const partyAddress = String(r.address || `${r.city || ''}, ${r.state || ''}`);
+                        const partyBasis = normalizeRateBasis(r.rate_basis);
                         setAbove50L(is50L);
                         setIsDirty(true);
-                        setForm((p) =>
-                          recalcInvoice(
+                        setForm((p) => {
+                          const baleUnit = physicalUnitSelectOptions.find((u) => isBaleUnit(u));
+                          return recalcInvoice(
                             {
                               ...p,
                               customer_id: String(r.id),
@@ -3913,17 +3535,16 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                               party_state: String(r.state || ''),
                               shipping_party_name: partyName,
                               shipping_address: partyAddress,
-                              rate_basis: r.rate_basis && normalizeRateBasis(r.rate_basis) !== 'Auto'
-                                ? normalizeRateBasis(r.rate_basis)
-                                : p.rate_basis,
+                              unit_name: partyBasis === 'Bale' && baleUnit ? baleUnit : p.unit_name,
+                              rate_basis: partyBasis,
                               dispatch_details: {
                                 ...p.dispatch_details,
                                 shipping_state_code: buyerStateCode,
                               },
                             },
                             is50L
-                          )
-                        );
+                          );
+                        });
                       },
                     })
                   }
@@ -4115,27 +3736,17 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                               : measurementSelectOptions.find((u) => u.toLowerCase() === rawUom) || form.packing_unit;
                           const nextPackQty = Number(r.qty || 0);
                           setIsDirty(true);
-                          setForm((p) => {
-                            const nextQtyMyp = nextPackQty > 0 ? roundDecimal(nextPackQty * Number(p.no_of_unit || 0), 3) : p.quantity_myp;
-                            const nextNetWt = isWeightUom(nextUnit, activeUnitEntries) && p.net_weight_mt === 0 && nextQtyMyp > 0
-                              ? convertWeightToMt(nextQtyMyp, nextUnit, activeUnitEntries, 3)
-                              : p.net_weight_mt;
-                            const nextRateUom =
-                              normalizeRateBasis(p.rate_basis) === 'Weight' && isWeightUom(nextUnit, activeUnitEntries)
-                                ? nextUnit
-                                : p.rate_uom;
-                            return recalcInvoice({
+                          setForm((p) =>
+                            recalcInvoice({
                               ...p,
                               packing_code: String(r.code || ''),
                               packing_name: String(r.packing || ''),
                               packing_qty: nextPackQty,
                               packing_unit: nextUnit,
                               quantity_unit: nextUnit,
-                              quantity_myp: nextQtyMyp,
-                              net_weight_mt: nextNetWt,
-                              rate_uom: nextRateUom,
-                            });
-                          });
+                              quantity_myp: nextPackQty > 0 ? roundDecimal(nextPackQty * Number(p.no_of_unit || 0), 3) : p.quantity_myp,
+                            })
+                          );
                         },
                       })
                     }
@@ -4148,14 +3759,10 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                   <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--velora-rose)]">
                     Packing × Units = Quantity (MYP)
                   </div>
-                  <ErpBadge tone={form.rate_basis === 'Bale' ? 'coral' : form.rate_basis === 'Weight' ? 'ocean' : Number(form.packing_qty || 0) <= 0 ? 'ocean' : 'coral'}>
-                    {form.rate_basis === 'Bale'
-                      ? `Bale-wise (${form.unit_name || 'Units'} × Rate)`
-                      : form.rate_basis === 'Weight'
-                      ? `Weight-wise (Net Wt [${taxValuation.effectiveRateUom}] × Rate)`
-                      : Number(form.packing_qty || 0) <= 0
-                      ? 'Actual Mode (Quantity × Rate)'
-                      : 'Piece Mode (Packing × No. of Unit × Rate)'}
+                  <ErpBadge tone={resolveTaxInvoiceRateBasis(form.rate_basis, form.unit_name) === 'Bale' ? 'coral' : 'ocean'}>
+                    {resolveTaxInvoiceRateBasis(form.rate_basis, form.unit_name) === 'Bale'
+                      ? 'Bale-wise Mode (No. of Unit × Rate)'
+                      : 'Weight-wise Mode (Net Weight × Rate)'}
                   </ErpBadge>
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-12 gap-2">
@@ -4170,21 +3777,13 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                         const val = Number(e.target.value);
                         const safePack = Number.isFinite(val) && val >= 0 ? val : 0;
                         setIsDirty(true);
-                        setForm((p) => {
-                          const nextQtyMyp = safePack > 0 ? roundDecimal(safePack * Number(p.no_of_unit || 0), 3) : p.quantity_myp;
-                          const prevExpectedMt = isWeightUom(p.packing_unit, activeUnitEntries)
-                            ? convertWeightToMt(p.quantity_myp, p.packing_unit, activeUnitEntries, 3)
-                            : null;
-                          const nextNetWt = isWeightUom(p.packing_unit, activeUnitEntries) && (p.net_weight_mt === 0 || (prevExpectedMt !== null && p.net_weight_mt === prevExpectedMt))
-                            ? convertWeightToMt(nextQtyMyp, p.packing_unit, activeUnitEntries, 3)
-                            : p.net_weight_mt;
-                          return recalcInvoice({
+                        setForm((p) =>
+                          recalcInvoice({
                             ...p,
                             packing_qty: safePack,
-                            quantity_myp: nextQtyMyp,
-                            net_weight_mt: nextNetWt,
-                          });
-                        });
+                            quantity_myp: safePack > 0 ? roundDecimal(safePack * Number(p.no_of_unit || 0), 3) : p.quantity_myp,
+                          })
+                        );
                       }}
                     />
                   </FieldRow>
@@ -4193,7 +3792,15 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                       aria-label="Packing Unit"
                       className={inputCls}
                       value={form.packing_unit}
-                      onChange={(e) => handleUomChange(e.target.value)}
+                      onChange={(e) => {
+                        const unitVal = e.target.value;
+                        setIsDirty(true);
+                        setForm((p) => ({
+                          ...p,
+                          packing_unit: unitVal,
+                          quantity_unit: unitVal,
+                        }));
+                      }}
                     >
                       {measurementSelectOptions.map((unit) => (
                         <option key={unit} value={unit}>{unit}</option>
@@ -4211,21 +3818,13 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                         const val = Number(e.target.value);
                         const safeNo = Number.isFinite(val) && val >= 0 ? val : 0;
                         setIsDirty(true);
-                        setForm((p) => {
-                          const nextQtyMyp = Number(p.packing_qty || 0) > 0 ? roundDecimal(Number(p.packing_qty || 0) * safeNo, 3) : p.quantity_myp;
-                          const prevExpectedMt = isWeightUom(p.packing_unit, activeUnitEntries)
-                            ? convertWeightToMt(p.quantity_myp, p.packing_unit, activeUnitEntries, 3)
-                            : null;
-                          const nextNetWt = isWeightUom(p.packing_unit, activeUnitEntries) && (p.net_weight_mt === 0 || (prevExpectedMt !== null && p.net_weight_mt === prevExpectedMt))
-                            ? convertWeightToMt(nextQtyMyp, p.packing_unit, activeUnitEntries, 3)
-                            : p.net_weight_mt;
-                          return recalcInvoice({
+                        setForm((p) =>
+                          recalcInvoice({
                             ...p,
                             no_of_unit: safeNo,
-                            quantity_myp: nextQtyMyp,
-                            net_weight_mt: nextNetWt,
-                          });
-                        });
+                            quantity_myp: Number(p.packing_qty || 0) > 0 ? roundDecimal(Number(p.packing_qty || 0) * safeNo, 3) : p.quantity_myp,
+                          })
+                        );
                       }}
                     />
                   </FieldRow>
@@ -4236,8 +3835,9 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                       value={form.unit_name}
                       onChange={(e) => {
                         const unitVal = e.target.value;
+                        const nextBasis: RateBasis = isBaleUnit(unitVal) ? 'Bale' : 'Weight';
                         setIsDirty(true);
-                        setForm((p) => recalcInvoice({ ...p, unit_name: unitVal }));
+                        setForm((p) => recalcInvoice({ ...p, unit_name: unitVal, rate_basis: nextBasis }));
                       }}
                     >
                       {physicalUnitSelectOptions.map((unit) => (
@@ -4254,17 +3854,8 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                       value={form.quantity_myp}
                       onChange={(e) => {
                         const val = Number(e.target.value);
-                        const safeQty = Number.isFinite(val) && val >= 0 ? val : 0;
                         setIsDirty(true);
-                        setForm((p) => {
-                          const prevExpectedMt = isWeightUom(p.quantity_unit, activeUnitEntries)
-                            ? convertWeightToMt(p.quantity_myp, p.quantity_unit, activeUnitEntries, 3)
-                            : null;
-                          const nextNetWt = isWeightUom(p.quantity_unit, activeUnitEntries) && (p.net_weight_mt === 0 || (prevExpectedMt !== null && p.net_weight_mt === prevExpectedMt))
-                            ? convertWeightToMt(safeQty, p.quantity_unit, activeUnitEntries, 3)
-                            : p.net_weight_mt;
-                          return recalcInvoice({ ...p, quantity_myp: safeQty, net_weight_mt: nextNetWt });
-                        });
+                        setForm((p) => recalcInvoice({ ...p, quantity_myp: Number.isFinite(val) && val >= 0 ? val : 0 }));
                       }}
                     />
                   </FieldRow>
@@ -4273,7 +3864,15 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                       aria-label="Quantity Unit"
                       className={inputCls}
                       value={form.quantity_unit}
-                      onChange={(e) => handleUomChange(e.target.value)}
+                      onChange={(e) => {
+                        const unitVal = e.target.value;
+                        setIsDirty(true);
+                        setForm((p) => ({
+                          ...p,
+                          packing_unit: unitVal,
+                          quantity_unit: unitVal,
+                        }));
+                      }}
                     >
                       {measurementSelectOptions.map((unit) => (
                         <option key={unit} value={unit}>{unit}</option>
@@ -4303,24 +3902,8 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                   value={form.net_weight_mt}
                   onChange={(e) => {
                     const val = Number(e.target.value);
-                    const safeNet = Number.isFinite(val) && val >= 0 ? val : 0;
                     setIsDirty(true);
-                    setForm((p) => {
-                      const prevConverted = isWeightUom(p.quantity_unit, activeUnitEntries)
-                        ? convertWeightFromMt(p.net_weight_mt, p.quantity_unit, activeUnitEntries, 3)
-                        : null;
-                      const shouldSyncQtyMyp =
-                        Number(p.packing_qty || 0) <= 0 &&
-                        isWeightUom(p.quantity_unit, activeUnitEntries) &&
-                        (p.quantity_myp === 0 || (prevConverted !== null && p.quantity_myp === prevConverted));
-                      return recalcInvoice({
-                        ...p,
-                        net_weight_mt: safeNet,
-                        quantity_myp: shouldSyncQtyMyp
-                          ? convertWeightFromMt(safeNet, p.quantity_unit, activeUnitEntries, 3)
-                          : p.quantity_myp,
-                      });
-                    });
+                    setForm((p) => recalcInvoice({ ...p, net_weight_mt: Number.isFinite(val) && val >= 0 ? val : 0 }));
                   }}
                 />
               </FieldRow>
@@ -4387,63 +3970,15 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
           >
             <div className="space-y-3">
               <div className="grid grid-cols-2 lg:grid-cols-12 gap-2.5">
-                <FieldRow label="Rate Basis" className="lg:col-span-3">
-                  <select
-                    aria-label="Rate Basis"
-                    className={inputCls}
-                    value={form.rate_basis}
-                    onChange={(e) => {
-                      const basis = normalizeRateBasis(e.target.value);
-                      setIsDirty(true);
-                      setForm((p) =>
-                        recalcInvoice({
-                          ...p,
-                          rate_basis: basis,
-                          rate_uom:
-                            basis === 'Weight'
-                              ? isWeightUom(p.rate_uom, activeUnitEntries)
-                                ? p.rate_uom
-                                : isWeightUom(p.packing_unit, activeUnitEntries)
-                                ? p.packing_unit
-                                : 'Metric Ton'
-                              : p.rate_uom,
-                        })
-                      );
-                    }}
-                  >
-                    <option value="Auto">Auto (Packing / Qty)</option>
-                    <option value="Bale">Bale (No. of Units × Rate)</option>
-                    <option value="Weight">Weight (Net Weight × Rate)</option>
-                  </select>
+                <FieldRow label="Rate" className="lg:col-span-3">
+                  <NumericInput
+                    step="0.01"
+                    className={monoInputCls}
+                    value={form.rate_value}
+                    onChange={(e) => { setIsDirty(true); setForm((p) => recalcInvoice({ ...p, rate_value: Number(e.target.value) || 0 })); }}
+                  />
                 </FieldRow>
-                <FieldRow label={form.rate_basis === 'Weight' ? 'Rate & Weight UOM' : 'Rate'} className="lg:col-span-3">
-                  <div className="flex gap-1.5 items-center">
-                    <NumericInput
-                      step="0.01"
-                      aria-label="Rate"
-                      className={monoInputCls}
-                      value={form.rate_value}
-                      onChange={(e) => { setIsDirty(true); setForm((p) => recalcInvoice({ ...p, rate_value: Number(e.target.value) || 0 })); }}
-                    />
-                    {form.rate_basis === 'Weight' && (
-                      <select
-                        aria-label="Rate UOM"
-                        className={`${inputCls} max-w-[105px] shrink-0`}
-                        value={isWeightUom(form.rate_uom, activeUnitEntries) ? form.rate_uom : 'Metric Ton'}
-                        onChange={(e) => {
-                          const nextRateUom = e.target.value;
-                          setIsDirty(true);
-                          setForm((p) => recalcInvoice({ ...p, rate_uom: nextRateUom }));
-                        }}
-                      >
-                        {weightRateUomOptions.map((u) => (
-                          <option key={u} value={u}>{u}</option>
-                        ))}
-                      </select>
-                    )}
-                  </div>
-                </FieldRow>
-                <FieldRow label="Type (%)" className="lg:col-span-2">
+                <FieldRow label="Type (%)" className="lg:col-span-3">
                   <NumericInput
                     step="0.01"
                     className={monoInputCls}
@@ -4451,10 +3986,9 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                     onChange={(e) => { setIsDirty(true); setForm((p) => recalcInvoice({ ...p, rate_type_pct: Number(e.target.value) || 100 })); }}
                   />
                 </FieldRow>
-                <FieldRow label="Material Value" className="lg:col-span-2">
+                <FieldRow label="Material Value" className="lg:col-span-3">
                   <NumericInput
                     step="0.01"
-                    aria-label="Material Value"
                     className={monoInputCls}
                     value={form.material_value}
                     onChange={(e) => {
@@ -4467,7 +4001,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                     }}
                   />
                 </FieldRow>
-                <FieldRow label="P/Sht Value" className="lg:col-span-2">
+                <FieldRow label="P/Sht Value" className="lg:col-span-3">
                   <NumericInput
                     step="0.01"
                     className={monoInputCls}
@@ -4482,10 +4016,6 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                     }}
                   />
                 </FieldRow>
-                <div className="col-span-2 lg:col-span-12 flex flex-wrap items-center justify-between gap-2 text-[11px] px-2.5 py-1 rounded bg-[var(--velora-surface-alt)] border border-[var(--velora-border)] text-[var(--velora-ink-muted)]">
-                  <span>Active Material Formula: <strong className="text-[var(--velora-ink)]">{taxValuation.formulaDescription}</strong></span>
-                  <span className="font-mono font-semibold text-[var(--velora-ocean)]">{formatINR(form.material_value)}</span>
-                </div>
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5">
