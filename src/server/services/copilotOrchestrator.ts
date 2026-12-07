@@ -41,10 +41,11 @@ export type CopilotStreamEvent =
     };
 
 export function getGeminiConfig() {
-  const apiKey = (process.env.GEMINI_API_KEY || '').trim();
+  const apiKey = (process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || '').trim();
   const model = (process.env.GEMINI_MODEL || 'gemini-2.5-flash').trim();
   const timeoutMs = Math.max(5000, Math.min(120000, Number(process.env.COPILOT_TIMEOUT_MS) || 30000));
-  return { apiKey, configured: apiKey.length > 0, model, timeoutMs };
+  const vertexai = process.env.GEMINI_VERTEX_AI === 'true' || apiKey.startsWith('AQ.');
+  return { apiKey, configured: apiKey.length > 0, model, timeoutMs, vertexai };
 }
 
 type ToolExecutor = (args: unknown, ctx: CopilotToolContext) => Promise<CopilotToolResult>;
@@ -496,7 +497,7 @@ export async function runCopilotTurn(params: {
   links: Array<{ label: string; route: string }>;
   usedFallback: boolean;
 }> {
-  const { apiKey, configured, model, timeoutMs } = getGeminiConfig();
+  const { apiKey, configured, model, timeoutMs, vertexai } = getGeminiConfig();
   const routeCtx = validateActiveRouteContext(params.activeRoute, params.ctx.user);
 
   const collectedCards: CopilotCard[] = [];
@@ -534,7 +535,7 @@ export async function runCopilotTurn(params: {
     };
   }
 
-  const ai = new GoogleGenAI({ apiKey });
+  const ai = vertexai ? new GoogleGenAI({ vertexai: true, apiKey }) : new GoogleGenAI({ apiKey });
   const systemInstruction = [
     'You are Velora Copilot, the embedded ERP assistant for Bally Jute Company Limited (Velora ERP).',
     `Signed-in user: ${params.ctx.user.full_name} (${params.ctx.user.username}, role: ${params.ctx.user.role_name}).`,

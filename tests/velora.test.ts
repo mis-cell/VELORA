@@ -20,6 +20,7 @@ process.env.VELORA_SQLITE_PATH = path.join(tmpDir, 'velora_test.db');
 process.env.UPLOAD_DIRECTORY = path.join(tmpDir, 'uploads');
 process.env.NODE_ENV = 'test';
 delete process.env.GEMINI_API_KEY;
+delete process.env.GOOGLE_API_KEY;
 process.env.VELORA_SEED_DEMO_DATA = 'true';
 
 import { formatINR, formatPercentage, roundDecimal, safePercentage, sanitizeCsvCell } from '../src/shared/formatters.ts';

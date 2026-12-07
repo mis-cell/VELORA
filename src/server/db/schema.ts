@@ -1973,6 +1973,20 @@ export function initializeSchema(): void {
   // Transporters saved address column for Tax Invoice dispatch auto-populate
   ensureColumn('transporters', 'address', `TEXT`);
 
+  // Standardize 'Metric Tonne' -> 'Metric Ton' on existing databases cleanly
+  db.exec(`
+    UPDATE unit_master
+    SET name = 'Metric Ton'
+    WHERE LOWER(TRIM(name)) = 'metric tonne'
+      AND NOT EXISTS (SELECT 1 FROM unit_master u2 WHERE LOWER(TRIM(u2.name)) = 'metric ton');
+    UPDATE units_of_measure
+    SET name = 'Metric Ton'
+    WHERE LOWER(TRIM(name)) = 'metric tonne'
+      AND NOT EXISTS (SELECT 1 FROM units_of_measure u2 WHERE LOWER(TRIM(u2.name)) = 'metric ton');
+    UPDATE sales_invoices SET packing_unit = 'Metric Ton' WHERE LOWER(TRIM(COALESCE(packing_unit, ''))) = 'metric tonne';
+    UPDATE sales_invoices SET quantity_unit = 'Metric Ton' WHERE LOWER(TRIM(COALESCE(quantity_unit, ''))) = 'metric tonne';
+  `);
+
   // Deduplicate any legacy case-insensitive duplicates before enforcing unique unit indexes
   db.exec(`
     DELETE FROM unit_master WHERE rowid NOT IN (SELECT MIN(rowid) FROM unit_master GROUP BY LOWER(code));
