@@ -535,6 +535,7 @@ veloraRouter.get('/tax-invoices', requirePermission('VELORA_TAX_INVOICE', 'view'
   res.json({
     rows,
     nextLocalNo: nextSeqCode('sales_invoices', 'document_number', 'GH/26-27/', 4),
+    nextGovernmentNo: nextSeqCode('sales_invoices', 'document_number', 'JC/26-27/', 4),
     nextExportNo: nextSeqCode('sales_invoices', 'document_number', 'EXP/26-27/', 4),
     lastDispatch: lastTransportRow
       ? {
@@ -779,7 +780,8 @@ veloraRouter.post('/tax-invoices', requirePermission('VELORA_TAX_INVOICE', 'add'
     return;
   }
 
-  const defaultPrefix = saleChannel === 'Export' ? 'EXP/26-27/' : 'GH/26-27/';
+  const defaultPrefix =
+    saleChannel === 'Export' ? 'EXP/26-27/' : saleChannel === 'Government' ? 'JC/26-27/' : 'GH/26-27/';
   const docNo = String(b.document_number || '').trim() || nextSeqCode('sales_invoices', 'document_number', defaultPrefix, 4);
   const id = `inv-${crypto.randomUUID().slice(0, 8)}`;
 
@@ -803,8 +805,18 @@ veloraRouter.post('/tax-invoices', requirePermission('VELORA_TAX_INVOICE', 'add'
     : null;
 
   const netWt = validated.netWt;
-  const matVal = Number(b.material_value ?? b.gross_value_inr) || 0;
-  const taxable = Number(b.taxable_value_inr) || matVal;
+  const rateVal = Number(b.rate_value) || 0;
+  const ratePct = (Number(b.rate_type_pct) || 100) / 100;
+  const billableQty = validated.packingQty <= 0
+    ? (validated.quantityMyp > 0 ? validated.quantityMyp : netWt)
+    : roundDecimal(validated.packingQty * validated.noOfUnit, 3);
+  const computedMatVal = billableQty > 0 && rateVal > 0 ? roundDecimal(billableQty * rateVal * ratePct, 2) : 0;
+  const matVal = b.material_value !== undefined || b.gross_value_inr !== undefined
+    ? (Number(b.material_value ?? b.gross_value_inr) || 0)
+    : computedMatVal;
+  const computedPShtVal = validated.pShtMt > 0 && rateVal > 0 ? roundDecimal(validated.pShtMt * rateVal * ratePct, 2) : 0;
+  const pShtVal = b.p_sht_value !== undefined ? (Number(b.p_sht_value) || 0) : computedPShtVal;
+  const taxable = Number(b.taxable_value_inr) || roundDecimal(matVal + pShtVal, 2);
   const cgst = Number(b.cgst_inr) || 0;
   const sgst = Number(b.sgst_inr) || 0;
   const igst = Number(b.igst_inr) || 0;
@@ -846,8 +858,8 @@ veloraRouter.post('/tax-invoices', requirePermission('VELORA_TAX_INVOICE', 'add'
       optStr(b.broker_name), optStr(b.broker_gstin), optStr(b.broker_state_code), optStr(b.quality_name),
       optStr(b.packing_code), optStr(b.packing_name), validated.packingQty, validated.packingUnit, allocationNo,
       validated.noOfUnit, validated.unitName, validated.quantityMyp, validated.quantityUnit,
-      netWt, validated.pShtMt, validated.grossWt, Number(b.p_sht_value) || 0,
-      Number(b.rate_value) || 0, Number(b.rate_type_pct) || 100, matVal,
+      netWt, validated.pShtMt, validated.grossWt, pShtVal,
+      rateVal, Number(b.rate_type_pct) || 100, matVal,
       validated.handlingType, validated.handlingVal, String(b.other_charges_sign || '+'), Number(b.other_charges_val) || 0,
       Number(b.total_dollar) || 0, Number(b.conversion_rate) || 1, validated.brandingCharge, Number(b.discount_amount) || 0, Number(b.fob_value) || 0,
       Number(b.cgst_pct) || 0, Number(b.sgst_pct) || 0, Number(b.igst_pct) || 0, tcs,
@@ -906,8 +918,18 @@ veloraRouter.put('/tax-invoices/:id', requirePermission('VELORA_TAX_INVOICE', 'e
 
   const invDate = String(b.invoice_date || new Date().toISOString().slice(0, 10));
   const netWt = validated.netWt;
-  const matVal = Number(b.material_value ?? b.gross_value_inr) || 0;
-  const taxable = Number(b.taxable_value_inr) || matVal;
+  const rateVal = Number(b.rate_value) || 0;
+  const ratePct = (Number(b.rate_type_pct) || 100) / 100;
+  const billableQty = validated.packingQty <= 0
+    ? (validated.quantityMyp > 0 ? validated.quantityMyp : netWt)
+    : roundDecimal(validated.packingQty * validated.noOfUnit, 3);
+  const computedMatVal = billableQty > 0 && rateVal > 0 ? roundDecimal(billableQty * rateVal * ratePct, 2) : 0;
+  const matVal = b.material_value !== undefined || b.gross_value_inr !== undefined
+    ? (Number(b.material_value ?? b.gross_value_inr) || 0)
+    : computedMatVal;
+  const computedPShtVal = validated.pShtMt > 0 && rateVal > 0 ? roundDecimal(validated.pShtMt * rateVal * ratePct, 2) : 0;
+  const pShtVal = b.p_sht_value !== undefined ? (Number(b.p_sht_value) || 0) : computedPShtVal;
+  const taxable = Number(b.taxable_value_inr) || roundDecimal(matVal + pShtVal, 2);
   const cgst = Number(b.cgst_inr) || 0;
   const sgst = Number(b.sgst_inr) || 0;
   const igst = Number(b.igst_inr) || 0;
@@ -941,7 +963,7 @@ veloraRouter.put('/tax-invoices/:id', requirePermission('VELORA_TAX_INVOICE', 'e
     optStr(b.product_id), optStr(b.quality_name), String(b.hsn_code || '63051040'), optStr(b.packing_code), optStr(b.packing_name),
     validated.packingQty, validated.packingUnit, allocationNo,
     validated.noOfUnit, validated.unitName, validated.quantityMyp, validated.quantityUnit, netWt, netWt, validated.pShtMt,
-    validated.grossWt, Number(b.p_sht_value) || 0, Number(b.rate_value) || 0, Number(b.rate_value) || 0, Number(b.rate_type_pct) || 100,
+    validated.grossWt, pShtVal, rateVal, rateVal, Number(b.rate_type_pct) || 100,
     matVal, matVal, validated.handlingType, validated.handlingVal,
     String(b.other_charges_sign || '+'), Number(b.other_charges_val) || 0, Number(b.total_dollar) || 0, Number(b.conversion_rate) || 1,
     validated.brandingCharge, Number(b.discount_amount) || 0, Number(b.fob_value) || 0, taxable,

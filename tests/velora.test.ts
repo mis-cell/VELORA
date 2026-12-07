@@ -647,6 +647,58 @@ async function run() {
 
       const pcsoAfterDel = (await (await veloraRequest('/pcso-orders')).json()) as { rows: Array<{ id: string }> };
       assert.equal(pcsoAfterDel.rows.some((r) => r.id === pcsoCreated.id), false);
+
+      // Channel-based Tax Invoice prefixes & Actual (Packing=0) vs Piece (Packing>0) + P/Sht auto calculation
+      const seqRes = await veloraRequest('/tax-invoices');
+      const seqBody = (await seqRes.json()) as {
+        nextLocalNo: string;
+        nextGovernmentNo: string;
+        nextExportNo: string;
+      };
+      assert.ok(seqBody.nextLocalNo.startsWith('GH/26-27/'));
+      assert.ok(seqBody.nextGovernmentNo.startsWith('JC/26-27/'));
+      assert.ok(seqBody.nextExportNo.startsWith('EXP/26-27/'));
+
+      const actualInvRes = await veloraRequest('/tax-invoices', 'POST', {
+        sale_channel: 'Government',
+        customer_id: 'cust-fci',
+        product_id: 'prod-bt580',
+        packing_qty: 0,
+        no_of_unit: 15,
+        quantity_myp: 12,
+        net_weight_mt: 12,
+        p_sht_mt: 0.25,
+        rate_value: 100000,
+      });
+      assert.equal(actualInvRes.status, 201, await actualInvRes.clone().text());
+      const actualInv = (await actualInvRes.json()) as {
+        document_number: string;
+        material_value: number;
+        p_sht_value: number;
+      };
+      assert.ok(actualInv.document_number.startsWith('JC/26-27/'));
+      assert.equal(actualInv.material_value, 1200000);
+      assert.equal(actualInv.p_sht_value, 25000);
+
+      const pieceInvRes = await veloraRequest('/tax-invoices', 'POST', {
+        sale_channel: 'Export',
+        customer_id: 'cust-fci',
+        product_id: 'prod-bt580',
+        packing_qty: 500,
+        no_of_unit: 10,
+        net_weight_mt: 2.9,
+        p_sht_mt: 0.2,
+        rate_value: 45,
+      });
+      assert.equal(pieceInvRes.status, 201, await pieceInvRes.clone().text());
+      const pieceInv = (await pieceInvRes.json()) as {
+        document_number: string;
+        material_value: number;
+        p_sht_value: number;
+      };
+      assert.ok(pieceInv.document_number.startsWith('EXP/26-27/'));
+      assert.equal(pieceInv.material_value, 225000);
+      assert.equal(pieceInv.p_sht_value, 9);
     });
 
     await test('Unit Master & UOM Master seed core units, prevent duplicates/referenced deletes, and preserve historical inactive units', async () => {

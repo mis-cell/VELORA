@@ -1961,6 +1961,16 @@ export async function handleStaticApiRequest<T>(method: string, rawPath: string,
       const parts = subPath.split('/');
       const id = parts[2];
       const act = parts[3];
+      const nextDocForPrefix = (prefix: string) => {
+        let maxNum = 0;
+        for (const inv of getEntities(st, 'sales_invoices')) {
+          const code = String(inv.document_number || '');
+          if (!code.startsWith(prefix)) continue;
+          const tail = parseInt(code.split('/').pop() || '', 10);
+          if (!Number.isNaN(tail) && tail > maxNum) maxNum = tail;
+        }
+        return `${prefix}${String(maxNum + 1).padStart(4, '0')}`;
+      };
       if (method === 'GET') {
         const lastTrn = [...invoices]
           .reverse()
@@ -1971,8 +1981,9 @@ export async function handleStaticApiRequest<T>(method: string, rawPath: string,
             const prod = products.find((x) => x.id === i.product_id);
             return { ...i, party_name: cust?.name || '', is_above_50l: cust?.is_above_50l || 0, tds_tcs_flag: cust?.tds_tcs_flag || 'None', prod_name: prod?.name || '' };
           }),
-          nextLocalNo: `GH/26-27/${String(invoices.length + 1).padStart(4, '0')}`,
-          nextExportNo: `EXP/26-27/${String(invoices.length + 1).padStart(4, '0')}`,
+          nextLocalNo: nextDocForPrefix('GH/26-27/'),
+          nextGovernmentNo: nextDocForPrefix('JC/26-27/'),
+          nextExportNo: nextDocForPrefix('EXP/26-27/'),
           lastDispatch: lastTrn
             ? {
                 transporter_name: String(lastTrn.transporter_name || ''),
@@ -2037,7 +2048,11 @@ export async function handleStaticApiRequest<T>(method: string, rawPath: string,
         }
       };
       if (method === 'POST') {
-        const rec: Row = { ...invoicePayload, ...dispatchColumns, id: `inv-${Date.now()}`, is_deleted: 0, status: 'Posted' };
+        const rawSaleType = String(invoicePayload.sale_channel || 'Local');
+        const defaultPrefix =
+          rawSaleType === 'Export' ? 'EXP/26-27/' : rawSaleType === 'Government' ? 'JC/26-27/' : 'GH/26-27/';
+        const docNo = String(invoicePayload.document_number || '').trim() || nextDocForPrefix(defaultPrefix);
+        const rec: Row = { ...invoicePayload, document_number: docNo, ...dispatchColumns, id: `inv-${Date.now()}`, is_deleted: 0, status: 'Posted' };
         getEntities(st, 'sales_invoices').push(rec);
         syncStaticTransporter();
         saveState(st);

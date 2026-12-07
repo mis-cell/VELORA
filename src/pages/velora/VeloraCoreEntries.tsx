@@ -2540,6 +2540,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
   const { lookups, reload: reloadLookups } = useVeloraLookups();
   const [rows, setRows] = useState<Array<Record<string, unknown>>>([]);
   const [nextLocalNo, setNextLocalNo] = useState('GH/26-27/0430');
+  const [nextGovernmentNo, setNextGovernmentNo] = useState('JC/26-27/0001');
   const [nextExportNo, setNextExportNo] = useState('EXP/26-27/0007');
   const [idx, setIdx] = useState<number>(-1);
   const [busy, setBusy] = useState(false);
@@ -2716,15 +2717,29 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
 
   const [form, setForm] = useState(() => blankForm('GH/26-27/0430', 'Local'));
 
+  const getNextDocNoForChannel = (
+    channel: string,
+    nums?: { nextLocalNo: string; nextGovernmentNo: string; nextExportNo: string }
+  ) => {
+    const local = nums?.nextLocalNo ?? nextLocalNo;
+    const govt = nums?.nextGovernmentNo ?? nextGovernmentNo;
+    const exp = nums?.nextExportNo ?? nextExportNo;
+    if (channel === 'Export') return exp;
+    if (channel === 'Government') return govt;
+    return local;
+  };
+
   const loadData = async () => {
     const res = await apiGet<{
       rows: Array<Record<string, unknown>>;
       nextLocalNo: string;
+      nextGovernmentNo?: string;
       nextExportNo: string;
       lastDispatch?: Record<string, unknown> | null;
     }>('/velora/tax-invoices');
     const fetchedRows = res.rows || [];
     const localNo = res.nextLocalNo || 'GH/26-27/0430';
+    const govtNo = res.nextGovernmentNo || 'JC/26-27/0001';
     const exportNo = res.nextExportNo || 'EXP/26-27/0007';
     let preset = pickReusableTransport(res.lastDispatch || null);
     if (!preset) {
@@ -2738,19 +2753,25 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
     }
     setRows(fetchedRows);
     setNextLocalNo(localNo);
+    setNextGovernmentNo(govtNo);
     setNextExportNo(exportNo);
     setLastDispatchDefaults((prev) => preset || prev);
     if (idx === -1) {
       setForm(blankForm(localNo, 'Local', preset));
     }
-    return { rows: fetchedRows, nextLocalNo: localNo, nextExportNo: exportNo, preset };
+    return { rows: fetchedRows, nextLocalNo: localNo, nextGovernmentNo: govtNo, nextExportNo: exportNo, preset };
   };
 
   useEffect(() => {
     void loadData();
   }, []);
 
-  const recalcInvoice = (next: typeof form, buyerAbove50L = above50L, preserveStoredGross = false) => {
+  const recalcInvoice = (
+    next: typeof form,
+    buyerAbove50L = above50L,
+    preserveStoredGross = false,
+    options?: { manualMaterialValue?: boolean; manualPShtValue?: boolean }
+  ) => {
     const netWt = Number(next.net_weight_mt || 0);
     const pShtMt = Number(next.p_sht_mt || 0);
     const grossWt = preserveStoredGross ? Number(next.gross_weight_mt || 0) : roundDecimal(netWt + pShtMt, 3);
@@ -2762,19 +2783,37 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
       : Number(next.handling_charge_val || 0);
     const brandingPrice = next.sale_channel === 'Government' ? 50 : Number(next.branding_charge_ps || 0);
 
+    const packingQty = Number(next.packing_qty || 0);
+    const noOfUnit = Number(next.no_of_unit || 0);
+    const qtyMyp = Number(next.quantity_myp || 0);
+    const isActualMode = packingQty <= 0;
     const rate = Number(next.rate_value || 0);
     const ratePct = Number(next.rate_type_pct || 100) / 100;
-    const matVal =
-      next.sale_channel === 'Export' && next.total_dollar > 0
-        ? roundDecimal(next.total_dollar * (next.conversion_rate || 1), 2)
-        : netWt > 0 && rate > 0
-        ? roundDecimal(netWt * rate * ratePct, 2)
-        : Number(next.material_value || 0);
+    const billableQty = isActualMode
+      ? (qtyMyp > 0 ? qtyMyp : netWt)
+      : roundDecimal(packingQty * noOfUnit, 3);
+    const matVal = options?.manualMaterialValue
+      ? Number(next.material_value || 0)
+      : next.sale_channel === 'Export' && next.total_dollar > 0
+      ? roundDecimal(next.total_dollar * (next.conversion_rate || 1), 2)
+      : billableQty > 0 && rate > 0
+      ? roundDecimal(billableQty * rate * ratePct, 2)
+      : rate > 0
+      ? 0
+      : Number(next.material_value || 0);
+
+    const pShtVal = options?.manualPShtValue
+      ? Number(next.p_sht_value || 0)
+      : pShtMt > 0 && rate > 0
+      ? roundDecimal(pShtMt * rate * ratePct, 2)
+      : rate > 0 && pShtMt === 0
+      ? 0
+      : Number(next.p_sht_value || 0);
 
     const otherSigned = next.other_charges_sign === '-' ? -Number(next.other_charges_val || 0) : Number(next.other_charges_val || 0);
     const taxable = Math.max(
       0,
-      roundDecimal(matVal + Number(next.p_sht_value || 0) + handlingVal + otherSigned - Number(next.discount_amount || 0), 2)
+      roundDecimal(matVal + pShtVal + handlingVal + otherSigned - Number(next.discount_amount || 0), 2)
     );
     const isWb = String(next.party_state_code || '') === '19' || String(next.party_state || '').toLowerCase().includes('west bengal');
     const gstPct = next.sale_channel === 'Export' ? 0 : Number(next.gst_percent || 0);
@@ -2793,6 +2832,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
       handling_charge_val: handlingVal,
       branding_charge_ps: brandingPrice,
       material_value: matVal,
+      p_sht_value: pShtVal,
       taxable_value_inr: taxable,
       cgst_pct: cgstPct,
       cgst_inr: cgstAmt,
@@ -2998,7 +3038,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
       await reloadLookups();
       if (submitMode === 'save_new') {
         const ch = form.sale_channel;
-        const nextDoc = ch === 'Export' ? loaded.nextExportNo : loaded.nextLocalNo;
+        const nextDoc = getNextDocNoForChannel(ch, loaded);
         const nextPreset = savedTransport || loaded.preset || lastDispatchDefaults;
         setSavedOriginalUnits(null);
         setForm(blankForm(nextDoc, ch, nextPreset));
@@ -3090,7 +3130,15 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
     const safeInput = Number.isFinite(inputVal) && inputVal >= 0 ? inputVal : 0;
     const convertedMt = unit === 'Kg' ? roundDecimal(safeInput / 1000, 3) : roundDecimal(safeInput, 3);
     setIsDirty(true);
-    setForm((p) => recalcInvoice({ ...p, p_sht_unit: unit, p_sht_input: safeInput, p_sht_mt: convertedMt }));
+    setForm((p) =>
+      recalcInvoice({
+        ...p,
+        p_sht_unit: unit,
+        p_sht_input: safeInput,
+        p_sht_mt: convertedMt,
+        p_sht_value: convertedMt === 0 ? 0 : p.p_sht_value,
+      })
+    );
   };
 
   return (
@@ -3234,7 +3282,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                   value={form.sale_channel}
                   onChange={(e) => {
                     const ch = e.target.value;
-                    const doc = form.id ? form.document_number : ch === 'Export' ? nextExportNo : nextLocalNo;
+                    const doc = form.id ? form.document_number : getNextDocNoForChannel(ch);
                     setIsDirty(true);
                     setForm((p) =>
                       recalcInvoice({
@@ -3660,8 +3708,15 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
               </div>
 
               <div className="p-2.5 rounded-md border border-[var(--velora-border)] bg-[var(--velora-surface-alt)]">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--velora-rose)] mb-2">
-                  Packing × Units = Quantity (MYP)
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--velora-rose)]">
+                    Packing × Units = Quantity (MYP)
+                  </div>
+                  <ErpBadge tone={Number(form.packing_qty || 0) <= 0 ? 'ocean' : 'coral'}>
+                    {Number(form.packing_qty || 0) <= 0
+                      ? 'Actual Mode (Ton · Quantity × Rate)'
+                      : 'Piece Mode (Packing × No. of Unit × Rate)'}
+                  </ErpBadge>
                 </div>
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-12 gap-2">
                   <FieldRow label="Packing" className="lg:col-span-2">
@@ -3675,11 +3730,13 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                         const val = Number(e.target.value);
                         const safePack = Number.isFinite(val) && val >= 0 ? val : 0;
                         setIsDirty(true);
-                        setForm((p) => ({
-                          ...p,
-                          packing_qty: safePack,
-                          quantity_myp: roundDecimal(safePack * Number(p.no_of_unit || 0), 3),
-                        }));
+                        setForm((p) =>
+                          recalcInvoice({
+                            ...p,
+                            packing_qty: safePack,
+                            quantity_myp: safePack > 0 ? roundDecimal(safePack * Number(p.no_of_unit || 0), 3) : p.quantity_myp,
+                          })
+                        );
                       }}
                     />
                   </FieldRow>
@@ -3714,11 +3771,13 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                         const val = Number(e.target.value);
                         const safeNo = Number.isFinite(val) && val >= 0 ? val : 0;
                         setIsDirty(true);
-                        setForm((p) => ({
-                          ...p,
-                          no_of_unit: safeNo,
-                          quantity_myp: roundDecimal(Number(p.packing_qty || 0) * safeNo, 3),
-                        }));
+                        setForm((p) =>
+                          recalcInvoice({
+                            ...p,
+                            no_of_unit: safeNo,
+                            quantity_myp: Number(p.packing_qty || 0) > 0 ? roundDecimal(Number(p.packing_qty || 0) * safeNo, 3) : p.quantity_myp,
+                          })
+                        );
                       }}
                     />
                   </FieldRow>
@@ -3744,7 +3803,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                       onChange={(e) => {
                         const val = Number(e.target.value);
                         setIsDirty(true);
-                        setForm((p) => ({ ...p, quantity_myp: Number.isFinite(val) && val >= 0 ? val : 0 }));
+                        setForm((p) => recalcInvoice({ ...p, quantity_myp: Number.isFinite(val) && val >= 0 ? val : 0 }));
                       }}
                     />
                   </FieldRow>
@@ -3880,7 +3939,14 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                     step="0.01"
                     className={monoInputCls}
                     value={form.material_value}
-                    onChange={(e) => { setIsDirty(true); setForm({ ...form, material_value: Number(e.target.value) || 0 }); }}
+                    onChange={(e) => {
+                      setIsDirty(true);
+                      setForm((p) =>
+                        recalcInvoice({ ...p, material_value: Number(e.target.value) || 0 }, above50L, false, {
+                          manualMaterialValue: true,
+                        })
+                      );
+                    }}
                   />
                 </FieldRow>
                 <FieldRow label="P/Sht Value" className="lg:col-span-3">
@@ -3888,7 +3954,14 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                     step="0.01"
                     className={monoInputCls}
                     value={form.p_sht_value}
-                    onChange={(e) => { setIsDirty(true); setForm((p) => recalcInvoice({ ...p, p_sht_value: Number(e.target.value) || 0 })); }}
+                    onChange={(e) => {
+                      setIsDirty(true);
+                      setForm((p) =>
+                        recalcInvoice({ ...p, p_sht_value: Number(e.target.value) || 0 }, above50L, false, {
+                          manualPShtValue: true,
+                        })
+                      );
+                    }}
                   />
                 </FieldRow>
               </div>
