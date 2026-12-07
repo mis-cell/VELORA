@@ -1773,6 +1773,76 @@ export function initializeSchema(): void {
     CREATE INDEX IF NOT EXISTS idx_proforma_no ON proforma_invoices(prof_inv_no);
     CREATE INDEX IF NOT EXISTS idx_iw_no ON iw_entries(iw_no, inv_no);
     CREATE INDEX IF NOT EXISTS idx_pack_stock_date ON pack_stock_entries(stock_date DESC);
+
+    -- Velora Copilot persistent conversations, messages, proposals, and private files
+    CREATE TABLE IF NOT EXISTS copilot_conversations (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      company_id TEXT,
+      mill_id TEXT,
+      title TEXT NOT NULL DEFAULT 'New Conversation',
+      active_route TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS copilot_messages (
+      id TEXT PRIMARY KEY,
+      conversation_id TEXT NOT NULL REFERENCES copilot_conversations(id) ON DELETE CASCADE,
+      seq INTEGER NOT NULL DEFAULT 0,
+      role TEXT NOT NULL,
+      content TEXT NOT NULL DEFAULT '',
+      structured_json TEXT,
+      client_request_id TEXT,
+      status TEXT NOT NULL DEFAULT 'done',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE TABLE IF NOT EXISTS copilot_action_proposals (
+      id TEXT PRIMARY KEY,
+      conversation_id TEXT REFERENCES copilot_conversations(id) ON DELETE SET NULL,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      company_id TEXT NOT NULL,
+      mill_id TEXT NOT NULL,
+      action_type TEXT NOT NULL,
+      module_code TEXT NOT NULL,
+      permission_action TEXT NOT NULL,
+      title TEXT NOT NULL,
+      summary TEXT NOT NULL,
+      target_entity_type TEXT,
+      target_entity_id TEXT,
+      payload_json TEXT NOT NULL,
+      preview_json TEXT NOT NULL,
+      snapshot_json TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending',
+      idempotency_key TEXT NOT NULL UNIQUE,
+      expires_at TEXT NOT NULL,
+      executed_result_json TEXT,
+      error_message TEXT,
+      created_at TEXT NOT NULL DEFAULT (datetime('now')),
+      confirmed_at TEXT
+    );
+
+    CREATE TABLE IF NOT EXISTS copilot_generated_files (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      company_id TEXT NOT NULL,
+      mill_id TEXT NOT NULL,
+      module_code TEXT NOT NULL,
+      file_kind TEXT NOT NULL,
+      entity_type TEXT,
+      entity_id TEXT,
+      filename TEXT NOT NULL,
+      mime_type TEXT NOT NULL,
+      storage_path TEXT NOT NULL,
+      size_bytes INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_copilot_conv_user ON copilot_conversations(user_id, updated_at DESC);
+    CREATE INDEX IF NOT EXISTS idx_copilot_msg_conv ON copilot_messages(conversation_id, seq ASC, created_at ASC);
+    CREATE INDEX IF NOT EXISTS idx_copilot_prop_user ON copilot_action_proposals(user_id, status, expires_at);
+    CREATE INDEX IF NOT EXISTS idx_copilot_file_user ON copilot_generated_files(user_id, entity_type, entity_id);
   `);
 
   // Idempotent column migrations for existing Velora DBs to support full VELORA parity

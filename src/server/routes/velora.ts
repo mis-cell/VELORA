@@ -284,8 +284,22 @@ veloraRouter.post('/contracts', requirePermission('VELORA_CONTRACT', 'add'), (re
   const b = req.body || {};
   const docNo = String(b.document_number || '').trim() || nextSeqCode('sales_contracts', 'document_number', 'C/26-27/', 5);
   const id = `con-${crypto.randomUUID().slice(0, 8)}`;
-  const customerId = b.customer_id || (db.prepare(`SELECT id FROM customers LIMIT 1`).get() as { id: string }).id;
-  const productId = b.product_id || (db.prepare(`SELECT id FROM products WHERE status = 'Active' ORDER BY CASE WHEN code GLOB '[0-9]*' THEN CAST(code AS INTEGER) ELSE 999999 END ASC LIMIT 1`).get() as { id: string }).id;
+  const customerRow = (b.customer_id
+    ? db.prepare(`SELECT id FROM customers WHERE id = ?`).get(String(b.customer_id))
+    : db.prepare(`SELECT id FROM customers LIMIT 1`).get()) as { id: string } | undefined;
+  if (!customerRow) {
+    res.status(400).json({ error: 'Please create or select a Customer before saving a Sales Contract.' });
+    return;
+  }
+  const productRow = (b.product_id
+    ? db.prepare(`SELECT id FROM products WHERE id = ?`).get(String(b.product_id))
+    : db.prepare(`SELECT id FROM products WHERE status = 'Active' ORDER BY CASE WHEN code GLOB '[0-9]*' THEN CAST(code AS INTEGER) ELSE 999999 END ASC LIMIT 1`).get()) as { id: string } | undefined;
+  if (!productRow) {
+    res.status(400).json({ error: 'Please create or select an active Quality / Product before saving a Sales Contract.' });
+    return;
+  }
+  const customerId = customerRow.id;
+  const productId = productRow.id;
   const qtyMt = Number(b.net_contract_qty_mt ?? b.cont_weight_mt ?? b.original_qty_mt) || 0;
   const rateMt = Number(b.rate_per_mt_actual ?? b.rate_per_mt ?? b.cont_rate) || 0;
   const contractDate = String(b.contract_date || new Date().toISOString().slice(0, 10));
@@ -785,11 +799,27 @@ veloraRouter.post('/tax-invoices', requirePermission('VELORA_TAX_INVOICE', 'add'
   const docNo = String(b.document_number || '').trim() || nextSeqCode('sales_invoices', 'document_number', defaultPrefix, 4);
   const id = `inv-${crypto.randomUUID().slice(0, 8)}`;
 
-  const customerId = (b.customer_id as string) || (db.prepare(`SELECT id FROM customers LIMIT 1`).get() as { id: string }).id;
+  const customerId =
+    (b.customer_id as string) ||
+    (db.prepare(`SELECT id FROM customers LIMIT 1`).get() as { id: string } | undefined)?.id;
+  if (!customerId) {
+    res.status(400).json({ error: 'Please select a Customer (F11) or add a Customer in Customer Master before creating a Tax Invoice.' });
+    return;
+  }
   const custRow = db.prepare(`SELECT id, name, gst_state_code FROM customers WHERE id = ?`).get(customerId) as
     | { id: string; name: string; gst_state_code: string | null }
     | undefined;
-  const productId = (b.product_id as string) || (db.prepare(`SELECT id FROM products WHERE status = 'Active' ORDER BY CASE WHEN code GLOB '[0-9]*' THEN CAST(code AS INTEGER) ELSE 999999 END ASC LIMIT 1`).get() as { id: string }).id;
+  if (!custRow) {
+    res.status(400).json({ error: 'Selected Customer was not found in Customer Master.' });
+    return;
+  }
+  const productId =
+    (b.product_id as string) ||
+    (db.prepare(`SELECT id FROM products WHERE status = 'Active' ORDER BY CASE WHEN code GLOB '[0-9]*' THEN CAST(code AS INTEGER) ELSE 999999 END ASC LIMIT 1`).get() as { id: string } | undefined)?.id;
+  if (!productId) {
+    res.status(400).json({ error: 'Please select an active Quality / Product (F11) before creating a Tax Invoice.' });
+    return;
+  }
   const invDate = String(b.invoice_date || new Date().toISOString().slice(0, 10));
 
   const partyName = b.party_name !== undefined && String(b.party_name) !== '' ? String(b.party_name) : (custRow?.name || null);
@@ -1098,7 +1128,11 @@ veloraRouter.post('/pcso-orders', requirePermission('VELORA_PCSO_ENTRY', 'add'),
     return;
   }
   const prod = db.prepare(`SELECT id FROM products WHERE id = ? OR name = ? LIMIT 1`).get(b.product_id || '', b.quality_name || '') as { id: string } | undefined
-    || (db.prepare(`SELECT id FROM products WHERE status = 'Active' ORDER BY CASE WHEN code GLOB '[0-9]*' THEN CAST(code AS INTEGER) ELSE 999999 END ASC LIMIT 1`).get() as { id: string });
+    || (db.prepare(`SELECT id FROM products WHERE status = 'Active' ORDER BY CASE WHEN code GLOB '[0-9]*' THEN CAST(code AS INTEGER) ELSE 999999 END ASC LIMIT 1`).get() as { id: string } | undefined);
+  if (!prod) {
+    res.status(400).json({ error: 'Please select an active Quality / Product before creating a PCSO Order.' });
+    return;
+  }
   const qtyBales = Number(b.allocated_bales ?? b.quantity) || 0;
   const qtyMt = roundDecimal((qtyBales * 290) / 1000, 2);
   const price = Number(b.rate_per_mt_inr ?? b.price) || 0;

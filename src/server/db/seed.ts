@@ -156,9 +156,14 @@ function syncModulesAndDefaultPermissions(): void {
   }
 }
 
+function shouldSeedDemoData(): boolean {
+  return process.env.VELORA_SEED_DEMO_DATA === 'true';
+}
+
 export function seedEnterpriseDatabase(): void {
   const db = getDb();
   syncModulesAndDefaultPermissions();
+  const seedDemo = shouldSeedDemoData();
 
   const compCount = (db.prepare(`SELECT COUNT(*) AS cnt FROM companies`).get() as { cnt: number }).cnt;
   if (compCount === 0) {
@@ -196,36 +201,38 @@ export function seedEnterpriseDatabase(): void {
           ('fy-2627', 'comp-bjcl', 'FY26-27', 'FY 2026-27 (Apr 2026 – Mar 2027)', '2026-04-01', '2027-03-31', 1, 'Open')`
       ).run();
 
-      // 3. Multiple Godowns (Single Mill supports multiple Godowns & Bins)
-      tx.prepare(
-        `INSERT INTO godowns (id, company_id, mill_id, code, name, godown_type, bin_zones, capacity_bales, capacity_mt, supervisor_name)
-         VALUES
-          ('gdn-fg01', 'comp-bjcl', 'mill-bally', 'GDN-FG-01', 'Main Finished Goods Godown – Bay A', 'Finished Goods', 'A1–A16, B1–B16', 5200, 1550, 'S. Halder'),
-          ('gdn-gov02', 'comp-bjcl', 'mill-bally', 'GDN-GOV-02', 'Government PCSO B-Twill Inspection Bay', 'Government PCSO Bay', 'G1–G20 (DQA Sealed)', 4800, 1400, 'B. Mondal'),
-          ('gdn-exp03', 'comp-bjcl', 'mill-bally', 'GDN-EXP-03', 'Export Hessian & Hydrocarbon-Free Shed', 'Export Shed', 'E1–E12 (Moisture Controlled)', 2600, 1100, 'P. Bose'),
-          ('gdn-yrn04', 'comp-bjcl', 'mill-bally', 'GDN-YRN-04', 'Precision Yarn & Twine Pallet Vault', 'Yarn & Twine Store', 'Y1–Y10', 2200, 780, 'A. Sengupta'),
-          ('gdn-qur05', 'comp-bjcl', 'mill-bally', 'GDN-QUR-05', 'Quality Hold & Re-Conditioning Bay', 'Quarantine / Hold', 'Q1–Q04', 600, 180, 'Dr. Indrani Ghosh')`
-      ).run();
+      if (seedDemo) {
+        // 3. Multiple Godowns (Single Mill supports multiple Godowns & Bins)
+        tx.prepare(
+          `INSERT INTO godowns (id, company_id, mill_id, code, name, godown_type, bin_zones, capacity_bales, capacity_mt, supervisor_name)
+           VALUES
+            ('gdn-fg01', 'comp-bjcl', 'mill-bally', 'GDN-FG-01', 'Main Finished Goods Godown – Bay A', 'Finished Goods', 'A1–A16, B1–B16', 5200, 1550, 'S. Halder'),
+            ('gdn-gov02', 'comp-bjcl', 'mill-bally', 'GDN-GOV-02', 'Government PCSO B-Twill Inspection Bay', 'Government PCSO Bay', 'G1–G20 (DQA Sealed)', 4800, 1400, 'B. Mondal'),
+            ('gdn-exp03', 'comp-bjcl', 'mill-bally', 'GDN-EXP-03', 'Export Hessian & Hydrocarbon-Free Shed', 'Export Shed', 'E1–E12 (Moisture Controlled)', 2600, 1100, 'P. Bose'),
+            ('gdn-yrn04', 'comp-bjcl', 'mill-bally', 'GDN-YRN-04', 'Precision Yarn & Twine Pallet Vault', 'Yarn & Twine Store', 'Y1–Y10', 2200, 780, 'A. Sengupta'),
+            ('gdn-qur05', 'comp-bjcl', 'mill-bally', 'GDN-QUR-05', 'Quality Hold & Re-Conditioning Bay', 'Quarantine / Hold', 'Q1–Q04', 600, 180, 'Dr. Indrani Ghosh')`
+        ).run();
 
-      // Warehouses synced to Godowns for batch foreign keys
-      tx.prepare(
-        `INSERT INTO warehouses (id, company_id, mill_id, code, name, capacity_mt)
-         VALUES
-          ('wh-fg01', 'comp-bjcl', 'mill-bally', 'GDN-FG-01', 'Main Finished Goods Godown – Bay A', 1550),
-          ('wh-gov02', 'comp-bjcl', 'mill-bally', 'GDN-GOV-02', 'Government PCSO B-Twill Inspection Bay', 1400),
-          ('wh-exp03', 'comp-bjcl', 'mill-bally', 'GDN-EXP-03', 'Export Hessian & Hydrocarbon-Free Shed', 1100)`
-      ).run();
+        // Warehouses synced to Godowns for batch foreign keys
+        tx.prepare(
+          `INSERT INTO warehouses (id, company_id, mill_id, code, name, capacity_mt)
+           VALUES
+            ('wh-fg01', 'comp-bjcl', 'mill-bally', 'GDN-FG-01', 'Main Finished Goods Godown – Bay A', 1550),
+            ('wh-gov02', 'comp-bjcl', 'mill-bally', 'GDN-GOV-02', 'Government PCSO B-Twill Inspection Bay', 1400),
+            ('wh-exp03', 'comp-bjcl', 'mill-bally', 'GDN-EXP-03', 'Export Hessian & Hydrocarbon-Free Shed', 1100)`
+        ).run();
 
-      // 4. Territories
-      tx.prepare(
-        `INSERT INTO territories (id, company_id, code, name, region, state, country, manager_name)
-         VALUES
-          ('ter-east', 'comp-bjcl', 'TER-E', 'Eastern India Corridor', 'East', 'West Bengal', 'India', 'Soumen Sen'),
-          ('ter-north', 'comp-bjcl', 'TER-N', 'Northern Grain Procurement Belt', 'North', 'Punjab', 'India', 'Harpreet Gill'),
-          ('ter-west', 'comp-bjcl', 'TER-W', 'Western Industrial & Sugar Hub', 'West', 'Maharashtra', 'India', 'Nikhil Deshmukh'),
-          ('ter-eu', 'comp-bjcl', 'TER-EU', 'European Union & UK Export', 'Export Europe', 'Rotterdam', 'Netherlands', 'Ananya Bose'),
-          ('ter-na', 'comp-bjcl', 'TER-NA', 'North America & MENA Export', 'Export Global', 'New Jersey', 'United States', 'Vikramjit Das')`
-      ).run();
+        // 4. Territories
+        tx.prepare(
+          `INSERT INTO territories (id, company_id, code, name, region, state, country, manager_name)
+           VALUES
+            ('ter-east', 'comp-bjcl', 'TER-E', 'Eastern India Corridor', 'East', 'West Bengal', 'India', 'Soumen Sen'),
+            ('ter-north', 'comp-bjcl', 'TER-N', 'Northern Grain Procurement Belt', 'North', 'Punjab', 'India', 'Harpreet Gill'),
+            ('ter-west', 'comp-bjcl', 'TER-W', 'Western Industrial & Sugar Hub', 'West', 'Maharashtra', 'India', 'Nikhil Deshmukh'),
+            ('ter-eu', 'comp-bjcl', 'TER-EU', 'European Union & UK Export', 'Export Europe', 'Rotterdam', 'Netherlands', 'Ananya Bose'),
+            ('ter-na', 'comp-bjcl', 'TER-NA', 'North America & MENA Export', 'Export Global', 'New Jersey', 'United States', 'Vikramjit Das')`
+        ).run();
+      }
 
       // 5. UOMs, Unit Master, Packaging, Grades, Specs
       tx.prepare(
@@ -276,19 +283,21 @@ export function seedEnterpriseDatabase(): void {
           ('spec-td4', 'SPC-TD4', 'Raw Jute Tossa TD-4 Balings', 'Raw Jute', NULL, NULL, NULL, NULL, NULL, 180000, 2.5, 'Standard Cut')`
       ).run();
 
-      // 6. Buyer Quality / Jute Product Master (19 approved Buyer Qualities active; legacy sample SKUs kept Inactive for FK history)
-      tx.prepare(
-        `INSERT INTO products (id, company_id, code, name, category, grade_id, spec_id, primary_uom, secondary_uom, kg_per_secondary_unit, hsn_code, gst_rate_pct, standard_rate_inr, status)
-         VALUES
-          ('prod-bt580', 'comp-bjcl', 'BJL-SK-580', 'B-Twill Sacking Bags 580g (50kg Foodgrain)', 'Sacking', 'grd-bt580', 'spec-bt580', 'MT', 'BALE', 290, '63051040', 5.0, 118500, 'Inactive'),
-          ('prod-bt665', 'comp-bjcl', 'BJL-SK-665', 'B-Twill Heavy Sacking Bags 665g', 'Sacking', 'grd-bt580', 'spec-bt665', 'MT', 'BALE', 332.5, '63051040', 5.0, 115200, 'Inactive'),
-          ('prod-hes10', 'comp-bjcl', 'BJL-HS-1040', 'Hessian Cloth 10oz / 40" Export Prime', 'Hessian', 'grd-h1040', 'spec-h1040', 'MT', 'ROLL', 520, '53101013', 5.0, 134000, 'Inactive'),
-          ('prod-hes75', 'comp-bjcl', 'BJL-HS-7540', 'Hydrocarbon-Free Hessian 7.5oz / 40"', 'Hessian', 'grd-h1040', 'spec-h1040', 'MT', 'ROLL', 440, '53101013', 5.0, 146500, 'Inactive'),
-          ('prod-yrn8', 'comp-bjcl', 'BJL-YN-081', 'Jute Yarn 8lb / 1-Ply CB Quality (Cones)', 'Jute Yarn', 'grd-cb8', 'spec-y8p1', 'MT', 'BALE', 350, '53071010', 5.0, 141000, 'Inactive'),
-          ('prod-yrn12', 'comp-bjcl', 'BJL-YN-122', 'Jute Yarn 12lb / 2-Ply Commercial Twine', 'Jute Yarn', 'grd-cb8', 'spec-y12p2', 'MT', 'BALE', 320, '53072000', 5.0, 126000, 'Inactive'),
-          ('prod-raw4', 'comp-bjcl', 'BJL-RW-TD4', 'Raw Jute Fibre Tossa TD-4 Baled', 'Raw Jute', 'grd-td4', 'spec-td4', 'MT', 'BALE', 180, '53031010', 0.0, 62500, 'Inactive'),
-          ('prod-waste', 'comp-bjcl', 'BJL-WS-CAD', 'Jute Caddies & Loom Thread Waste', 'Jute Waste & By-Product', 'grd-cad', NULL, 'MT', 'BALE', 160, '53039090', 5.0, 34500, 'Inactive')`
-      ).run();
+      // 6. Buyer Quality / Jute Product Master (19 approved Buyer Qualities active; legacy sample SKUs only in demo mode)
+      if (seedDemo) {
+        tx.prepare(
+          `INSERT INTO products (id, company_id, code, name, category, grade_id, spec_id, primary_uom, secondary_uom, kg_per_secondary_unit, hsn_code, gst_rate_pct, standard_rate_inr, status)
+           VALUES
+            ('prod-bt580', 'comp-bjcl', 'BJL-SK-580', 'B-Twill Sacking Bags 580g (50kg Foodgrain)', 'Sacking', 'grd-bt580', 'spec-bt580', 'MT', 'BALE', 290, '63051040', 5.0, 118500, 'Inactive'),
+            ('prod-bt665', 'comp-bjcl', 'BJL-SK-665', 'B-Twill Heavy Sacking Bags 665g', 'Sacking', 'grd-bt580', 'spec-bt665', 'MT', 'BALE', 332.5, '63051040', 5.0, 115200, 'Inactive'),
+            ('prod-hes10', 'comp-bjcl', 'BJL-HS-1040', 'Hessian Cloth 10oz / 40" Export Prime', 'Hessian', 'grd-h1040', 'spec-h1040', 'MT', 'ROLL', 520, '53101013', 5.0, 134000, 'Inactive'),
+            ('prod-hes75', 'comp-bjcl', 'BJL-HS-7540', 'Hydrocarbon-Free Hessian 7.5oz / 40"', 'Hessian', 'grd-h1040', 'spec-h1040', 'MT', 'ROLL', 440, '53101013', 5.0, 146500, 'Inactive'),
+            ('prod-yrn8', 'comp-bjcl', 'BJL-YN-081', 'Jute Yarn 8lb / 1-Ply CB Quality (Cones)', 'Jute Yarn', 'grd-cb8', 'spec-y8p1', 'MT', 'BALE', 350, '53071010', 5.0, 141000, 'Inactive'),
+            ('prod-yrn12', 'comp-bjcl', 'BJL-YN-122', 'Jute Yarn 12lb / 2-Ply Commercial Twine', 'Jute Yarn', 'grd-cb8', 'spec-y12p2', 'MT', 'BALE', 320, '53072000', 5.0, 126000, 'Inactive'),
+            ('prod-raw4', 'comp-bjcl', 'BJL-RW-TD4', 'Raw Jute Fibre Tossa TD-4 Baled', 'Raw Jute', 'grd-td4', 'spec-td4', 'MT', 'BALE', 180, '53031010', 0.0, 62500, 'Inactive'),
+            ('prod-waste', 'comp-bjcl', 'BJL-WS-CAD', 'Jute Caddies & Loom Thread Waste', 'Jute Waste & By-Product', 'grd-cad', NULL, 'MT', 'BALE', 160, '53039090', 5.0, 34500, 'Inactive')`
+        ).run();
+      }
       const buyerQualitySeed: Array<[string, string, string, string, string | null, string | null, string, string, number, string, number, number]> = [
         ['bq-123', '123', "TYPE 'A' B-TWILL JUTE BAGS 94 CMS X 57CMS - 580GMS/BAG", 'Sacking', 'grd-bt580', 'spec-bt580', 'MT', 'BALE', 290, '63051040', 5.0, 118500],
         ['bq-124', '124', "TYPE 'B'- B-TWILL JUTE BAGS 94 CMS X 57CMS - 580GMS/BAG", 'Sacking', 'grd-bt580', 'spec-bt580', 'MT', 'BALE', 290, '63051040', 5.0, 118500],
@@ -354,8 +363,9 @@ export function seedEnterpriseDatabase(): void {
           ('GBP', 'British Pound Sterling', '£', 107.40, '2026-11-26')`
       ).run();
 
-      // 8. Customers & Brokers (Domestic, Government, Export — all under Bally Jute Company Limited)
-      tx.prepare(
+      if (seedDemo) {
+        // 8. Customers & Brokers (Domestic, Government, Export — all under Bally Jute Company Limited)
+        tx.prepare(
         `INSERT INTO customers (id, company_id, code, name, segment, gstin, pan, kyc_status, territory_id, city, state, country, contact_person, email, phone, payment_term_id, credit_limit_inr, credit_exposure_inr, sales_executive, retained_from_prior_fy)
          VALUES
           ('cust-fci', 'comp-bjcl', 'CUS-001', 'Food Corporation of India (Punjab Region)', 'Government', '03AAACF0365N1Z4', 'AAACF0365N', 'Verified', 'ter-north', 'Chandigarh', 'Punjab', 'India', 'Rajeshwar Sharma', 'procurement@fci-pb.gov.in', '+91-172-2601204', 'pt-govt', 120000000, 28500000, 'Harpreet Gill', 1),
@@ -843,13 +853,14 @@ export function seedEnterpriseDatabase(): void {
           ('ntf-4', 'comp-bjcl', 'Pending Approval', 'info', '3 Commercial Approvals Pending Action', 'SD/26-27/000007, AMD/26-27/000002 and BCM/26-27/000004 are awaiting authorised sign-off.', '/workflow/approvals')`
       ).run();
 
-      tx.prepare(
-        `INSERT INTO documents (id, company_id, document_number, title, doc_category, linked_entity_type, linked_entity_ref, file_name, mime_type, file_size_kb, version_no, uploaded_by)
-         VALUES
-          ('doc-1', 'comp-bjcl', 'DOC/26-27/000001', 'Signed FCI Punjab B-Twill Supply Sauda', 'Contract', 'sales_contracts', 'SD/26-27/000001', 'BallyJute_FCI_SD_2627_000001.pdf', 'application/pdf', 842, 2, 'Harpreet Gill'),
-          ('doc-2', 'comp-bjcl', 'DOC/26-27/000002', 'ING Bank Irrevocable Letter of Credit LC-ING-2026-4410', 'Letter of Credit', 'export_orders', 'EXP/26-27/000001', 'LC_ING_2026_4410.pdf', 'application/pdf', 514, 1, 'Ananya Bose'),
-          ('doc-3', 'comp-bjcl', 'DOC/26-27/000003', 'BIS Lab Certificate COA-BJL-8801 (B-Twill 580g)', 'Lab Certificate', 'laboratory_tests', 'LAB/26-27/000001', 'COA_BJL_8801.pdf', 'application/pdf', 296, 1, 'Dr. Indrani Ghosh')`
-      ).run();
+        tx.prepare(
+          `INSERT INTO documents (id, company_id, document_number, title, doc_category, linked_entity_type, linked_entity_ref, file_name, mime_type, file_size_kb, version_no, uploaded_by)
+           VALUES
+            ('doc-1', 'comp-bjcl', 'DOC/26-27/000001', 'Signed FCI Punjab B-Twill Supply Sauda', 'Contract', 'sales_contracts', 'SD/26-27/000001', 'BallyJute_FCI_SD_2627_000001.pdf', 'application/pdf', 842, 2, 'Harpreet Gill'),
+            ('doc-2', 'comp-bjcl', 'DOC/26-27/000002', 'ING Bank Irrevocable Letter of Credit LC-ING-2026-4410', 'Letter of Credit', 'export_orders', 'EXP/26-27/000001', 'LC_ING_2026_4410.pdf', 'application/pdf', 514, 1, 'Ananya Bose'),
+            ('doc-3', 'comp-bjcl', 'DOC/26-27/000003', 'BIS Lab Certificate COA-BJL-8801 (B-Twill 580g)', 'Lab Certificate', 'laboratory_tests', 'LAB/26-27/000001', 'COA_BJL_8801.pdf', 'application/pdf', 296, 1, 'Dr. Indrani Ghosh')`
+        ).run();
+      }
 
       // 29. Protected Single-Mill Application Configuration & Settings
       tx.prepare(
@@ -875,17 +886,19 @@ export function seedEnterpriseDatabase(): void {
           ('session_timeout_minutes', '15', 'security', 'Default interactive session timeout in minutes', 'system')`
       ).run();
 
-      tx.prepare(
-        `INSERT INTO backup_history (id, file_name, target_database, size_bytes, backup_type, integrity_status, triggered_by, status)
-         VALUES
-          ('bkp-1', 'velora_sale_initial_snapshot.db', 'sale', 462848, 'Scheduled', 'Verified', 'System Scheduler', 'Completed')`
-      ).run();
+      if (seedDemo) {
+        tx.prepare(
+          `INSERT INTO backup_history (id, file_name, target_database, size_bytes, backup_type, integrity_status, triggered_by, status)
+           VALUES
+            ('bkp-1', 'velora_sale_initial_snapshot.db', 'sale', 462848, 'Scheduled', 'Verified', 'System Scheduler', 'Completed')`
+        ).run();
+      }
     });
   }
 
-  // Idempotent VELORA Transaction Parity Seed (Safe for both fresh and existing databases)
+  // Idempotent VELORA Transaction Parity Seed (only when VELORA_SEED_DEMO_DATA=true)
   const allocCount = (db.prepare(`SELECT COUNT(*) AS cnt FROM sales_allocations`).get() as { cnt: number }).cnt;
-  if (allocCount === 0) {
+  if (seedDemo && allocCount === 0) {
     runInTransaction((tx) => {
       // Enrich customers with VELORA TDS/TCS, Above-50L & GST state code fields
       tx.prepare(`UPDATE customers SET gst_state_code = substr(gstin, 1, 2) WHERE gst_state_code IS NULL AND gstin IS NOT NULL AND length(gstin) >= 2`).run();
@@ -1168,4 +1181,117 @@ export function seedEnterpriseDatabase(): void {
       existingAdmin.id
     );
   }
+}
+
+export const DUMMY_DATA_TABLES = [
+  'audit_logs',
+  'login_attempts',
+  'permission_change_logs',
+  'password_reset_tokens',
+  'backup_history',
+  'saved_reports',
+  'notifications',
+  'approval_requests',
+  'documents',
+  'sales_returns',
+  'customer_complaints',
+  'sales_budgets',
+  'sales_targets',
+  'broker_commission_accruals',
+  'brokerage_rules',
+  'contract_cost_sheets',
+  'credit_debit_notes',
+  'customer_receipts',
+  'iw_entries',
+  'freight_entries',
+  'jc_tds_entries',
+  'export_arn_entries',
+  'pack_stock_entries',
+  'proforma_invoices',
+  'sales_allocations',
+  'sales_invoices',
+  'weighbridge_records',
+  'gate_passes',
+  'bales',
+  'pdlsc_certificates',
+  'dispatches',
+  'delivery_schedules',
+  'delivery_orders',
+  'export_orders',
+  'quality_claims',
+  'laboratory_tests',
+  'quality_inspections',
+  'stock_transfers',
+  'stock_reservations',
+  'inventory_batches',
+  'material_requirements',
+  'production_capacity',
+  'production_plans',
+  'government_orders',
+  'sales_orders',
+  'contract_mill_allocations',
+  'contract_rate_adjustments',
+  'contract_amendments',
+  'sales_contracts',
+  'price_negotiations',
+  'quotations',
+  'rfqs',
+  'enquiries',
+  'opportunities',
+  'leads',
+  'product_samples',
+  'customer_communications',
+  'tenders',
+  'market_rates',
+  'market_intelligence',
+  'discount_rules',
+  'vehicles',
+  'transporters',
+  'brokers',
+  'customers',
+  'godowns',
+  'warehouses',
+  'territories',
+] as const;
+
+export function purgeDummyData(): Record<string, number> {
+  const db = getDb();
+  const existingTables = new Set(
+    (db.prepare(`SELECT name FROM sqlite_master WHERE type = 'table'`).all() as Array<{ name: string }>).map(
+      (r) => r.name
+    )
+  );
+  const deletedCounts: Record<string, number> = {};
+
+  db.exec('PRAGMA foreign_keys = OFF;');
+  db.exec('BEGIN IMMEDIATE;');
+  try {
+    for (const table of DUMMY_DATA_TABLES) {
+      if (!existingTables.has(table)) continue;
+      const res = db.prepare(`DELETE FROM "${table}"`).run();
+      if (res.changes > 0) {
+        deletedCounts[table] = Number(res.changes);
+      }
+    }
+
+    if (existingTables.has('products')) {
+      const res = db
+        .prepare(
+          `DELETE FROM products WHERE id IN ('prod-bt580','prod-bt665','prod-hes10','prod-hes75','prod-yrn8','prod-yrn12','prod-raw4','prod-waste')`
+        )
+        .run();
+      if (res.changes > 0) {
+        deletedCounts.products_sample_skus = Number(res.changes);
+      }
+    }
+
+    db.exec('COMMIT;');
+  } catch (err) {
+    db.exec('ROLLBACK;');
+    throw err;
+  } finally {
+    db.exec('PRAGMA foreign_keys = ON;');
+  }
+
+  return deletedCounts;
 }

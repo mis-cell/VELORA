@@ -17,11 +17,15 @@ import express from 'express';
 // Use isolated temporary SQLite DB before importing DB modules
 const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'velora-test-'));
 process.env.VELORA_SQLITE_PATH = path.join(tmpDir, 'velora_test.db');
+process.env.UPLOAD_DIRECTORY = path.join(tmpDir, 'uploads');
+process.env.NODE_ENV = 'test';
+delete process.env.GEMINI_API_KEY;
+process.env.VELORA_SEED_DEMO_DATA = 'true';
 
 import { formatINR, formatPercentage, roundDecimal, safePercentage, sanitizeCsvCell } from '../src/shared/formatters.ts';
 import { closeDb, getAllSchemaTables, getDb, redactRow } from '../src/server/db/connection.ts';
 import { initializeSchema } from '../src/server/db/schema.ts';
-import { seedEnterpriseDatabase } from '../src/server/db/seed.ts';
+import { purgeDummyData, seedEnterpriseDatabase } from '../src/server/db/seed.ts';
 import { compute50PercentageAnalytics, computeExecutiveDashboard, computeStatisticalForecasts } from '../src/server/services/analytics.ts';
 import { ALL_50_MIS_REPORTS, generateMisReport } from '../src/server/services/reports.ts';
 import { hashPassword, hashToken, resolveUserPermissions, validatePasswordStrength, verifyPassword } from '../src/server/security/auth.ts';
@@ -30,6 +34,7 @@ import { authRouter } from '../src/server/routes/auth.ts';
 import { erpRouter } from '../src/server/routes/erp.ts';
 import { veloraRouter } from '../src/server/routes/velora.ts';
 import { adminRouter } from '../src/server/routes/admin.ts';
+import { copilotRouter } from '../src/server/routes/copilot.ts';
 
 let passed = 0;
 async function test(name: string, fn: () => void | Promise<void>) {
@@ -159,6 +164,7 @@ async function run() {
   app.use('/api/v1/auth', authRouter);
   app.use('/api/v1/admin', adminRouter);
   app.use('/api/v1/velora', veloraRouter);
+  app.use('/api/v1/copilot', copilotRouter);
   app.use('/api/v1', erpRouter);
 
   const server = app.listen(0);
@@ -1009,6 +1015,263 @@ async function run() {
       );
       assert.equal(delAgainRes.status, 404);
     });
+
+    await test('Velora Copilot enforces auth, missing GEMINI_API_KEY notice, RBAC restrictions, ambiguity, private PDFs, and idempotent 2-phase invoice creation', async () => {
+      const parseSse = async (resp: Response) => {
+        const raw = await resp.text();
+        const events: Array<{ event: string; data: Record<string, unknown> }> = [];
+        for (const frame of raw.split('\n\n')) {
+          if (!frame.trim()) continue;
+          let event = 'message';
+          let dataLine = '';
+          for (const line of frame.split('\n')) {
+            if (line.startsWith('event:')) event = line.slice(6).trim();
+            else if (line.startsWith('data:')) dataLine += line.slice(5).trim();
+          }
+          if (dataLine) events.push({ event, data: JSON.parse(dataLine) as Record<string, unknown> });
+        }
+        const done = events.find((e) => e.event === 'done')?.data;
+        return { events, done };
+      };
+
+      // 1. Unauthenticated access must fail
+      const unauthStatus = await fetch(`${baseUrl}/copilot/status`);
+      assert.equal(unauthStatus.status, 401);
+
+      // 2. Missing GEMINI_API_KEY still returns structured status notice cleanly
+      const statusRes = await fetch(`${baseUrl}/copilot/status`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      assert.equal(statusRes.status, 200);
+      const statusJson = (await statusRes.json()) as { configured: boolean; notice: string | null };
+      assert.equal(statusJson.configured, false);
+      assert.ok(statusJson.notice && statusJson.notice.includes('GEMINI_API_KEY'));
+
+      // 3. Authorized lookups: approvals, bale lot trace, weighbridge today, sales comparison, MIS report PDF
+      const apprStream = await fetch(`${baseUrl}/copilot/chat/stream`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: 'What approvals are waiting for me?', activeRoute: '/workflow/approvals' }),
+      });
+      assert.equal(apprStream.status, 200);
+      const apprParsed = await parseSse(apprStream);
+      assert.ok(apprParsed.done, 'SSE stream must finish with done event');
+
+      const baleRow = getDb().prepare(`SELECT document_number FROM bales LIMIT 1`).get() as { document_number: string };
+      const baleStream = await fetch(`${baseUrl}/copilot/chat/stream`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: `Find bale lot ${baleRow.document_number} and show its movement history.` }),
+      });
+      const baleParsed = await parseSse(baleStream);
+      assert.ok(String(baleParsed.done?.text || '').includes(baleRow.document_number));
+
+      const cmpStream = await fetch(`${baseUrl}/copilot/chat/stream`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: "Why did this month's sales drop compared with last month?" }),
+      });
+      const cmpParsed = await parseSse(cmpStream);
+      assert.ok(String(cmpParsed.done?.text || '').includes('Sales for'));
+
+      // 4. Customer ambiguity & Flow A existing invoice PDF download
+      const db = getDb();
+      db.prepare(
+        `INSERT INTO customers (id, company_id, code, name, segment, state, gst_state_code, gstin, credit_limit_inr, status)
+         VALUES ('cust-abc-1', 'comp-bjcl', 'C-ABC1', 'ABC Jute Mills Ltd', 'Domestic Trader', 'West Bengal', '19', '19AAAAA1111A1Z5', 1000000, 'Active'),
+                ('cust-abc-2', 'comp-bjcl', 'C-ABC2', 'ABC Jute Export Co', 'Export Institutional', 'Maharashtra', '27', '27BBBBB2222B1Z2', 1000000, 'Active')`
+      ).run();
+
+      const ambigStream = await fetch(`${baseUrl}/copilot/chat/stream`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: 'Find the latest invoice for ABC Jute and download it as a PDF.' }),
+      });
+      const ambigParsed = await parseSse(ambigStream);
+      const ambigCards = (ambigParsed.done?.cards || []) as Array<{ type: string; choices?: Array<{ id: string }> }>;
+      assert.ok(ambigCards.some((c) => c.type === 'choices' && (c.choices?.length || 0) >= 2), 'Ambiguous customer must return choices card');
+
+      const anyInv = db.prepare(`SELECT id, document_number FROM sales_invoices WHERE COALESCE(is_deleted,0)=0 LIMIT 1`).get() as {
+        id: string;
+        document_number: string;
+      };
+      const pdfReq = await fetch(`${baseUrl}/copilot/chat/stream`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: `Download PDF for invoice ${anyInv.document_number}` }),
+      });
+      const pdfParsed = await parseSse(pdfReq);
+      const genFiles = (pdfParsed.done?.files || []) as Array<{ fileId: string; downloadUrl: string; filename: string }>;
+      assert.equal(genFiles.length, 1, 'Exact invoice lookup must produce 1 private PDF file');
+      const dlRes = await fetch(`http://127.0.0.1:${port}${genFiles[0].downloadUrl}`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      assert.equal(dlRes.status, 200);
+      assert.equal(dlRes.headers.get('content-type'), 'application/pdf');
+      assert.ok(String(dlRes.headers.get('cache-control') || '').includes('private'));
+      const pdfBuf = Buffer.from(await dlRes.arrayBuffer());
+      assert.equal(pdfBuf.subarray(0, 5).toString('utf8'), '%PDF-', 'Downloaded file must be a real PDF');
+
+      // 5. Restricted user RBAC check + private file download denial + conversation isolation
+      const { hash: rHash, salt: rSalt } = hashPassword('Restrict@1234');
+      db.prepare(
+        `INSERT INTO users (id, employee_code, full_name, username, email, default_company_id, default_mill_id, role_id, password_hash, password_salt, status)
+         VALUES ('usr-cop-rest', 'EMP-CR1', 'Restricted User', 'coprest', 'coprest@ballyjute.co.in', 'comp-bjcl', 'mill-bally', 'role-sales-exec', ?, ?, 'Active')`
+      ).run(rHash, rSalt);
+      db.prepare(
+        `INSERT INTO user_permissions (id, user_id, module_code, action, effect, updated_by)
+         VALUES ('up-cr-1', 'usr-cop-rest', 'VELORA_TAX_INVOICE', 'view', 'deny', 'test'),
+                ('up-cr-2', 'usr-cop-rest', 'FIN_INVOICES', 'view', 'deny', 'test'),
+                ('up-cr-3', 'usr-cop-rest', 'VELORA_TAX_INVOICE', 'add', 'deny', 'test'),
+                ('up-cr-4', 'usr-cop-rest', 'FIN_INVOICES', 'add', 'deny', 'test'),
+                ('up-cr-5', 'usr-cop-rest', 'VELORA_TAX_INVOICE', 'export_pdf', 'deny', 'test'),
+                ('up-cr-6', 'usr-cop-rest', 'FIN_INVOICES', 'export_pdf', 'deny', 'test')`
+      ).run();
+      const restLogin = await fetch(`${baseUrl}/auth/login`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ identifier: 'coprest', password: 'Restrict@1234' }),
+      });
+      const restToken = ((await restLogin.json()) as { token: string }).token;
+
+      const deniedPdfDl = await fetch(`http://127.0.0.1:${port}${genFiles[0].downloadUrl}`, {
+        headers: { Authorization: `Bearer ${restToken}` },
+      });
+      assert.equal(deniedPdfDl.status, 403, 'Unauthorized user must receive 403 on private PDF download');
+
+      const deniedSearch = await fetch(`${baseUrl}/copilot/chat/stream`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${restToken}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: `Download PDF for invoice ${anyInv.document_number}` }),
+      });
+      const deniedParsed = await parseSse(deniedSearch);
+      assert.equal(((deniedParsed.done?.files || []) as unknown[]).length, 0, 'Restricted user must not receive invoice PDFs');
+
+      const adminConvId = String(pdfParsed.done?.conversationId || '');
+      const stealConv = await fetch(`${baseUrl}/copilot/conversations/${adminConvId}`, {
+        headers: { Authorization: `Bearer ${restToken}` },
+      });
+      assert.equal(stealConv.status, 404, 'Another user must not read private conversation history');
+
+      // 6. Flow B: Invoice Creation from Sales Order (Preview -> Cancel vs Confirm + Post-Save PDF Retry + Idempotency + Stale 409)
+      db.prepare(
+        `INSERT INTO sales_orders (
+          id, company_id, mill_id, financial_year_id, document_number, order_type,
+          order_date, requested_delivery_date, customer_id, product_id, ordered_qty_mt, delivered_qty_mt,
+          open_qty_mt, rate_per_mt, currency, exchange_rate, order_value_inr, credit_check_status, status
+        ) VALUES (
+          'so-cop-1', 'comp-bjcl', 'mill-bally', 'fy-2627', 'SO/COP/901', 'Direct Order',
+          '2026-04-10', '2026-04-20', 'cust-abc-1', 'prod-bt580', 10, 0, 10, 58000, 'INR', 1, 580000, 'Passed', 'Confirmed'
+        ),
+        (
+          'so-cop-2', 'comp-bjcl', 'mill-bally', 'fy-2627', 'SO/COP/902', 'Direct Order',
+          '2026-04-11', '2026-04-21', 'cust-abc-1', 'prod-bt580', 5, 0, 5, 58000, 'INR', 1, 290000, 'Passed', 'Confirmed'
+        )`
+      ).run();
+
+      // Preview 1 -> Cancel -> DB must remain 0 invoices for so-cop-1
+      const cancelPreviewStream = await fetch(`${baseUrl}/copilot/chat/stream`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: 'Create an invoice from sales order SO/COP/901 and show me the preview' }),
+      });
+      const cancelPreviewDone = (await parseSse(cancelPreviewStream)).done as { proposals?: Array<{ proposalId: string }> };
+      const cancelPropId = cancelPreviewDone.proposals?.[0]?.proposalId;
+      assert.ok(cancelPropId, 'Should create pending proposal');
+      assert.equal(
+        (db.prepare(`SELECT COUNT(*) AS cnt FROM sales_invoices WHERE sales_order_id = 'so-cop-1'`).get() as { cnt: number }).cnt,
+        0,
+        'Preview alone must NOT write an invoice'
+      );
+
+      const cancelRes = await fetch(`${baseUrl}/copilot/actions/${cancelPropId}/cancel`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'X-Requested-With': 'XMLHttpRequest' },
+      });
+      assert.equal(cancelRes.status, 200);
+      assert.equal(
+        (db.prepare(`SELECT COUNT(*) AS cnt FROM sales_invoices WHERE sales_order_id = 'so-cop-1'`).get() as { cnt: number }).cnt,
+        0
+      );
+      const confirmCancelled = await fetch(`${baseUrl}/copilot/actions/${cancelPropId}/confirm`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'X-Requested-With': 'XMLHttpRequest' },
+      });
+      assert.equal(confirmCancelled.status, 409, 'Cancelled proposal must not confirm');
+
+      // Preview 2 -> Confirm with simulated PDF failure -> 1 invoice saved, then PDF Retry without duplicate, then Idempotent Confirm
+      const previewStream2 = await fetch(`${baseUrl}/copilot/chat/stream`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: 'Create an invoice from sales order SO/COP/901' }),
+      });
+      const propId2 = ((await parseSse(previewStream2)).done as { proposals?: Array<{ proposalId: string }> }).proposals?.[0]?.proposalId;
+      assert.ok(propId2);
+
+      const failPdfConfirm = await fetch(`${baseUrl}/copilot/actions/${propId2}/confirm`, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'X-Requested-With': 'XMLHttpRequest',
+          'x-velora-test-fail-pdf': '1',
+        },
+      });
+      assert.equal(failPdfConfirm.status, 200);
+      const failPdfBody = (await failPdfConfirm.json()) as {
+        ok: boolean;
+        pdfError?: string;
+        proposal: { result?: { recordId?: string; retryPdfInvoiceId?: string } };
+      };
+      assert.ok(failPdfBody.pdfError, 'Should report PDF failure while preserving saved invoice');
+      const savedInvoiceId = failPdfBody.proposal.result?.retryPdfInvoiceId;
+      assert.ok(savedInvoiceId);
+      assert.equal(
+        (db.prepare(`SELECT COUNT(*) AS cnt FROM sales_invoices WHERE sales_order_id = 'so-cop-1'`).get() as { cnt: number }).cnt,
+        1
+      );
+
+      // Retry PDF endpoint -> succeeds without creating a second invoice
+      const retryPdfRes = await fetch(`${baseUrl}/copilot/invoices/${savedInvoiceId}/pdf`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json', 'X-Requested-With': 'XMLHttpRequest' },
+        body: JSON.stringify({ proposalId: propId2 }),
+      });
+      assert.equal(retryPdfRes.status, 200);
+      const retryPdfBody = (await retryPdfRes.json()) as { ok: boolean; file: { downloadUrl: string } };
+      assert.ok(retryPdfBody.file.downloadUrl);
+      assert.equal(
+        (db.prepare(`SELECT COUNT(*) AS cnt FROM sales_invoices WHERE sales_order_id = 'so-cop-1'`).get() as { cnt: number }).cnt,
+        1
+      );
+
+      // Repeat Confirm -> Idempotent replay (still 1 invoice)
+      const replayConfirm = await fetch(`${baseUrl}/copilot/actions/${propId2}/confirm`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'X-Requested-With': 'XMLHttpRequest' },
+      });
+      assert.equal(replayConfirm.status, 200);
+      const replayJson = (await replayConfirm.json()) as { idempotentReplay?: boolean };
+      assert.equal(replayJson.idempotentReplay, true);
+      assert.equal(
+        (db.prepare(`SELECT COUNT(*) AS cnt FROM sales_invoices WHERE sales_order_id = 'so-cop-1'`).get() as { cnt: number }).cnt,
+        1
+      );
+
+      // Stale proposal check: preview SO/COP/902, mutate SO status in DB, confirm must return 409
+      const previewStream3 = await fetch(`${baseUrl}/copilot/chat/stream`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ prompt: 'Create an invoice from sales order SO/COP/902' }),
+      });
+      const propId3 = ((await parseSse(previewStream3)).done as { proposals?: Array<{ proposalId: string }> }).proposals?.[0]?.proposalId;
+      assert.ok(propId3);
+      db.prepare(`UPDATE sales_orders SET status = 'On Hold' WHERE id = 'so-cop-2'`).run();
+      const staleConfirm = await fetch(`${baseUrl}/copilot/actions/${propId3}/confirm`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'X-Requested-With': 'XMLHttpRequest' },
+      });
+      assert.equal(staleConfirm.status, 409, 'Stale proposal after SO change must reject with 409');
+    });
   } finally {
     server.close();
   }
@@ -1055,6 +1318,25 @@ async function run() {
     assert.equal(REQUIREMENTS_250.length, 250);
     assert.equal(REQUIREMENTS_250[0].id, 1);
     assert.equal(REQUIREMENTS_250[249].id, 250);
+  });
+
+  // 12. Clean-Slate Dummy Data Purge & No Re-Seed When Demo Flag Unset
+  await test('purgeDummyData clears all dummy records while keeping Admin, Company, Units, and active Buyer Qualities', () => {
+    delete process.env.VELORA_SEED_DEMO_DATA;
+    const deleted = purgeDummyData();
+    assert.ok(Object.keys(deleted).length > 0);
+    seedEnterpriseDatabase();
+
+    const db = getDb();
+    assert.equal((db.prepare(`SELECT COUNT(*) AS cnt FROM sales_invoices`).get() as { cnt: number }).cnt, 0);
+    assert.equal((db.prepare(`SELECT COUNT(*) AS cnt FROM sales_allocations`).get() as { cnt: number }).cnt, 0);
+    assert.equal((db.prepare(`SELECT COUNT(*) AS cnt FROM customers`).get() as { cnt: number }).cnt, 0);
+    assert.equal((db.prepare(`SELECT COUNT(*) AS cnt FROM brokers`).get() as { cnt: number }).cnt, 0);
+    assert.equal((db.prepare(`SELECT COUNT(*) AS cnt FROM transporters`).get() as { cnt: number }).cnt, 0);
+    assert.equal((db.prepare(`SELECT COUNT(*) AS cnt FROM companies`).get() as { cnt: number }).cnt, 1);
+    assert.ok((db.prepare(`SELECT COUNT(*) AS cnt FROM users WHERE role_id = 'role-super-admin'`).get() as { cnt: number }).cnt >= 1);
+    assert.ok((db.prepare(`SELECT COUNT(*) AS cnt FROM products WHERE status = 'Active'`).get() as { cnt: number }).cnt >= 19);
+    assert.ok((db.prepare(`SELECT COUNT(*) AS cnt FROM unit_master`).get() as { cnt: number }).cnt >= 10);
   });
 
   closeDb();

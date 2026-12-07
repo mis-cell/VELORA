@@ -230,6 +230,8 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
     row: Record<string, unknown>;
   } | null>(null);
   const [deleteRowBusy, setDeleteRowBusy] = useState(false);
+  const [purgeDummyOpen, setPurgeDummyOpen] = useState(false);
+  const [purgeDummyBusy, setPurgeDummyBusy] = useState(false);
 
   // Tab 5: Audit, Settings, Backups & 250 Traceability
   const [auditSubTab, setAuditSubTab] = useState<'logs' | 'settings' | 'traceability'>('logs');
@@ -403,6 +405,24 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
       notify('error', err instanceof Error ? err.message : 'Unable to delete row.');
     } finally {
       setDeleteRowBusy(false);
+    }
+  };
+
+  const confirmPurgeDummyData = async () => {
+    setPurgeDummyBusy(true);
+    try {
+      const res = await apiPost<{ ok: boolean; totalDeleted: number }>('/admin/database/purge-dummy-data', {});
+      notify('success', `Clean-slate complete: removed ${res.totalDeleted} dummy row(s) and synced PostgreSQL.`);
+      setPurgeDummyOpen(false);
+      await loadDatabaseTables(selectedTable?.tableName);
+      if (selectedTable) {
+        await loadTablePreview(selectedTable.tableName, 1);
+      }
+      await loadDashboard();
+    } catch (err) {
+      notify('error', err instanceof Error ? err.message : 'Unable to purge dummy data.');
+    } finally {
+      setPurgeDummyBusy(false);
     }
   };
 
@@ -1292,6 +1312,15 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
                 onChange={(e) => setDbSearch(e.target.value)}
                 className="velora-input"
               />
+              {can('ADMIN_DB_VIEWER', 'delete') && (
+                <button
+                  type="button"
+                  onClick={() => setPurgeDummyOpen(true)}
+                  className="w-full px-2.5 py-1.5 rounded-md text-[11px] font-semibold border border-rose-300 dark:border-rose-800 bg-rose-50 dark:bg-rose-950/30 text-rose-700 dark:text-rose-300 hover:bg-rose-600 hover:text-white transition-colors inline-flex items-center justify-center gap-1.5"
+                >
+                  <Trash2 className="w-3.5 h-3.5" /> Delete All Dummy Data (Clean Slate)
+                </button>
+              )}
             </div>
             <div className="flex-1 overflow-y-auto mt-2 space-y-1">
               {filteredTables.map((t) => (
@@ -2039,6 +2068,48 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
                   className="px-3 py-1.5 rounded-md font-semibold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-50 inline-flex items-center gap-1.5"
                 >
                   <Trash2 className="w-3.5 h-3.5" /> {deleteRowBusy ? 'Deleting...' : 'Confirm Delete Row'}
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {purgeDummyOpen && (
+        <div className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4">
+          <div className="w-full max-w-md bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-xl shadow-2xl overflow-hidden text-xs">
+            <div className="h-[3px] w-full feather-accent-bar" />
+            <div className="p-4 space-y-3">
+              <div className="flex items-center justify-between border-b border-[var(--velora-border)] pb-2">
+                <h3 className="text-sm font-bold text-rose-600">
+                  Delete All Dummy Data (Clean Slate)
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setPurgeDummyOpen(false)}
+                  className="p-1 rounded-md text-[var(--velora-ink-muted)] hover:text-[var(--velora-coral)]"
+                  aria-label="Close"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              <p className="text-[11px] text-[var(--velora-ink-muted)] leading-relaxed">
+                This will permanently remove all sample/dummy transactions, CRM records, invoices, orders, bales, dispatches, customers, brokers, transporters, and godowns from SQLite and PostgreSQL &quot;sale&quot;.
+              </p>
+              <p className="text-[11px] font-semibold text-[var(--velora-ink)]">
+                Preserved: Admin &amp; user accounts, roles, permissions, Company/Mill settings, Units/UOMs, Packaging/Grades, and the 19 active Buyer Qualities.
+              </p>
+              <div className="flex justify-end gap-2 pt-2 border-t border-[var(--velora-border)]">
+                <button type="button" onClick={() => setPurgeDummyOpen(false)} className="velora-btn-outline">
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  disabled={purgeDummyBusy}
+                  onClick={() => void confirmPurgeDummyData()}
+                  className="px-3 py-1.5 rounded-md font-semibold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-50 inline-flex items-center gap-1.5"
+                >
+                  <Trash2 className="w-3.5 h-3.5" /> {purgeDummyBusy ? 'Cleaning...' : 'Confirm Clean Slate'}
                 </button>
               </div>
             </div>

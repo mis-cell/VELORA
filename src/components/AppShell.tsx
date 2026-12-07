@@ -26,6 +26,7 @@ import {
   Search,
   Shield,
   ShieldCheck,
+  Sparkles,
   Sun,
   Tag,
   Truck,
@@ -35,6 +36,7 @@ import { useAuth } from '../context/AuthContext';
 import { apiGet, apiPost } from '../lib/api';
 import { MODULE_TREE, getSubmoduleByRoute, type ModuleGroupDef } from '../shared/modules';
 import { formatDateIN } from '../shared/formatters';
+import { CopilotPanel } from './CopilotPanel';
 import { VeloraLogo } from './VeloraLogo';
 
 const ICON_MAP: Record<string, React.ComponentType<{ className?: string }>> = {
@@ -128,6 +130,9 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
 
   // Change password modal
   const [pwModalOpen, setPwModalOpen] = useState(false);
+
+  // Velora Copilot side drawer
+  const [copilotOpen, setCopilotOpen] = useState(false);
   const [currPw, setCurrPw] = useState('');
   const [newPw, setNewPw] = useState('');
   const [pwBusy, setPwBusy] = useState(false);
@@ -228,12 +233,15 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
       .filter((g) => g.submodules.length > 0);
   }, [visibleGroups, menuFilter]);
 
-  // Keyboard shortcuts: Ctrl+K (Search), Ctrl+B (Toggle Side Menu Pin/Auto-Hide), Escape
+  // Keyboard shortcuts: Ctrl+K (Search), Ctrl+J (Velora Copilot), Ctrl+B (Toggle Side Menu Pin/Auto-Hide), Escape
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();
         setSearchOpen((v) => !v);
+      } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'j') {
+        e.preventDefault();
+        setCopilotOpen((v) => !v);
       } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'b') {
         e.preventDefault();
         toggleAutoHide();
@@ -241,6 +249,7 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
         setSearchOpen(false);
         setNotifOpen(false);
         setMobileMenuOpen(false);
+        setCopilotOpen(false);
         if (autoHide) setHoverExpanded(false);
       }
     };
@@ -639,6 +648,20 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
             <div className="flex items-center gap-2 shrink-0">
               <button
                 type="button"
+                onClick={() => setCopilotOpen(true)}
+                aria-label="Open Velora Copilot"
+                title="Open Velora Copilot (Ctrl+J)"
+                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-gradient-to-r from-[#E6324B] to-[#189AB4] text-white text-xs font-semibold shadow-sm hover:opacity-95 whitespace-nowrap shrink-0"
+              >
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Velora Copilot</span>
+                <kbd className="hidden xl:inline-block font-mono text-[10px] px-1 py-0.5 rounded bg-white/15 text-white/90">
+                  Ctrl J
+                </kbd>
+              </button>
+
+              <button
+                type="button"
                 onClick={() => setSearchOpen(true)}
                 className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-lg border border-[#E7D8DF] dark:border-[#322C45] bg-[#FDF7F8] dark:bg-[#13111B] text-xs text-[#6E5F73] dark:text-[#A99BB0] hover:border-[#E6324B]/60 whitespace-nowrap shrink-0"
               >
@@ -942,6 +965,16 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
           </div>
         </div>
       )}
+
+      {/* Velora Copilot Panel */}
+      <CopilotPanel
+        open={copilotOpen}
+        onClose={() => setCopilotOpen(false)}
+        currentRoute={currentRoute}
+        onNavigate={(route) => {
+          handleNavigateSubmodule(route);
+        }}
+      />
 
       {/* Toast Notifications Stack */}
       <div className="fixed bottom-4 right-4 z-50 space-y-2 max-w-sm no-print">

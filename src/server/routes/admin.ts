@@ -4,6 +4,7 @@ import path from 'node:path';
 import { Router } from 'express';
 import { z } from 'zod';
 import { getAllSchemaTables, getDb, getDbPath, isSensitiveColumn, redactRow, runInTransaction } from '../db/connection.ts';
+import { purgeDummyData } from '../db/seed.ts';
 import { ALL_SUBMODULES, MODULE_TREE, PERMISSION_ACTIONS } from '../../shared/modules.ts';
 import {
   hashPassword,
@@ -844,6 +845,21 @@ adminRouter.post('/database/tables/:tableName/rows', requirePermission('ADMIN_DB
   }
 });
 
+adminRouter.post('/database/purge-dummy-data', requirePermission('ADMIN_DB_VIEWER', 'delete'), (req: VeloraRequest, res) => {
+  const deleted = purgeDummyData();
+  const totalDeleted = Object.values(deleted).reduce((acc, n) => acc + n, 0);
+  writeAuditLog({
+    userId: req.user!.id,
+    username: req.user!.username,
+    action: 'DB_PURGE_DUMMY_DATA',
+    moduleCode: 'ADMIN_DB_VIEWER',
+    newValue: { totalDeleted, tables: deleted },
+    ipAddress: req.ip,
+    requestId: req.requestId,
+  });
+  res.json({ ok: true, totalDeleted, deleted });
+});
+
 adminRouter.delete('/database/tables/:tableName/rows', requirePermission('ADMIN_DB_VIEWER', 'delete'), (req: VeloraRequest, res) => {
   const resolved = resolveValidatedTable(String(req.params.tableName || ''));
   if (!resolved) {
@@ -947,6 +963,21 @@ adminRouter.delete('/database/tables/:tableName/rows', requirePermission('ADMIN_
     }
     res.status(400).json({ error: msg });
   }
+});
+
+adminRouter.post('/database/purge-dummy-data', requirePermission('ADMIN_DB_VIEWER', 'delete'), (req: VeloraRequest, res) => {
+  const deleted = purgeDummyData();
+  const totalDeleted = Object.values(deleted).reduce((acc, n) => acc + n, 0);
+  writeAuditLog({
+    userId: req.user!.id,
+    username: req.user!.username,
+    action: 'DB_PURGE_DUMMY_DATA',
+    moduleCode: 'ADMIN_DB_VIEWER',
+    newValue: { totalDeleted, tables: deleted },
+    ipAddress: req.ip,
+    requestId: req.requestId,
+  });
+  res.json({ ok: true, totalDeleted, deleted });
 });
 
 /** Immutable Audit Trail & Login Activity */
