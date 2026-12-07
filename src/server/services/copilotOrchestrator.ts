@@ -522,7 +522,7 @@ export async function runCopilotTurn(params: {
     const fb = await runDeterministicDispatch(params.prompt, params.history, params.ctx);
     for (const r of fb.results) absorbToolResult(r);
 
-    const notice = `\n\n_Note: Live Gemini reasoning is unavailable because \`GEMINI_API_KEY\` is not set on the server. Add \`GEMINI_API_KEY\` in \`.env\` to enable full natural-language AI conversation._`;
+    const notice = `\n\nNote: Live Gemini reasoning is unavailable because GEMINI_API_KEY is not set on the server. Add GEMINI_API_KEY in .env on your server and restart to enable full natural-language AI conversation.`;
     const fullText = `${fb.text}${notice}`;
     params.onEvent({ type: 'delta', text: fullText });
     return {

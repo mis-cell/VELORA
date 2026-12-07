@@ -89,6 +89,9 @@ veloraRouter.get('/lookups', (_req: VeloraRequest, res) => {
       )
       .all(COMPANY_ID),
     packaging_types: db.prepare(`SELECT id, code, name, standard_bale_weight_kg, pieces_per_bale FROM packaging_types ORDER BY name`).all(),
+    packing_master: db
+      .prepare(`SELECT id, code, uom, packing, qty, sort_order, status FROM Packing_Master WHERE status = 'Active' ORDER BY sort_order ASC, id ASC`)
+      .all(),
     allocations: db.prepare(`SELECT * FROM sales_allocations WHERE is_deleted = 0 ORDER BY allocation_no DESC`).all(),
     contracts: db
       .prepare(
@@ -187,6 +190,46 @@ veloraRouter.get('/lookups', (_req: VeloraRequest, res) => {
     unit_master: db.prepare(`SELECT id, code, name, unit_type, category, base_factor_kg, sort_order, status FROM unit_master ORDER BY sort_order ASC, name ASC`).all(),
     units_of_measure: db.prepare(`SELECT id, code, name, unit_type, category, base_factor_kg, sort_order, status FROM units_of_measure ORDER BY sort_order ASC, name ASC`).all(),
   });
+});
+
+veloraRouter.get('/packing-master', requirePermission('VELORA_TAX_INVOICE', 'view'), (_req, res) => {
+  const db = getDb();
+  const rows = db
+    .prepare(`SELECT id, code, uom, packing, qty, sort_order, status FROM Packing_Master WHERE status = 'Active' ORDER BY sort_order ASC, id ASC`)
+    .all();
+  res.json({ rows });
+});
+
+veloraRouter.post('/packing-master', requirePermission('VELORA_TAX_INVOICE', 'add'), (req: VeloraRequest, res) => {
+  const db = getDb();
+  const b = (req.body || {}) as Record<string, unknown>;
+  const uom = String(b.uom || '').trim();
+  const packing = String(b.packing || '').trim();
+  const qty = Number(b.qty);
+  if (!uom || !packing || !Number.isFinite(qty) || qty < 0) {
+    res.status(400).json({ error: 'UOM, PACKING, and non-negative QTY are required.' });
+    return;
+  }
+  const existing = db
+    .prepare(`SELECT * FROM Packing_Master WHERE LOWER(TRIM(uom)) = LOWER(?) AND LOWER(TRIM(packing)) = LOWER(?) AND qty = ? LIMIT 1`)
+    .get(uom, packing, qty);
+  if (existing) {
+    res.json(existing);
+    return;
+  }
+  const id = `pm-${crypto.randomUUID().slice(0, 8)}`;
+  const countRow = db.prepare(`SELECT COALESCE(MAX(sort_order), 0) AS max_sort FROM Packing_Master`).get() as { max_sort: number };
+  const nextSort = Number(countRow.max_sort || 0) + 1;
+  const code = `PM-${String(nextSort).padStart(2, '0')}`;
+  db.prepare(`INSERT INTO Packing_Master (id, code, uom, packing, qty, sort_order, status) VALUES (?, ?, ?, ?, ?, ?, 'Active')`).run(
+    id,
+    code,
+    uom,
+    packing,
+    qty,
+    nextSort
+  );
+  res.status(201).json(db.prepare(`SELECT * FROM Packing_Master WHERE id = ?`).get(id));
 });
 
 // =========================================================================
@@ -566,6 +609,38 @@ veloraRouter.get('/tax-invoices', requirePermission('VELORA_TAX_INVOICE', 'view'
   });
 });
 
+function syncSavedPackingMaster(
+  db: ReturnType<typeof getDb>,
+  rawUom: string | undefined,
+  rawPacking: string | undefined,
+  qty: number
+): void {
+  const packing = String(rawPacking || '').trim();
+  if (!packing || !Number.isFinite(qty) || qty <= 0) return;
+  const u = String(rawUom || '').trim();
+  const uomShort = u.toLowerCase().startsWith('met')
+    ? 'Mtr'
+    : u.toLowerCase().startsWith('pie') || u.toLowerCase() === 'pcs'
+    ? 'Pcs'
+    : u.toLowerCase().startsWith('yar')
+    ? 'Yds'
+    : u || 'Mtr';
+  const exists = db
+    .prepare(`SELECT id FROM Packing_Master WHERE LOWER(TRIM(packing)) = LOWER(?) AND qty = ? LIMIT 1`)
+    .get(packing, qty) as { id: string } | undefined;
+  if (exists) return;
+  const countRow = db.prepare(`SELECT COALESCE(MAX(sort_order), 0) AS max_sort FROM Packing_Master`).get() as { max_sort: number };
+  const nextSort = Number(countRow.max_sort || 0) + 1;
+  db.prepare(`INSERT INTO Packing_Master (id, code, uom, packing, qty, sort_order, status) VALUES (?, ?, ?, ?, ?, ?, 'Active')`).run(
+    `pm-${crypto.randomUUID().slice(0, 8)}`,
+    `PM-${String(nextSort).padStart(2, '0')}`,
+    uomShort,
+    packing,
+    qty,
+    nextSort
+  );
+}
+
 function syncSavedTransporter(db: ReturnType<typeof getDb>, dispatch: Record<string, string | undefined>): void {
   const name = String(dispatch.transporter_name || '').trim();
   if (!name) return;
@@ -905,6 +980,7 @@ veloraRouter.post('/tax-invoices', requirePermission('VELORA_TAX_INVOICE', 'add'
     ).run(totalInv, totalInv, customerId);
 
     syncSavedTransporter(db, dispatch);
+    syncSavedPackingMaster(db, validated.packingUnit, optStr(b.packing_name), validated.packingQty);
   });
 
   writeAuditLog({ userId: req.user!.id, username: req.user!.username, action: 'CREATE', moduleCode: 'VELORA_TAX_INVOICE', recordId: id, documentNumber: docNo, requestId: req.requestId });
@@ -1005,6 +1081,7 @@ veloraRouter.put('/tax-invoices/:id', requirePermission('VELORA_TAX_INVOICE', 'e
   if (b.dispatch_details !== undefined) {
     syncSavedTransporter(db, dispatch);
   }
+  syncSavedPackingMaster(db, validated.packingUnit, optStr(b.packing_name), validated.packingQty);
   res.json(db.prepare(`SELECT * FROM sales_invoices WHERE id = ?`).get(req.params.id));
 });
 

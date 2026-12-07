@@ -3694,13 +3694,37 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                     onChange={(v) => { setIsDirty(true); setForm({ ...form, packing_name: v }); }}
                     onOpenLookup={() =>
                       setLookupModal({
-                        title: 'Packing Master',
-                        rows: (lookups?.packaging_types || []) as Array<Record<string, unknown>>,
+                        title: 'Packing Master (F11)',
+                        rows: (lookups?.packing_master || []) as Array<Record<string, unknown>>,
                         columns: [
-                          { key: 'code', label: 'Code' },
-                          { key: 'name', label: 'Packing Name' },
+                          { key: 'uom', label: 'UOM' },
+                          { key: 'packing', label: 'PACKING' },
+                          { key: 'qty', label: 'QTY' },
                         ],
-                        onSelect: (r) => { setIsDirty(true); setForm({ ...form, packing_code: String(r.code), packing_name: String(r.name) }); },
+                        onSelect: (r) => {
+                          const rawUom = String(r.uom || '').trim().toLowerCase();
+                          const nextUnit =
+                            rawUom === 'mtr' || rawUom.startsWith('met')
+                              ? measurementSelectOptions.find((u) => u.toLowerCase().startsWith('met')) || form.packing_unit
+                              : rawUom === 'pcs' || rawUom.startsWith('pie')
+                              ? measurementSelectOptions.find((u) => u.toLowerCase().startsWith('pie')) || form.packing_unit
+                              : rawUom === 'yds' || rawUom.startsWith('yar')
+                              ? measurementSelectOptions.find((u) => u.toLowerCase().startsWith('yar')) || form.packing_unit
+                              : measurementSelectOptions.find((u) => u.toLowerCase() === rawUom) || form.packing_unit;
+                          const nextPackQty = Number(r.qty || 0);
+                          setIsDirty(true);
+                          setForm((p) =>
+                            recalcInvoice({
+                              ...p,
+                              packing_code: String(r.code || ''),
+                              packing_name: String(r.packing || ''),
+                              packing_qty: nextPackQty,
+                              packing_unit: nextUnit,
+                              quantity_unit: nextUnit,
+                              quantity_myp: nextPackQty > 0 ? roundDecimal(nextPackQty * Number(p.no_of_unit || 0), 3) : p.quantity_myp,
+                            })
+                          );
+                        },
                       })
                     }
                   />

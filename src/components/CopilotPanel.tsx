@@ -107,8 +107,8 @@ interface CopilotPanelProps {
 function getSuggestedPrompts(route: string): string[] {
   if (route.includes('tax-invoice') || route.includes('finance/invoices')) {
     return [
+      'Show recent tax invoices.',
       'Create an invoice from a sales order, show me the preview, then give me the PDF after I confirm.',
-      'Find the latest invoice for ABC Jute and download it as a PDF.',
       'Prepare the monthly sales report and export it.',
     ];
   }

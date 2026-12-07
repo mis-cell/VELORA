@@ -290,6 +290,23 @@ function createInitialState(): StaticState {
         { id: 'pkg-hessian', code: 'PK-HES2000', name: 'Hessian 2000-Yard Hydraulic Bale', standard_bale_weight_kg: 520, pieces_per_bale: 2000, strapping_spec: '6 PET Straps + Waterproof Liner', moisture_allowance_pct: 14.0 },
         { id: 'pkg-yarn', code: 'PK-YRN350', name: 'Export Yarn Pallet / Truss (350 kg)', standard_bale_weight_kg: 350, pieces_per_bale: 70, strapping_spec: 'Stretch-Wrap Poly-Lined Pallet', moisture_allowance_pct: 13.5 },
       ],
+      Packing_Master: [
+        { id: 'pm-01', code: 'PM-01', uom: 'Mtr', packing: '500 Mtr', qty: 500, sort_order: 1, status: 'Active' },
+        { id: 'pm-02', code: 'PM-02', uom: 'Pcs', packing: '500Pcs', qty: 500, sort_order: 2, status: 'Active' },
+        { id: 'pm-03', code: 'PM-03', uom: 'Pcs', packing: '1500Mtr', qty: 500, sort_order: 3, status: 'Active' },
+        { id: 'pm-04', code: 'PM-04', uom: 'Mtr', packing: '500 Yds', qty: 1500, sort_order: 4, status: 'Active' },
+        { id: 'pm-05', code: 'PM-05', uom: 'Yds', packing: '2500Pcs', qty: 500, sort_order: 5, status: 'Active' },
+        { id: 'pm-06', code: 'PM-06', uom: 'Pcs', packing: '500Pcs', qty: 2500, sort_order: 6, status: 'Active' },
+        { id: 'pm-07', code: 'PM-07', uom: 'Pcs', packing: '500Pcs', qty: 500, sort_order: 7, status: 'Active' },
+        { id: 'pm-08', code: 'PM-08', uom: 'Pcs', packing: '1500 Yds', qty: 500, sort_order: 8, status: 'Active' },
+        { id: 'pm-09', code: 'PM-09', uom: 'Yds', packing: '500 Mtr', qty: 1500, sort_order: 9, status: 'Active' },
+        { id: 'pm-10', code: 'PM-10', uom: 'Mtr', packing: '500 Mtr', qty: 500, sort_order: 10, status: 'Active' },
+        { id: 'pm-11', code: 'PM-11', uom: 'Mtr', packing: '1500Mtr', qty: 500, sort_order: 11, status: 'Active' },
+        { id: 'pm-12', code: 'PM-12', uom: 'Mtr', packing: '1500 Pcs', qty: 1500, sort_order: 12, status: 'Active' },
+        { id: 'pm-13', code: 'PM-13', uom: 'Pcs', packing: '1500 Pcs', qty: 1500, sort_order: 13, status: 'Active' },
+        { id: 'pm-14', code: 'PM-14', uom: 'Mtr', packing: '2500 Mtr', qty: 2500, sort_order: 14, status: 'Active' },
+        { id: 'pm-15', code: 'PM-15', uom: 'Mtr', packing: '5000 Mtr', qty: 5000, sort_order: 15, status: 'Active' },
+      ],
       price_conditions: [
         { id: 'pc-base', code: 'ZBAS', name: 'Ex-Mill Base Rate', condition_type: 'Base Rate', calculation_method: 'Per MT', default_value: 118500 },
         { id: 'pc-frt', code: 'ZFRT', name: 'Road Freight Surcharge', condition_type: 'Freight', calculation_method: 'Per MT', default_value: 2400 },
@@ -1796,6 +1813,7 @@ export async function handleStaticApiRequest<T>(method: string, rawPath: string,
     const brokers = getEntities(st, 'brokers');
     const products = getEntities(st, 'products');
     const packaging = getEntities(st, 'packaging_types');
+    const packingMaster = getEntities(st, 'Packing_Master');
     const allocations = getEntities(st, 'sales_allocations').filter((a) => !a.is_deleted);
     const contracts = getEntities(st, 'sales_contracts').filter((c) => !c.is_deleted);
     const proformas = getEntities(st, 'proforma_invoices').filter((p) => !p.is_deleted);
@@ -1818,6 +1836,7 @@ export async function handleStaticApiRequest<T>(method: string, rawPath: string,
         brokers,
         products: activeProducts,
         packaging_types: packaging,
+        packing_master: packingMaster,
         allocations,
         contracts: contracts.map((c) => ({
           ...c,

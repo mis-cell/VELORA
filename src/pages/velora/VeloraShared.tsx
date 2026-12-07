@@ -46,6 +46,15 @@ export interface VeloraLookups {
     standard_bale_weight_kg: number;
     pieces_per_bale: number;
   }>;
+  packing_master?: Array<{
+    id: string;
+    code: string;
+    uom: string;
+    packing: string;
+    qty: number;
+    sort_order?: number;
+    status?: string;
+  }>;
   allocations: Array<Record<string, unknown>>;
   contracts: Array<Record<string, unknown>>;
   proformas: Array<Record<string, unknown>>;

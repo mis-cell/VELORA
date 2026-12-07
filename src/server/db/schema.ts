@@ -1987,6 +1987,37 @@ export function initializeSchema(): void {
     UPDATE sales_invoices SET quantity_unit = 'Metric Ton' WHERE LOWER(TRIM(COALESCE(quantity_unit, ''))) = 'metric tonne';
   `);
 
+  // Create Packing_Master table if not exists and populate standard UOM / PACKING / QTY rows
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS Packing_Master (
+      id TEXT PRIMARY KEY,
+      code TEXT NOT NULL,
+      uom TEXT NOT NULL,
+      packing TEXT NOT NULL,
+      qty REAL NOT NULL DEFAULT 0,
+      sort_order INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'Active',
+      created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    );
+
+    INSERT OR IGNORE INTO Packing_Master (id, code, uom, packing, qty, sort_order, status) VALUES
+      ('pm-01', 'PM-01', 'Mtr', '500 Mtr', 500, 1, 'Active'),
+      ('pm-02', 'PM-02', 'Pcs', '500Pcs', 500, 2, 'Active'),
+      ('pm-03', 'PM-03', 'Pcs', '1500Mtr', 500, 3, 'Active'),
+      ('pm-04', 'PM-04', 'Mtr', '500 Yds', 1500, 4, 'Active'),
+      ('pm-05', 'PM-05', 'Yds', '2500Pcs', 500, 5, 'Active'),
+      ('pm-06', 'PM-06', 'Pcs', '500Pcs', 2500, 6, 'Active'),
+      ('pm-07', 'PM-07', 'Pcs', '500Pcs', 500, 7, 'Active'),
+      ('pm-08', 'PM-08', 'Pcs', '1500 Yds', 500, 8, 'Active'),
+      ('pm-09', 'PM-09', 'Yds', '500 Mtr', 1500, 9, 'Active'),
+      ('pm-10', 'PM-10', 'Mtr', '500 Mtr', 500, 10, 'Active'),
+      ('pm-11', 'PM-11', 'Mtr', '1500Mtr', 500, 11, 'Active'),
+      ('pm-12', 'PM-12', 'Mtr', '1500 Pcs', 1500, 12, 'Active'),
+      ('pm-13', 'PM-13', 'Pcs', '1500 Pcs', 1500, 13, 'Active'),
+      ('pm-14', 'PM-14', 'Mtr', '2500 Mtr', 2500, 14, 'Active'),
+      ('pm-15', 'PM-15', 'Mtr', '5000 Mtr', 5000, 15, 'Active');
+  `);
+
   // Deduplicate any legacy case-insensitive duplicates before enforcing unique unit indexes
   db.exec(`
     DELETE FROM unit_master WHERE rowid NOT IN (SELECT MIN(rowid) FROM unit_master GROUP BY LOWER(code));
