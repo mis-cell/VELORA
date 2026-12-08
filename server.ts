@@ -5,40 +5,13 @@ import express from 'express';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { getDb, resetCorruptedDb } from './src/server/db/connection.ts';
-import {
-  closePostgresBridge,
-  getPostgresStatus,
-  initializePostgresBridge,
-  syncChangesToPostgres,
-} from './src/server/db/postgresBridge.ts';
-import { initializeSchema } from './src/server/db/schema.ts';
-import { seedEnterpriseDatabase } from './src/server/db/seed.ts';
+import { initializeDatabaseConnection, getDatabaseStatus, query } from './src/server/db/connection.ts';
 import { requestIdMiddleware } from './src/server/security/auth.ts';
 import { authRouter } from './src/server/routes/auth.ts';
 import { adminRouter } from './src/server/routes/admin.ts';
 import { erpRouter } from './src/server/routes/erp.ts';
 import { veloraRouter } from './src/server/routes/velora.ts';
 import { copilotRouter } from './src/server/routes/copilot.ts';
-
-// Initialize relational schema & enterprise seed once on startup (with corruption recovery)
-function bootstrapDatabase() {
-  try {
-    initializeSchema();
-    seedEnterpriseDatabase();
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : String(err);
-    if (msg.includes('malformed') || msg.includes('SQLITE_CORRUPT') || msg.includes('ERR_SQLITE_ERROR')) {
-      console.warn('Recovering from corrupted SQLite database on startup...');
-      resetCorruptedDb();
-      initializeSchema();
-      seedEnterpriseDatabase();
-    } else {
-      throw err;
-    }
-  }
-}
-bootstrapDatabase();
 
 export function createVeloraApp() {
   const app = express();
@@ -56,44 +29,43 @@ export function createVeloraApp() {
   app.use(express.json({ limit: '5mb' }));
   app.use(requestIdMiddleware);
 
-  // Live write-through sync to isolated PostgreSQL `sale` database on every mutating API call
-  app.use('/api/v1', (req, res, next) => {
-    if (req.method !== 'GET' && req.method !== 'HEAD' && req.method !== 'OPTIONS') {
-      res.on('finish', () => {
-        if (res.statusCode < 400) {
-          void syncChangesToPostgres();
-        }
-      });
-    }
-    next();
-  });
-
   // Health & Readiness endpoints
-  app.get('/api/v1/health', (_req, res) => {
+  app.get('/api/v1/health', async (_req, res) => {
     try {
-      const db = getDb();
-      const check = db.prepare('SELECT 1 AS ok').get() as { ok: number };
-      const pgStatus = getPostgresStatus();
+      const pgStatus = getDatabaseStatus();
+      let dbOk = false;
+      if (pgStatus.connected) {
+        try {
+          const check = await query('SELECT 1 AS ok');
+          dbOk = check.rows[0]?.ok === 1;
+        } catch {
+          dbOk = false;
+        }
+      }
       res.json({
-        status: check.ok === 1 ? 'healthy' : 'degraded',
+        status: dbOk ? 'healthy' : 'degraded',
         app: 'Velora',
         company: 'Bally Jute Company Limited',
-        architecture: 'Single-Mill Enterprise Sales ERP',
+        architecture: 'Native PostgreSQL Enterprise Sales ERP',
         version: '2.0.0',
         database: pgStatus.connected
           ? `PostgreSQL (${pgStatus.database} / ${pgStatus.schema})`
-          : 'SQLite (standalone)',
+          : 'Disconnected (Preview Mode)',
         postgres: pgStatus,
         timestamp: new Date().toISOString(),
         timezone: process.env.APP_TIMEZONE || 'Asia/Kolkata',
       });
-    } catch {
-      res.status(503).json({ status: 'unhealthy' });
+    } catch (err) {
+      res.status(503).json({
+        status: 'unhealthy',
+        error: err instanceof Error ? err.message : String(err),
+        postgres: getDatabaseStatus(),
+      });
     }
   });
 
   app.get('/api/v1/ready', (_req, res) => {
-    res.json({ ready: true, service: 'Velora Enterprise ERP — Bally Jute Company Limited' });
+    res.json({ ready: true, service: 'Velora Enterprise ERP — Bally Jute Company Limited (Native PostgreSQL)' });
   });
 
   // OpenAPI 3.0 Documentation Endpoint
@@ -103,7 +75,7 @@ export function createVeloraApp() {
       info: {
         title: 'Velora Enterprise Sales & Distribution ERP API',
         version: '2.0.0',
-        description: 'Single-Mill Enterprise Sales ERP API exclusively for Bally Jute Company Limited (Domestic, Government JUTE-SMART & Export).',
+        description: 'Single-Mill Enterprise Sales ERP API exclusively for Bally Jute Company Limited (Domestic, Government JUTE-SMART & Export). Native PostgreSQL.',
       },
       servers: [{ url: '/api/v1' }],
       paths: {
@@ -111,9 +83,9 @@ export function createVeloraApp() {
         '/auth/login': { post: { summary: 'Authenticate user and issue Bearer session token' } },
         '/auth/bootstrap-admin': { post: { summary: 'One-time first-run Super Administrator setup' } },
         '/dashboard/executive': { get: { summary: 'Real-time executive sales KPIs and charts' } },
-        '/analytics/percentages': { get: { summary: 'All 50 database-computed percentage KPIs (#121–#170)' } },
+        '/analytics/percentages': { get: { summary: 'All database-computed percentage KPIs' } },
         '/analytics/forecasts': { get: { summary: 'Statistical demand, sales, collection & risk forecasting' } },
-        '/reports/catalog': { get: { summary: 'List all 50 MIS reports (#171–#220)' } },
+        '/reports/catalog': { get: { summary: 'List all 50 MIS reports' } },
         '/reports/run/{code}': { get: { summary: 'Execute MIS report with date filters' } },
         '/entities/{entityKey}': { get: { summary: 'Scoped list records' }, post: { summary: 'Create record with business rules' } },
         '/document-flow/{entityType}/{id}': { get: { summary: 'End-to-end Order-to-Cash document flow trace' } },
@@ -182,35 +154,37 @@ function resolveServerBinding(): { port: number; host: string } {
 }
 
 async function startServer() {
+  const isProd = process.env.NODE_ENV === 'production';
   let pgRetryTimer: ReturnType<typeof setInterval> | null = null;
-  const connectPgWithGuard = async () => {
-    try {
-      await initializePostgresBridge();
-      if (pgRetryTimer) {
-        clearInterval(pgRetryTimer);
-        pgRetryTimer = null;
-      }
-    } catch (pgErr) {
-      const msg = pgErr instanceof Error ? pgErr.message : String(pgErr);
-      if (msg.startsWith('SAFETY ABORT:')) {
-        console.error(`[Velora Fatal Safety Guard] ${msg}`);
-        process.exit(1);
-      }
-      console.error(`[Velora PostgreSQL] Startup connection error: ${msg}`);
-      console.error('[Velora PostgreSQL] Starting HTTP listener in SQLite fallback mode and retrying PostgreSQL every 15s.');
-    }
-  };
 
-  await connectPgWithGuard();
-  if (getPostgresStatus().enabled && !getPostgresStatus().connected) {
-    pgRetryTimer = setInterval(() => {
-      void connectPgWithGuard();
-    }, 15000);
-    pgRetryTimer.unref();
+  console.log('[Velora Startup] Initializing connection to native PostgreSQL database "sale"...');
+  try {
+    await initializeDatabaseConnection();
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error('[Velora PostgreSQL Startup Error]:', msg);
+    if (isProd) {
+      console.error('[Velora Fatal] PostgreSQL connection required in production. Exiting.');
+      process.exit(1);
+    } else {
+      console.warn('[Velora Warning] PostgreSQL "sale" not reachable in preview environment. Starting HTTP server in disconnected preview mode and retrying every 15s.');
+      pgRetryTimer = setInterval(async () => {
+        try {
+          await initializeDatabaseConnection();
+          console.log('[Velora PostgreSQL] Successfully connected to database "sale".');
+          if (pgRetryTimer) {
+            clearInterval(pgRetryTimer);
+            pgRetryTimer = null;
+          }
+        } catch {
+          // retry silently in background
+        }
+      }, 15000);
+      pgRetryTimer.unref();
+    }
   }
 
   const app = createVeloraApp();
-  const isProd = process.env.NODE_ENV === 'production';
   const { port, host } = resolveServerBinding();
   const httpServer = http.createServer(app);
 
@@ -265,7 +239,7 @@ async function startServer() {
   }
 
   const server = httpServer.listen(port, host, () => {
-    console.log(`Velora Enterprise ERP (Bally Jute Company Limited) listening on http://${host}:${port}`);
+    console.log(`Velora Enterprise ERP (Bally Jute Company Limited) listening on http://${host}:${port} (PostgreSQL sale)`);
   });
 
   server.on('error', (listenErr) => {
@@ -275,9 +249,7 @@ async function startServer() {
 
   const shutdown = () => {
     if (pgRetryTimer) clearInterval(pgRetryTimer);
-    void closePostgresBridge().finally(() => {
-      server.close(() => process.exit(0));
-    });
+    server.close(() => process.exit(0));
   };
   process.on('SIGTERM', shutdown);
   process.on('SIGINT', shutdown);

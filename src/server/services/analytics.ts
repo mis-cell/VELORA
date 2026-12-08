@@ -70,7 +70,7 @@ function applyScope(
  * Computes Executive Dashboard KPIs & Charts directly from database transactions.
  * STRICT EXCLUSION: Contains ZERO Gross Profit Margin or Net Profit Margin calculations.
  */
-export function computeExecutiveDashboard(filter: ScopeFilter) {
+export async function computeExecutiveDashboard(filter: ScopeFilter) {
   const db = getDb();
 
   const invScope = applyScope(filter, 'i.company_id', 'i.mill_id', 'i.invoice_date');
@@ -78,7 +78,7 @@ export function computeExecutiveDashboard(filter: ScopeFilter) {
   const rcpScope = applyScope(filter, 'r.company_id', 'r.mill_id', 'r.receipt_date');
   const tgtScope = applyScope(filter, 't.company_id', 't.mill_id');
 
-  const invAgg = db
+  const invAgg = (await db
     .prepare(
       `SELECT
         COALESCE(SUM(i.billed_qty_mt), 0) AS sales_qty_mt,
@@ -93,9 +93,9 @@ export function computeExecutiveDashboard(filter: ScopeFilter) {
        FROM sales_invoices i
        WHERE i.status != 'Cancelled' AND ${invScope.whereSql}`
     )
-    .get(...invScope.params) as Record<string, number>;
+    .get(...invScope.params)) as Record<string, number>;
 
-  const conAgg = db
+  const conAgg = (await db
     .prepare(
       `SELECT
         COALESCE(SUM(c.net_contract_qty_mt), 0) AS contract_qty_mt,
@@ -107,25 +107,25 @@ export function computeExecutiveDashboard(filter: ScopeFilter) {
        FROM sales_contracts c
        WHERE c.status NOT IN ('Cancelled', 'Rejected') AND ${conScope.whereSql}`
     )
-    .get(...conScope.params) as Record<string, number>;
+    .get(...conScope.params)) as Record<string, number>;
 
-  const rcpAgg = db
+  const rcpAgg = (await db
     .prepare(
       `SELECT COALESCE(SUM(r.amount_inr), 0) AS collected_inr
        FROM customer_receipts r
        WHERE r.status != 'Reversed' AND ${rcpScope.whereSql}`
     )
-    .get(...rcpScope.params) as { collected_inr: number };
+    .get(...rcpScope.params)) as { collected_inr: number };
 
-  const tgtAgg = db
+  const tgtAgg = (await db
     .prepare(
       `SELECT COALESCE(SUM(t.target_value_inr), 0) AS target_value_inr, COALESCE(SUM(t.target_qty_mt), 0) AS target_qty_mt
        FROM sales_targets t
        WHERE t.target_dimension = 'Mill' AND ${tgtScope.whereSql}`
     )
-    .get(...tgtScope.params) as { target_value_inr: number; target_qty_mt: number };
+    .get(...tgtScope.params)) as { target_value_inr: number; target_qty_mt: number };
 
-  const monthlyTrends = db
+  const monthlyTrends = await db
     .prepare(
       `SELECT
         substr(i.invoice_date, 1, 7) AS month,
@@ -141,7 +141,7 @@ export function computeExecutiveDashboard(filter: ScopeFilter) {
     )
     .all(...invScope.params);
 
-  const millPerformance = db
+  const millPerformance = await db
     .prepare(
       `SELECT
         m.id, m.code, m.name,
@@ -156,7 +156,7 @@ export function computeExecutiveDashboard(filter: ScopeFilter) {
     )
     .all(...invScope.params, ...filter.companyIds);
 
-  const customerPerformance = db
+  const customerPerformance = await db
     .prepare(
       `SELECT
         cu.id, cu.code, cu.name, cu.segment,
@@ -172,7 +172,7 @@ export function computeExecutiveDashboard(filter: ScopeFilter) {
     )
     .all(...invScope.params);
 
-  const brokerPerformance = db
+  const brokerPerformance = await db
     .prepare(
       `SELECT
         b.id, b.code, b.name,
@@ -186,7 +186,7 @@ export function computeExecutiveDashboard(filter: ScopeFilter) {
     )
     .all(...conScope.params);
 
-  const productPerformance = db
+  const productPerformance = await db
     .prepare(
       `SELECT
         p.id, p.code, p.name, p.category,
@@ -199,12 +199,12 @@ export function computeExecutiveDashboard(filter: ScopeFilter) {
     )
     .all(...invScope.params);
 
-  const pendingApprovals = db
+  const pendingApprovals = (await db
     .prepare(
       `SELECT COUNT(*) AS cnt FROM approval_requests
        WHERE status = 'Pending Approval' AND company_id IN (${filter.companyIds.map(() => '?').join(',') || "''"})`
     )
-    .get(...filter.companyIds) as { cnt: number };
+    .get(...filter.companyIds)) as { cnt: number };
 
   const fulfilmentPct = safePercentage(conAgg.delivered_qty_mt, conAgg.contract_qty_mt);
   const targetAchievementPct = safePercentage(invAgg.sales_value_inr, tgtAgg.target_value_inr);

@@ -1,8 +1,4 @@
 import assert from 'node:assert/strict';
-import fs from 'node:fs';
-import os from 'node:os';
-import path from 'node:path';
-
 import {
   computeTaxInvoiceMaterialValuation,
   convertUomQuantity,
@@ -13,10 +9,7 @@ import {
   resolveTaxInvoiceRateBasis,
   tryConvertUomQuantity,
 } from '../src/shared/uomCalculations.ts';
-import { closeDb, getDb } from '../src/server/db/connection.ts';
 import { formatGeminiFallbackReason } from '../src/server/services/copilotErrorFormatter.ts';
-import { initializeSchema } from '../src/server/db/schema.ts';
-import { seedEnterpriseDatabase } from '../src/server/db/seed.ts';
 
 let passed = 0;
 function test(name: string, fn: () => void) {
@@ -182,27 +175,7 @@ test('Rate basis normalization handles case and variant inputs', () => {
   assert.equal(normalizeRateBasis(undefined), 'Auto');
 });
 
-test('SQLite schema migrations provision rate_basis and rate_uom columns cleanly', () => {
-  const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'velora-uom-test-'));
-  process.env.VELORA_SQLITE_PATH = path.join(tmpDir, 'uom_test.db');
-  process.env.VELORA_SEED_DEMO_DATA = 'true';
-  try {
-    initializeSchema();
-    seedEnterpriseDatabase();
-    const db = getDb();
-    const custCols = (db.prepare(`PRAGMA table_info(customers)`).all() as Array<{ name: string }>).map((c) => c.name);
-    const invCols = (db.prepare(`PRAGMA table_info(sales_invoices)`).all() as Array<{ name: string }>).map((c) => c.name);
-    const profCols = (db.prepare(`PRAGMA table_info(proforma_invoices)`).all() as Array<{ name: string }>).map((c) => c.name);
 
-    assert.ok(custCols.includes('rate_basis'));
-    assert.ok(invCols.includes('rate_basis'));
-    assert.ok(invCols.includes('rate_uom'));
-    assert.ok(profCols.includes('rate_basis'));
-  } finally {
-    closeDb();
-    fs.rmSync(tmpDir, { recursive: true, force: true });
-  }
-});
 
 test('Copilot fallback formatter turns nested Google RPC SERVICE_DISABLED JSON into concise text', () => {
   const nestedErr = new Error(

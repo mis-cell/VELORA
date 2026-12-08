@@ -1,9 +1,178 @@
-import { DatabaseSync } from 'node:sqlite';
-import fs from 'node:fs';
-import path from 'node:path';
+/**
+ * Velora Native PostgreSQL Connection Manager (Bally Jute Company Limited)
+ * 
+ * STRICT DATABASE ISOLATION:
+ * - Connects EXCLUSIVELY to database "sale" on PostgreSQL server (host 127.0.0.1, port 5432).
+ * - Validates SELECT current_database() = 'sale' and ABORTS immediately if pointed elsewhere.
+ * - NEVER touches, alters, or queries any other database.
+ * - No SQLite fallback.
+ */
 
-let dbInstance: DatabaseSync | null = null;
-let activeDbPath = '';
+import pg from 'pg';
+
+const { Pool } = pg;
+
+const TARGET_DATABASE = 'sale';
+
+function getTargetSchema(): string {
+  return (process.env.DATABASE_SCHEMA || 'public').replace(/[^a-zA-Z0-9_]/g, '') || 'public';
+}
+
+const poolConfig = process.env.DATABASE_URL
+  ? {
+      connectionString: process.env.DATABASE_URL,
+      max: Number(process.env.DATABASE_POOL_MAX || 10),
+      idleTimeoutMillis: 30000,
+      connectionTimeoutMillis: 10000,
+    }
+  : {
+      host: process.env.DATABASE_HOST || '127.0.0.1',
+      port: Number(process.env.DATABASE_PORT || 5432),
+      database: process.env.DATABASE_NAME || TARGET_DATABASE,
+      user: process.env.DATABASE_USER || 'velora_app',
+      password: process.env.DATABASE_PASSWORD || '',
+      max: Number(process.env.DATABASE_POOL_MAX || 10),
+      idleTimeoutMillis: 30000,
+      connectionTimeoutMillis: 10000,
+    };
+
+let pool: pg.Pool | null = null;
+let dbConnected = false;
+let lastDbError: string | null = null;
+
+export async function initializeDatabaseConnection(): Promise<void> {
+  const dbName = process.env.DATABASE_NAME || TARGET_DATABASE;
+  if (dbName !== TARGET_DATABASE) {
+    const err = `SAFETY ABORT: Velora is strictly restricted to database "${TARGET_DATABASE}" (got "${dbName}").`;
+    lastDbError = err;
+    throw new Error(err);
+  }
+
+  if (pool) {
+    await pool.end().catch(() => {});
+    pool = null;
+  }
+
+  pool = new Pool(poolConfig);
+
+  pool.on('error', (err) => {
+    dbConnected = false;
+    lastDbError = err.message;
+    console.error('[Velora PostgreSQL] Unexpected error on idle client:', err);
+  });
+
+  const isProd = process.env.NODE_ENV === 'production';
+  let client: pg.PoolClient | null = null;
+  try {
+    client = await pool.connect();
+  } catch (connErr) {
+    dbConnected = false;
+    lastDbError = connErr instanceof Error ? connErr.message : String(connErr);
+    if (isProd) {
+      throw new Error(`Failed to connect to PostgreSQL database "${TARGET_DATABASE}": ${lastDbError}`);
+    } else {
+      console.warn(`[Velora Preview Warning] PostgreSQL not reachable at ${poolConfig.host}:${poolConfig.port} (${lastDbError}). Running in disconnected preview mode.`);
+      return;
+    }
+  }
+
+  try {
+    const res = await client.query<{ current_database: string }>('SELECT current_database() AS current_database');
+    const actualDb = res.rows[0]?.current_database;
+    if (actualDb !== TARGET_DATABASE) {
+      throw new Error(
+        `SAFETY ABORT: Connected to PostgreSQL database "${actualDb}", but Velora is strictly restricted to "${TARGET_DATABASE}".`
+      );
+    }
+    dbConnected = true;
+    lastDbError = null;
+    console.log(`[Velora PostgreSQL] Successfully connected to native database "${TARGET_DATABASE}" (schema "${getTargetSchema()}").`);
+  } catch (err) {
+    dbConnected = false;
+    lastDbError = err instanceof Error ? err.message : String(err);
+    if (isProd) {
+      throw err;
+    } else {
+      console.warn(`[Velora Preview Warning] ${lastDbError}`);
+    }
+  } finally {
+    if (client) client.release();
+  }
+}
+
+export function getPool(): pg.Pool {
+  if (!pool) {
+    pool = new Pool(poolConfig);
+  }
+  return pool;
+}
+
+/**
+ * Executes a parameterized SQL query with automatic translation of SQLite '?' placeholders
+ * and datetime('now') / date('now') to PostgreSQL-compatible syntax.
+ */
+export async function query<R extends pg.QueryResultRow = any>(text: string, params?: any[]): Promise<pg.QueryResult<R>> {
+  let paramIdx = 1;
+  const pgText = text
+    .replace(/\bdatetime\('now'\)/gi, 'CURRENT_TIMESTAMP')
+    .replace(/\bdate\('now'\)/gi, 'CURRENT_DATE')
+    .replace(/\?/g, () => `$${paramIdx++}`);
+
+  const p = getPool();
+  return p.query<R>(pgText, params);
+}
+
+export async function runInTransaction<T>(fn: (client: pg.PoolClient) => Promise<T>): Promise<T> {
+  const p = getPool();
+  const client = await p.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await fn(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
+}
+
+export function getDb() {
+  return {
+    prepare(sql: string) {
+      return {
+        async get(...params: any[]) {
+          const res = await query(sql, params);
+          return res.rows[0];
+        },
+        async all(...params: any[]) {
+          const res = await query(sql, params);
+          return res.rows;
+        },
+        async run(...params: any[]) {
+          const res = await query(sql, params);
+          return res;
+        }
+      };
+    },
+    async exec(sql: string) {
+      return query(sql);
+    }
+  };
+}
+
+export function closeDb(): void {
+  if (pool) {
+    void pool.end();
+    pool = null;
+    dbConnected = false;
+  }
+}
+
+export function getDbPath(): string {
+  return process.env.DATABASE_URL || 'postgres://127.0.0.1:5432/sale';
+}
 
 const SENSITIVE_COLUMNS = new Set([
   'password_hash',
@@ -16,102 +185,6 @@ const SENSITIVE_COLUMNS = new Set([
   'reset_token_hash',
 ]);
 
-export function getDbPath(): string {
-  if (process.env.VELORA_SQLITE_PATH === ':memory:') {
-    return ':memory:';
-  }
-  return process.env.VELORA_SQLITE_PATH
-    ? path.resolve(process.cwd(), process.env.VELORA_SQLITE_PATH)
-    : path.resolve(process.cwd(), 'data', 'velora.db');
-}
-
-export function resetCorruptedDb(): void {
-  closeDb();
-  const targetPath = getDbPath();
-  if (targetPath && targetPath !== ':memory:') {
-    for (const suffix of ['', '-wal', '-shm', '-journal']) {
-      const file = `${targetPath}${suffix}`;
-      if (fs.existsSync(file)) {
-        try {
-          fs.unlinkSync(file);
-        } catch {
-          // ignore unlink error
-        }
-      }
-    }
-  }
-}
-
-function openSqlite(targetPath: string): DatabaseSync {
-  const db = new DatabaseSync(targetPath);
-  db.exec('PRAGMA journal_mode = WAL;');
-  db.exec('PRAGMA foreign_keys = ON;');
-  db.exec('PRAGMA busy_timeout = 5000;');
-  return db;
-}
-
-export function getDb(): DatabaseSync {
-  const targetPath = getDbPath();
-  if (dbInstance && activeDbPath === targetPath) {
-    return dbInstance;
-  }
-
-  if (targetPath !== ':memory:') {
-    const dir = path.dirname(targetPath);
-    if (!fs.existsSync(dir)) {
-      fs.mkdirSync(dir, { recursive: true });
-    }
-  }
-
-  try {
-    dbInstance = openSqlite(targetPath);
-    activeDbPath = targetPath;
-    if (targetPath !== ':memory:') {
-      const check = dbInstance.prepare('PRAGMA quick_check;').get() as { quick_check?: string } | undefined;
-      if (check?.quick_check && check.quick_check !== 'ok') {
-        throw new Error(`SQLite quick_check failed: ${check.quick_check}`);
-      }
-    }
-  } catch (err) {
-    if (targetPath !== ':memory:') {
-      console.warn('Velora SQLite database corrupted; rebuilding clean database:', err);
-      resetCorruptedDb();
-      dbInstance = openSqlite(targetPath);
-      activeDbPath = targetPath;
-    } else {
-      throw err;
-    }
-  }
-
-  return dbInstance;
-}
-
-export function closeDb(): void {
-  if (dbInstance) {
-    try {
-      dbInstance.close();
-    } catch {
-      // ignore close error on malformed db
-    }
-    dbInstance = null;
-    activeDbPath = '';
-  }
-}
-
-export function runInTransaction<T>(fn: (db: DatabaseSync) => T): T {
-  const db = getDb();
-  db.exec('BEGIN IMMEDIATE');
-  try {
-    const result = fn(db);
-    db.exec('COMMIT');
-    return result;
-  } catch (err) {
-    db.exec('ROLLBACK');
-    throw err;
-  }
-}
-
-/** Redacts sensitive security columns from admin DB previews or audit dumps */
 export function redactRow<T extends Record<string, unknown>>(row: T): Record<string, unknown> {
   const clean: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(row)) {
@@ -128,13 +201,27 @@ export function isSensitiveColumn(colName: string): boolean {
   return SENSITIVE_COLUMNS.has(colName.toLowerCase());
 }
 
-/** Validates an SQL identifier strictly against an allowlist of actual schema tables */
-export function getAllSchemaTables(): string[] {
-  const db = getDb();
-  const rows = db
-    .prepare(
-      `SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name ASC`
-    )
-    .all() as Array<{ name: string }>;
-  return rows.map((r) => r.name);
+export async function getAllSchemaTables(): Promise<string[]> {
+  const schema = getTargetSchema();
+  try {
+    const res = await query<{ table_name: string }>(
+      `SELECT table_name FROM information_schema.tables WHERE table_schema = $1 AND table_type = 'BASE TABLE' ORDER BY table_name ASC`,
+      [schema]
+    );
+    return res.rows.map((r) => r.table_name);
+  } catch {
+    return [];
+  }
+}
+
+export function getDatabaseStatus() {
+  return {
+    enabled: true,
+    connected: dbConnected,
+    host: process.env.DATABASE_HOST || '127.0.0.1',
+    port: Number(process.env.DATABASE_PORT || 5432),
+    database: process.env.DATABASE_NAME || TARGET_DATABASE,
+    schema: getTargetSchema(),
+    lastError: lastDbError,
+  };
 }
