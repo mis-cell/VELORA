@@ -1,59 +1,267 @@
 /**
  * Velora Native PostgreSQL Connection Manager (Bally Jute Company Limited)
- * 
+ *
  * STRICT DATABASE ISOLATION:
- * - Connects EXCLUSIVELY to database "sale" on PostgreSQL server (host 127.0.0.1, port 5432).
- * - Validates SELECT current_database() = 'sale' and ABORTS immediately if pointed elsewhere.
- * - NEVER touches, alters, or queries any other database.
- * - No SQLite fallback.
+ * - Connects EXCLUSIVELY to database "sale" (schema "public") on PostgreSQL server (127.0.0.1:5432).
+ * - Validates connection parameters before connecting and rejects conflicting DATABASE_URL configs.
+ * - Validates SELECT current_database(), current_user, current_schema() after connecting.
+ * - Never falls back to SQLite or simulates fake database success.
+ * - In NODE_ENV=test, requires an explicit isolated test database (never "sale").
  */
 
 import pg from 'pg';
 
 const { Pool } = pg;
 
-const TARGET_DATABASE = 'sale';
+export type SqlParam = string | number | boolean | Date | string[] | null;
 
-function getTargetSchema(): string {
-  return (process.env.DATABASE_SCHEMA || 'public').replace(/[^a-zA-Z0-9_]/g, '') || 'public';
+export const PRODUCTION_DATABASE = 'sale';
+export const PRODUCTION_SCHEMA = 'public';
+export const PRODUCTION_USER = 'velora_app';
+
+export class DatabaseUnavailableError extends Error {
+  readonly statusCode = 503;
+  readonly code = 'DB_UNAVAILABLE';
+
+  constructor(message = 'PostgreSQL database is unavailable.') {
+    super(message);
+    this.name = 'DatabaseUnavailableError';
+  }
 }
 
-const poolConfig = process.env.DATABASE_URL
-  ? {
-      connectionString: process.env.DATABASE_URL,
-      max: Number(process.env.DATABASE_POOL_MAX || 10),
-      idleTimeoutMillis: 30000,
-      connectionTimeoutMillis: 10000,
-    }
-  : {
-      host: process.env.DATABASE_HOST || '127.0.0.1',
-      port: Number(process.env.DATABASE_PORT || 5432),
-      database: process.env.DATABASE_NAME || TARGET_DATABASE,
-      user: process.env.DATABASE_USER || 'velora_app',
-      password: process.env.DATABASE_PASSWORD || '',
-      max: Number(process.env.DATABASE_POOL_MAX || 10),
-      idleTimeoutMillis: 30000,
-      connectionTimeoutMillis: 10000,
-    };
+export interface PgColumnInfo {
+  name: string;
+  type: string;
+  notnull: boolean;
+  dflt_value: string | null;
+  pk: number;
+}
+
+interface ValidatedPoolConfig {
+  poolConfig: pg.PoolConfig;
+  expectedDatabase: string;
+  expectedSchema: string;
+  expectedUser: string | null;
+  hostDisplay: string;
+  portDisplay: number;
+}
 
 let pool: pg.Pool | null = null;
 let dbConnected = false;
 let lastDbError: string | null = null;
+let activeTargetDatabase = PRODUCTION_DATABASE;
+let activeTargetSchema = PRODUCTION_SCHEMA;
+let activeHost = '127.0.0.1';
+let activePort = 5432;
+let cachedSchemaTables: string[] = [];
+let cachedTableMap = new Map<string, string>();
+let cachedColumnMap = new Map<string, PgColumnInfo[]>();
+
+export function getTargetSchema(): string {
+  const raw = (process.env.DATABASE_SCHEMA || PRODUCTION_SCHEMA).trim();
+  if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(raw)) {
+    throw new Error(`SAFETY ABORT: Invalid DATABASE_SCHEMA "${raw}".`);
+  }
+  return raw;
+}
+
+export function validateConnectionConfig(): ValidatedPoolConfig {
+  const isProd = process.env.NODE_ENV === 'production';
+  const isTest = process.env.NODE_ENV === 'test';
+  const schema = getTargetSchema();
+  const maxPool = Math.max(1, Number(process.env.DATABASE_POOL_MAX || 10));
+
+  if (!isTest && schema !== PRODUCTION_SCHEMA) {
+    throw new Error(`SAFETY ABORT: Velora requires DATABASE_SCHEMA="${PRODUCTION_SCHEMA}" (got "${schema}").`);
+  }
+
+  if (isTest) {
+    const testUrl = (process.env.VELORA_TEST_DATABASE_URL || '').trim();
+    const testDbName = (process.env.VELORA_TEST_DATABASE || '').trim();
+    if (!testUrl && !testDbName) {
+      throw new DatabaseUnavailableError(
+        'Isolated PostgreSQL test environment not configured (set VELORA_TEST_DATABASE_URL or VELORA_TEST_DATABASE). Production database "sale" is never used for tests.'
+      );
+    }
+    if (testUrl) {
+      const parsed = new URL(testUrl);
+      const urlDb = decodeURIComponent(parsed.pathname.replace(/^\//, ''));
+      if (!urlDb || urlDb === PRODUCTION_DATABASE) {
+        throw new Error(`SAFETY ABORT: Automated tests must NEVER connect to production database "${PRODUCTION_DATABASE}".`);
+      }
+      return {
+        poolConfig: {
+          connectionString: testUrl,
+          max: maxPool,
+          idleTimeoutMillis: 30000,
+          connectionTimeoutMillis: 10000,
+        },
+        expectedDatabase: urlDb,
+        expectedSchema: schema,
+        expectedUser: parsed.username ? decodeURIComponent(parsed.username) : null,
+        hostDisplay: parsed.hostname || '127.0.0.1',
+        portDisplay: parsed.port ? Number(parsed.port) : 5432,
+      };
+    }
+    if (testDbName === PRODUCTION_DATABASE) {
+      throw new Error(`SAFETY ABORT: Automated tests must NEVER connect to production database "${PRODUCTION_DATABASE}".`);
+    }
+    const host = (process.env.DATABASE_HOST || '127.0.0.1').trim();
+    const port = Number(process.env.DATABASE_PORT || 5432);
+    const user = (process.env.VELORA_TEST_USER || process.env.DATABASE_USER || 'postgres').trim();
+    const password = process.env.VELORA_TEST_PASSWORD ?? process.env.DATABASE_PASSWORD ?? '';
+    return {
+      poolConfig: {
+        host,
+        port,
+        database: testDbName,
+        user,
+        password,
+        max: maxPool,
+        idleTimeoutMillis: 30000,
+        connectionTimeoutMillis: 10000,
+      },
+      expectedDatabase: testDbName,
+      expectedSchema: schema,
+      expectedUser: user,
+      hostDisplay: host,
+      portDisplay: port,
+    };
+  }
+
+  const envHost = process.env.DATABASE_HOST?.trim();
+  const envPort = process.env.DATABASE_PORT?.trim();
+  const envDb = process.env.DATABASE_NAME?.trim();
+  const envUser = process.env.DATABASE_USER?.trim();
+  const envPassword = process.env.DATABASE_PASSWORD;
+  const rawUrl = process.env.DATABASE_URL?.trim();
+
+  if (envDb && envDb !== PRODUCTION_DATABASE) {
+    throw new Error(`SAFETY ABORT: Velora is strictly restricted to database "${PRODUCTION_DATABASE}" (got DATABASE_NAME="${envDb}").`);
+  }
+
+  if (rawUrl) {
+    let parsed: URL;
+    try {
+      parsed = new URL(rawUrl);
+    } catch {
+      throw new Error('SAFETY ABORT: Invalid DATABASE_URL format.');
+    }
+    if (!['postgres:', 'postgresql:'].includes(parsed.protocol)) {
+      throw new Error(`SAFETY ABORT: Unsupported DATABASE_URL protocol "${parsed.protocol}".`);
+    }
+    const urlDb = decodeURIComponent(parsed.pathname.replace(/^\//, ''));
+    if (urlDb !== PRODUCTION_DATABASE) {
+      throw new Error(`SAFETY ABORT: DATABASE_URL must target database "${PRODUCTION_DATABASE}" (got "${urlDb || '<empty>'}").`);
+    }
+    const urlHost = parsed.hostname;
+    const urlPort = parsed.port ? Number(parsed.port) : 5432;
+    const urlUser = parsed.username ? decodeURIComponent(parsed.username) : '';
+
+    if (envHost && urlHost && urlHost !== envHost) {
+      throw new Error(`SAFETY ABORT: Conflicting DATABASE_URL host ("${urlHost}") and DATABASE_HOST ("${envHost}").`);
+    }
+    if (envPort && Number(envPort) !== urlPort) {
+      throw new Error(`SAFETY ABORT: Conflicting DATABASE_URL port (${urlPort}) and DATABASE_PORT (${envPort}).`);
+    }
+    if (envUser && urlUser && urlUser !== envUser) {
+      throw new Error(`SAFETY ABORT: Conflicting DATABASE_URL user ("${urlUser}") and DATABASE_USER ("${envUser}").`);
+    }
+    const urlSchema = parsed.searchParams.get('schema');
+    if (urlSchema && urlSchema !== schema) {
+      throw new Error(`SAFETY ABORT: Conflicting DATABASE_URL schema ("${urlSchema}") and DATABASE_SCHEMA ("${schema}").`);
+    }
+    if (isProd) {
+      if (!['127.0.0.1', 'localhost'].includes(urlHost)) {
+        throw new Error(`SAFETY ABORT: Production PostgreSQL host must be 127.0.0.1 (got "${urlHost}").`);
+      }
+      if (urlPort !== 5432) {
+        throw new Error(`SAFETY ABORT: Production PostgreSQL port must be 5432 (got ${urlPort}).`);
+      }
+      if (urlUser && urlUser !== PRODUCTION_USER) {
+        throw new Error(`SAFETY ABORT: Production PostgreSQL user must be "${PRODUCTION_USER}" (got "${urlUser}").`);
+      }
+      if (!parsed.password && !envPassword) {
+        throw new Error('SAFETY ABORT: Production DATABASE_PASSWORD is required.');
+      }
+    }
+
+    return {
+      poolConfig: {
+        connectionString: rawUrl,
+        max: maxPool,
+        idleTimeoutMillis: 30000,
+        connectionTimeoutMillis: 10000,
+      },
+      expectedDatabase: PRODUCTION_DATABASE,
+      expectedSchema: schema,
+      expectedUser: urlUser || envUser || (isProd ? PRODUCTION_USER : null),
+      hostDisplay: urlHost || '127.0.0.1',
+      portDisplay: urlPort,
+    };
+  }
+
+  const host = envHost || '127.0.0.1';
+  const port = envPort ? Number(envPort) : 5432;
+  const user = envUser || PRODUCTION_USER;
+  const password = envPassword ?? '';
+
+  if (!Number.isInteger(port) || port <= 0) {
+    throw new Error(`SAFETY ABORT: Invalid DATABASE_PORT "${envPort}".`);
+  }
+
+  if (isProd) {
+    if (!['127.0.0.1', 'localhost'].includes(host)) {
+      throw new Error(`SAFETY ABORT: Production PostgreSQL host must be 127.0.0.1 (got "${host}").`);
+    }
+    if (port !== 5432) {
+      throw new Error(`SAFETY ABORT: Production PostgreSQL port must be 5432 (got ${port}).`);
+    }
+    if (user !== PRODUCTION_USER) {
+      throw new Error(`SAFETY ABORT: Production PostgreSQL user must be "${PRODUCTION_USER}" (got "${user}").`);
+    }
+    if (!password) {
+      throw new Error('SAFETY ABORT: DATABASE_PASSWORD environment variable is required in production.');
+    }
+  }
+
+  return {
+    poolConfig: {
+      host,
+      port,
+      database: PRODUCTION_DATABASE,
+      user,
+      password,
+      max: maxPool,
+      idleTimeoutMillis: 30000,
+      connectionTimeoutMillis: 10000,
+    },
+    expectedDatabase: PRODUCTION_DATABASE,
+    expectedSchema: schema,
+    expectedUser: user,
+    hostDisplay: host,
+    portDisplay: port,
+  };
+}
 
 export async function initializeDatabaseConnection(): Promise<void> {
-  const dbName = process.env.DATABASE_NAME || TARGET_DATABASE;
-  if (dbName !== TARGET_DATABASE) {
-    const err = `SAFETY ABORT: Velora is strictly restricted to database "${TARGET_DATABASE}" (got "${dbName}").`;
-    lastDbError = err;
-    throw new Error(err);
-  }
+  const validated = validateConnectionConfig();
+  activeTargetDatabase = validated.expectedDatabase;
+  activeTargetSchema = validated.expectedSchema;
+  activeHost = validated.hostDisplay;
+  activePort = validated.portDisplay;
 
   if (pool) {
     await pool.end().catch(() => {});
     pool = null;
   }
 
-  pool = new Pool(poolConfig);
+  dbConnected = false;
+  cachedSchemaTables = [];
+  cachedTableMap = new Map();
+  cachedColumnMap = new Map();
+
+  pool = new Pool(validated.poolConfig);
 
   pool.on('error', (err) => {
     dbConnected = false;
@@ -69,68 +277,75 @@ export async function initializeDatabaseConnection(): Promise<void> {
     dbConnected = false;
     lastDbError = connErr instanceof Error ? connErr.message : String(connErr);
     if (isProd) {
-      throw new Error(`Failed to connect to PostgreSQL database "${TARGET_DATABASE}": ${lastDbError}`);
-    } else {
-      console.warn(`[Velora Preview Warning] PostgreSQL not reachable at ${poolConfig.host}:${poolConfig.port} (${lastDbError}). Running in disconnected preview mode.`);
-      return;
+      throw new Error(`Failed to connect to PostgreSQL database "${validated.expectedDatabase}": ${lastDbError}`);
     }
+    console.warn(
+      `[Velora Preview Warning] PostgreSQL not reachable at ${validated.hostDisplay}:${validated.portDisplay} (${lastDbError}). Running in disconnected preview mode (HTTP 503 for DB operations).`
+    );
+    return;
   }
 
   try {
-    const res = await client.query<{ current_database: string }>('SELECT current_database() AS current_database');
-    const actualDb = res.rows[0]?.current_database;
-    if (actualDb !== TARGET_DATABASE) {
+    const res = await client.query<{
+      current_database: string;
+      current_user: string;
+      current_schema: string;
+    }>('SELECT current_database() AS current_database, current_user AS current_user, current_schema() AS current_schema');
+
+    const row = res.rows[0];
+    if (!row || row.current_database !== validated.expectedDatabase) {
       throw new Error(
-        `SAFETY ABORT: Connected to PostgreSQL database "${actualDb}", but Velora is strictly restricted to "${TARGET_DATABASE}".`
+        `SAFETY ABORT: Connected to PostgreSQL database "${row?.current_database}", expected "${validated.expectedDatabase}".`
       );
     }
+    if (validated.expectedUser && row.current_user !== validated.expectedUser) {
+      throw new Error(
+        `SAFETY ABORT: Connected as PostgreSQL user "${row.current_user}", expected "${validated.expectedUser}".`
+      );
+    }
+    if (row.current_schema !== validated.expectedSchema) {
+      throw new Error(
+        `SAFETY ABORT: Active PostgreSQL schema is "${row.current_schema}", expected "${validated.expectedSchema}".`
+      );
+    }
+
     dbConnected = true;
     lastDbError = null;
-    await refreshSchemaTables();
-    console.log(`[Velora PostgreSQL] Successfully connected to native database "${TARGET_DATABASE}" (schema "${getTargetSchema()}").`);
+    await refreshSchemaMetadata(client);
+    console.log(
+      `[Velora PostgreSQL] Connected to "${row.current_database}" as "${row.current_user}" (schema "${row.current_schema}", ${cachedSchemaTables.length} tables).`
+    );
   } catch (err) {
     dbConnected = false;
     lastDbError = err instanceof Error ? err.message : String(err);
+    await pool.end().catch(() => {});
+    pool = null;
     if (isProd) {
       throw err;
-    } else {
-      console.warn(`[Velora Preview Warning] ${lastDbError}`);
     }
+    console.warn(`[Velora Preview Warning] ${lastDbError}`);
   } finally {
     if (client) client.release();
   }
 }
 
+export function isDatabaseConnected(): boolean {
+  return Boolean(pool && dbConnected);
+}
+
 export function getPool(): pg.Pool {
-  if (!pool) {
-    pool = new Pool(poolConfig);
+  if (!pool || !dbConnected) {
+    throw new DatabaseUnavailableError(lastDbError || `PostgreSQL database "${activeTargetDatabase}" is not connected.`);
   }
   return pool;
 }
 
-/**
- * Executes a parameterized SQL query with automatic translation of SQLite '?' placeholders
- * and datetime('now') / date('now') to PostgreSQL-compatible syntax.
- */
-export async function query<R extends pg.QueryResultRow = any>(text: string, params?: any[]): Promise<pg.QueryResult<R>> {
-  let paramIdx = 1;
-  const pgText = text
-    .replace(/\bdatetime\('now'\)/gi, 'CURRENT_TIMESTAMP')
-    .replace(/\bdate\('now'\)/gi, 'CURRENT_DATE')
-    .replace(/\?/g, () => `$${paramIdx++}`);
-
+export async function query<R extends pg.QueryResultRow = pg.QueryResultRow>(
+  text: string,
+  params?: SqlParam[]
+): Promise<pg.QueryResult<R>> {
   const p = getPool();
-  return p.query<R>(pgText, params);
-}
-
-export async function txQuery<R extends pg.QueryResultRow = any>(client: pg.PoolClient, text: string, params?: any[]): Promise<pg.QueryResult<R>> {
-  let paramIdx = 1;
-  const pgText = text
-    .replace(/\bdatetime\('now'\)/gi, 'CURRENT_TIMESTAMP')
-    .replace(/\bdate\('now'\)/gi, 'CURRENT_DATE')
-    .replace(/\?/g, () => `$${paramIdx++}`);
-
-  return client.query<R>(pgText, params);
+  return p.query<R>(text, params);
 }
 
 export async function runInTransaction<T>(fn: (client: pg.PoolClient) => Promise<T>): Promise<T> {
@@ -149,16 +364,13 @@ export async function runInTransaction<T>(fn: (client: pg.PoolClient) => Promise
   }
 }
 
-export function closeDb(): void {
+export async function closeDb(): Promise<void> {
+  dbConnected = false;
   if (pool) {
-    void pool.end();
+    const closing = pool;
     pool = null;
-    dbConnected = false;
+    await closing.end().catch(() => {});
   }
-}
-
-export function getDbPath(): string {
-  return process.env.DATABASE_URL || 'postgres://127.0.0.1:5432/sale';
 }
 
 const SENSITIVE_COLUMNS = new Set([
@@ -188,43 +400,105 @@ export function isSensitiveColumn(colName: string): boolean {
   return SENSITIVE_COLUMNS.has(colName.toLowerCase());
 }
 
-let cachedSchemaTables: string[] = [
-  'users', 'roles', 'departments', 'companies', 'mills', 'financial_years',
-  'user_sessions', 'user_permissions', 'role_permissions', 'user_company_access',
-  'user_mill_access', 'user_preferences', 'permission_change_logs', 'audit_logs',
-  'backup_history', 'application_settings', 'sales_contracts', 'sales_orders',
-  'sales_invoices', 'customers', 'products', 'opportunities', 'approval_requests',
-  'login_attempts', 'dispatches', 'packing_master', 'transporters', 'pdlsc_records',
-  'pcsos', 'qc_reports', 'inventory_stock', 'mill_production'
-];
-
-export async function refreshSchemaTables(): Promise<void> {
-  const schema = getTargetSchema();
-  try {
-    const res = await query<{ table_name: string }>(
-      `SELECT table_name FROM information_schema.tables WHERE table_schema = $1 AND table_type = 'BASE TABLE' ORDER BY table_name ASC`,
-      [schema]
-    );
-    if (res.rows && res.rows.length > 0) {
-      cachedSchemaTables = res.rows.map((r) => r.table_name);
-    }
-  } catch {
-    // Keep fallback list
+export async function refreshSchemaMetadata(client?: pg.PoolClient): Promise<void> {
+  const schema = activeTargetSchema;
+  const exec = client ? client : getPool();
+  const res = await exec.query<{ table_name: string }>(
+    `SELECT table_name
+     FROM information_schema.tables
+     WHERE table_schema = $1 AND table_type = 'BASE TABLE'
+     ORDER BY table_name ASC`,
+    [schema]
+  );
+  const tables = res.rows.map((r) => r.table_name);
+  cachedSchemaTables = tables;
+  const map = new Map<string, string>();
+  for (const t of tables) {
+    map.set(t.toLowerCase(), t);
   }
+  cachedTableMap = map;
+  cachedColumnMap = new Map();
 }
 
 export function getAllSchemaTables(): string[] {
-  return cachedSchemaTables;
+  return [...cachedSchemaTables];
+}
+
+/**
+ * Resolves the exact PostgreSQL table identifier (preserving quoted mixed-case names like "Packing_Master" if present).
+ */
+export function resolveActualTableName(requestedName: string): string | null {
+  if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(requestedName)) return null;
+  if (cachedSchemaTables.includes(requestedName)) return requestedName;
+  const caseMatch = cachedTableMap.get(requestedName.toLowerCase());
+  return caseMatch || null;
+}
+
+export function quoteIdentifier(ident: string): string {
+  if (!/^[a-zA-Z_][a-zA-Z0-9_]*$/.test(ident)) {
+    throw new Error(`Invalid SQL identifier: "${ident}"`);
+  }
+  return `"${ident}"`;
+}
+
+export function resolveQuotedTable(requestedName: string): string {
+  const actual = resolveActualTableName(requestedName);
+  if (actual) return quoteIdentifier(actual);
+  return quoteIdentifier(requestedName);
+}
+
+export async function getTableColumns(tableName: string, client?: pg.PoolClient): Promise<PgColumnInfo[]> {
+  const actualName = resolveActualTableName(tableName) || tableName;
+  const cached = cachedColumnMap.get(actualName);
+  if (cached) return cached;
+
+  const exec = client ? client : getPool();
+  const res = await exec.query<{
+    name: string;
+    type: string;
+    notnull: boolean;
+    dflt_value: string | null;
+    pk: number;
+  }>(
+    `SELECT
+       c.column_name AS name,
+       c.data_type AS type,
+       (c.is_nullable = 'NO') AS notnull,
+       c.column_default AS dflt_value,
+       COALESCE(kcu.ordinal_position, 0)::int AS pk
+     FROM information_schema.columns c
+     LEFT JOIN information_schema.table_constraints tc
+       ON tc.table_schema = c.table_schema
+       AND tc.table_name = c.table_name
+       AND tc.constraint_type = 'PRIMARY KEY'
+     LEFT JOIN information_schema.key_column_usage kcu
+       ON kcu.constraint_schema = tc.constraint_schema
+       AND kcu.constraint_name = tc.constraint_name
+       AND kcu.table_name = tc.table_name
+       AND kcu.column_name = c.column_name
+     WHERE c.table_schema = $1 AND c.table_name = $2
+     ORDER BY c.ordinal_position ASC`,
+    [activeTargetSchema, actualName]
+  );
+
+  cachedColumnMap.set(actualName, res.rows);
+  return res.rows;
+}
+
+export async function getTableColumnNames(tableName: string, client?: pg.PoolClient): Promise<string[]> {
+  const cols = await getTableColumns(tableName, client);
+  return cols.map((c) => c.name);
 }
 
 export function getDatabaseStatus() {
   return {
     enabled: true,
     connected: dbConnected,
-    host: process.env.DATABASE_HOST || '127.0.0.1',
-    port: Number(process.env.DATABASE_PORT || 5432),
-    database: process.env.DATABASE_NAME || TARGET_DATABASE,
-    schema: getTargetSchema(),
+    host: activeHost,
+    port: activePort,
+    database: activeTargetDatabase,
+    schema: activeTargetSchema,
+    tableCount: cachedSchemaTables.length,
     lastError: lastDbError,
   };
 }

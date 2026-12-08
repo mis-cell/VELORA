@@ -6,21 +6,22 @@
 # =============================================================================
 set -euo pipefail
 
-APP_DIR="/opt/velora"
+APP_DIR="/home/ubuntu/VELORA"
 SERVICE_NAME="velora"
 BACKUP_DIR="/var/backups/velora"
 
 echo "[Velora] Installing Bally Jute Company Limited ERP into ${APP_DIR} (Port 3011)..."
 
-# 1. Create isolated system user if it does not already exist
-if ! id -u velora >/dev/null 2>&1; then
-  sudo useradd --system --home-dir "$APP_DIR" --shell /usr/sbin/nologin velora
+# 1. Ensure ubuntu service user exists (never alters PostgreSQL roles or other services)
+if ! id -u ubuntu >/dev/null 2>&1; then
+  echo "ERROR: Expected system user 'ubuntu' does not exist." >&2
+  exit 1
 fi
 
 # 2. Ensure directories exist
 sudo mkdir -p "$APP_DIR" "$APP_DIR/data" "$BACKUP_DIR"
 
-# 3. Copy source files into /opt/velora if running from another clone folder
+# 3. Copy source files into /home/ubuntu/VELORA if running from another clone folder
 CURRENT_DIR="$(pwd)"
 if [[ "$CURRENT_DIR" != "$APP_DIR" ]]; then
   sudo cp -a . "$APP_DIR/"
@@ -30,12 +31,12 @@ cd "$APP_DIR"
 
 # 4. Install dependencies & build production frontend bundle
 echo "[Velora] Installing Node.js dependencies..."
-sudo npm install --no-audit --no-fund
+sudo -u ubuntu npm install --no-audit --no-fund
 echo "[Velora] Building production frontend bundle..."
-sudo npm run build
+sudo -u ubuntu npm run build
 
 # 5. Set safe ownership exclusively for Velora directories
-sudo chown -R velora:velora "$APP_DIR" "$BACKUP_DIR"
+sudo chown -R ubuntu:ubuntu "$APP_DIR" "$BACKUP_DIR"
 if [[ -f "$APP_DIR/.env" ]]; then
   sudo chmod 600 "$APP_DIR/.env"
 fi

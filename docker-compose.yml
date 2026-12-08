@@ -11,7 +11,7 @@ services:
       NODE_ENV: production
       PORT: "3011"
       DATABASE_NAME: "sale"
-      DATABASE_SCHEMA: "velora"
+      DATABASE_SCHEMA: "public"
     volumes:
       - velora_data:/app/data
 

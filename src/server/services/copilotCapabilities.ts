@@ -110,7 +110,7 @@ export const ERP_CAPABILITY_MAP: CapabilityModuleInfo[] = [
     supportedLookups: ['Current user profile, timezone (Asia/Kolkata), base currency (INR), company/mill scope, and granted permissions'],
     supportedReportsAndExports: [],
     supportedActions: [],
-    gaps: ['User creation, role matrix edits, and clean-slate database purge must be done inside Admin screens.'],
+    gaps: ['User creation and role matrix edits must be done inside Admin screens.'],
   },
 ];
 

@@ -1,12 +1,24 @@
 import crypto from 'node:crypto';
+import { execFile } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { promisify } from 'node:util';
 import { Router } from 'express';
 import { z } from 'zod';
-import { getAllSchemaTables, getDb, getDbPath, isSensitiveColumn, redactRow, runInTransaction } from '../db/connection.ts';
-import { purgeDummyData } from '../db/seed.ts';
+import {
+  getAllSchemaTables,
+  getTableColumns,
+  getTargetSchema,
+  query,
+  quoteIdentifier,
+  redactRow,
+  refreshSchemaMetadata,
+  resolveActualTableName,
+  runInTransaction,
+} from '../db/connection.ts';
 import { ALL_SUBMODULES, MODULE_TREE, PERMISSION_ACTIONS } from '../../shared/modules.ts';
 import {
+  asyncHandler,
   hashPassword,
   requireAdmin,
   requireAuth,
@@ -15,6 +27,8 @@ import {
   writeAuditLog,
   type VeloraRequest,
 } from '../security/auth.ts';
+
+const execFileAsync = promisify(execFile);
 
 export const adminRouter = Router();
 adminRouter.use(requireAuth, requireAdmin);
@@ -39,1115 +53,1085 @@ const createUserSchema = z.object({
 });
 
 /** 7.1 Admin Dashboard Overview */
-adminRouter.get('/dashboard', (_req: VeloraRequest, res) => {
-  const db = getDb();
-  const userStats = db
-    .prepare(
-      `SELECT
-        COUNT(*) AS total_users,
-        SUM(CASE WHEN status = 'Active' THEN 1 ELSE 0 END) AS active_users,
-        SUM(CASE WHEN status = 'Inactive' THEN 1 ELSE 0 END) AS inactive_users,
-        SUM(CASE WHEN status = 'Locked' THEN 1 ELSE 0 END) AS locked_users
-       FROM users`
-    )
-    .get() as Record<string, number>;
+adminRouter.get(
+  '/dashboard',
+  asyncHandler(async (_req: VeloraRequest, res) => {
+    const nowIso = new Date().toISOString();
+    const [
+      userStatsRes,
+      activeSessionsRes,
+      totalRolesRes,
+      pendingApprovalsRes,
+      failedLoginsRes,
+      recentLoginsRes,
+      recentPermChangesRes,
+      recentAuditsRes,
+      lastBackupRes,
+    ] = await Promise.all([
+      query<{
+        total_users: number;
+        active_users: number;
+        inactive_users: number;
+        locked_users: number;
+      }>(
+        `SELECT
+          COUNT(*)::int AS total_users,
+          COALESCE(SUM(CASE WHEN status = 'Active' THEN 1 ELSE 0 END), 0)::int AS active_users,
+          COALESCE(SUM(CASE WHEN status = 'Inactive' THEN 1 ELSE 0 END), 0)::int AS inactive_users,
+          COALESCE(SUM(CASE WHEN status = 'Locked' THEN 1 ELSE 0 END), 0)::int AS locked_users
+         FROM users`
+      ),
+      query<{ cnt: number }>(
+        `SELECT COUNT(*)::int AS cnt FROM user_sessions WHERE revoked_at IS NULL AND expires_at > $1`,
+        [nowIso]
+      ),
+      query<{ cnt: number }>(`SELECT COUNT(*)::int AS cnt FROM roles`),
+      query<{ cnt: number }>(
+        `SELECT COUNT(*)::int AS cnt FROM approval_requests WHERE status = 'Pending Approval'`
+      ),
+      query<{ cnt: number }>(
+        `SELECT COUNT(*)::int AS cnt
+         FROM login_attempts
+         WHERE success = 0
+           AND COALESCE(NULLIF(created_at, '')::timestamptz, to_timestamp(0)) >= NOW() - INTERVAL '1 day'`
+      ),
+      query(
+        `SELECT id, username_or_email, ip_address, success, failure_reason, created_at
+         FROM login_attempts ORDER BY created_at DESC LIMIT 12`
+      ),
+      query(`SELECT * FROM permission_change_logs ORDER BY created_at DESC LIMIT 10`),
+      query(
+        `SELECT id, username, action, module_code, document_number, result, created_at
+         FROM audit_logs ORDER BY created_at DESC LIMIT 15`
+      ),
+      query(`SELECT * FROM backup_history ORDER BY created_at DESC LIMIT 1`),
+    ]);
 
-  const nowIso = new Date().toISOString();
-  const activeSessions = (
-    db.prepare(`SELECT COUNT(*) AS cnt FROM user_sessions WHERE revoked_at IS NULL AND expires_at > ?`).get(nowIso) as { cnt: number }
-  ).cnt;
-  const totalRoles = (db.prepare(`SELECT COUNT(*) AS cnt FROM roles`).get() as { cnt: number }).cnt;
-  const pendingApprovals = (db.prepare(`SELECT COUNT(*) AS cnt FROM approval_requests WHERE status = 'Pending Approval'`).get() as { cnt: number }).cnt;
-  const failedLogins24h = (
-    db.prepare(`SELECT COUNT(*) AS cnt FROM login_attempts WHERE success = 0 AND created_at >= datetime('now', '-1 day')`).get() as { cnt: number }
-  ).cnt;
-  const recentLogins = db
-    .prepare(`SELECT id, username_or_email, ip_address, success, failure_reason, created_at FROM login_attempts ORDER BY created_at DESC LIMIT 12`)
-    .all();
-  const recentPermChanges = db
-    .prepare(`SELECT * FROM permission_change_logs ORDER BY created_at DESC LIMIT 10`)
-    .all();
-  const recentAudits = db
-    .prepare(`SELECT id, username, action, module_code, document_number, result, created_at FROM audit_logs ORDER BY created_at DESC LIMIT 15`)
-    .all();
-  const lastBackup = db.prepare(`SELECT * FROM backup_history ORDER BY created_at DESC LIMIT 1`).get();
-  const tables = getAllSchemaTables();
+    const userStats = userStatsRes.rows[0] || {
+      total_users: 0,
+      active_users: 0,
+      inactive_users: 0,
+      locked_users: 0,
+    };
+    const tables = getAllSchemaTables();
 
-  res.json({
-    stats: {
-      totalUsers: userStats.total_users || 0,
-      activeUsers: userStats.active_users || 0,
-      inactiveUsers: userStats.inactive_users || 0,
-      lockedUsers: userStats.locked_users || 0,
-      activeSessions,
-      totalRoles,
-      totalModules: MODULE_TREE.length,
-      totalSubmodules: ALL_SUBMODULES.length,
-      databaseTableCount: tables.length,
-      pendingApprovals,
-      failedLogins24h,
-      appHealth: 'Healthy',
-      databaseEngine: 'Embedded Relational SQL (Ubuntu PostgreSQL "sale" Database Ready)',
-      lastBackup: lastBackup || null,
-    },
-    recentLogins,
-    recentPermChanges,
-    recentAudits,
-  });
-});
+    res.json({
+      stats: {
+        totalUsers: Number(userStats.total_users || 0),
+        activeUsers: Number(userStats.active_users || 0),
+        inactiveUsers: Number(userStats.inactive_users || 0),
+        lockedUsers: Number(userStats.locked_users || 0),
+        activeSessions: Number(activeSessionsRes.rows[0]?.cnt ?? 0),
+        totalRoles: Number(totalRolesRes.rows[0]?.cnt ?? 0),
+        totalModules: MODULE_TREE.length,
+        totalSubmodules: ALL_SUBMODULES.length,
+        databaseTableCount: tables.length,
+        pendingApprovals: Number(pendingApprovalsRes.rows[0]?.cnt ?? 0),
+        failedLogins24h: Number(failedLoginsRes.rows[0]?.cnt ?? 0),
+        appHealth: 'Healthy',
+        databaseEngine: 'Native PostgreSQL (Database "sale" / Schema "public")',
+        lastBackup: lastBackupRes.rows[0] || null,
+      },
+      recentLogins: recentLoginsRes.rows,
+      recentPermChanges: recentPermChangesRes.rows,
+      recentAudits: recentAuditsRes.rows,
+    });
+  })
+);
 
 /** 7.2 User Management — List all users (without sensitive hashes) */
-adminRouter.get('/users', requirePermission('ADMIN_USERS', 'view'), (_req, res) => {
-  const db = getDb();
-  const users = db
-    .prepare(
-      `SELECT u.id, u.employee_code, u.full_name, u.username, u.email, u.mobile, u.designation,
-              u.department_id, d.name AS department_name,
-              u.default_company_id, c.name AS company_name,
-              u.default_mill_id, m.name AS mill_name,
-              u.role_id, r.code AS role_code, r.name AS role_name,
-              u.status, u.must_change_password, u.mfa_enabled, u.failed_login_count,
-              u.locked_until, u.account_expires_at, u.last_login_at, u.created_at
-       FROM users u
-       JOIN roles r ON r.id = u.role_id
-       LEFT JOIN departments d ON d.id = u.department_id
-       LEFT JOIN companies c ON c.id = u.default_company_id
-       LEFT JOIN mills m ON m.id = u.default_mill_id
-       ORDER BY u.created_at ASC`
-    )
-    .all() as Array<Record<string, unknown>>;
+adminRouter.get(
+  '/users',
+  requirePermission('ADMIN_USERS', 'view'),
+  asyncHandler(async (_req, res) => {
+    const nowIso = new Date().toISOString();
+    const [usersRes, compAccRes, millAccRes, sessCountRes, rolesRes, companiesRes, millsRes, departmentsRes] =
+      await Promise.all([
+        query<Record<string, unknown>>(
+          `SELECT u.id, u.employee_code, u.full_name, u.username, u.email, u.mobile, u.designation,
+                  u.department_id, d.name AS department_name,
+                  u.default_company_id, c.name AS company_name,
+                  u.default_mill_id, m.name AS mill_name,
+                  u.role_id, r.code AS role_code, r.name AS role_name,
+                  u.status, u.must_change_password, u.mfa_enabled, u.failed_login_count,
+                  u.locked_until, u.account_expires_at, u.last_login_at, u.created_at
+           FROM users u
+           JOIN roles r ON r.id = u.role_id
+           LEFT JOIN departments d ON d.id = u.department_id
+           LEFT JOIN companies c ON c.id = u.default_company_id
+           LEFT JOIN mills m ON m.id = u.default_mill_id
+           ORDER BY u.created_at ASC`
+        ),
+        query<{ user_id: string; company_id: string }>(`SELECT user_id, company_id FROM user_company_access`),
+        query<{ user_id: string; mill_id: string }>(`SELECT user_id, mill_id FROM user_mill_access`),
+        query<{ user_id: string; cnt: number }>(
+          `SELECT user_id, COUNT(*)::int AS cnt
+           FROM user_sessions
+           WHERE revoked_at IS NULL AND expires_at > $1
+           GROUP BY user_id`,
+          [nowIso]
+        ),
+        query(`SELECT * FROM roles ORDER BY is_system DESC, name ASC`),
+        query(`SELECT id, code, name FROM companies ORDER BY name`),
+        query(`SELECT id, company_id, code, name FROM mills ORDER BY name`),
+        query(`SELECT id, code, name FROM departments ORDER BY name`),
+      ]);
 
-  const enriched = users.map((u) => {
-    const compIds = (db.prepare(`SELECT company_id FROM user_company_access WHERE user_id = ?`).all(String(u.id)) as Array<{ company_id: string }>).map(
-      (r) => r.company_id
-    );
-    const millIds = (db.prepare(`SELECT mill_id FROM user_mill_access WHERE user_id = ?`).all(String(u.id)) as Array<{ mill_id: string }>).map(
-      (r) => r.mill_id
-    );
-    const activeSessions = (
-      db.prepare(`SELECT COUNT(*) AS cnt FROM user_sessions WHERE user_id = ? AND revoked_at IS NULL AND expires_at > ?`).get(String(u.id), new Date().toISOString()) as {
-        cnt: number;
-      }
-    ).cnt;
-    return { ...u, company_ids: compIds, mill_ids: millIds, active_sessions: activeSessions };
-  });
+    const compByUser = new Map<string, string[]>();
+    for (const r of compAccRes.rows) {
+      const list = compByUser.get(r.user_id) || [];
+      list.push(r.company_id);
+      compByUser.set(r.user_id, list);
+    }
 
-  const roles = db.prepare(`SELECT * FROM roles ORDER BY is_system DESC, name ASC`).all();
-  const companies = db.prepare(`SELECT id, code, name FROM companies ORDER BY name`).all();
-  const mills = db.prepare(`SELECT id, company_id, code, name FROM mills ORDER BY name`).all();
-  const departments = db.prepare(`SELECT id, code, name FROM departments ORDER BY name`).all();
+    const millByUser = new Map<string, string[]>();
+    for (const r of millAccRes.rows) {
+      const list = millByUser.get(r.user_id) || [];
+      list.push(r.mill_id);
+      millByUser.set(r.user_id, list);
+    }
 
-  res.json({ users: enriched, roles, companies, mills, departments });
-});
+    const sessByUser = new Map<string, number>();
+    for (const r of sessCountRes.rows) {
+      sessByUser.set(r.user_id, Number(r.cnt));
+    }
+
+    const enriched = usersRes.rows.map((u) => {
+      const uid = String(u.id);
+      return {
+        ...u,
+        company_ids: compByUser.get(uid) || [],
+        mill_ids: millByUser.get(uid) || [],
+        active_sessions: sessByUser.get(uid) || 0,
+      };
+    });
+
+    res.json({
+      users: enriched,
+      roles: rolesRes.rows,
+      companies: companiesRes.rows,
+      mills: millsRes.rows,
+      departments: departmentsRes.rows,
+    });
+  })
+);
 
 /** Create new corporate user */
-adminRouter.post('/users', requirePermission('ADMIN_USERS', 'add'), (req: VeloraRequest, res) => {
-  const parsed = createUserSchema.safeParse(req.body);
-  if (!parsed.success) {
-    res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid user payload.' });
-    return;
-  }
-  const strengthErr = validatePasswordStrength(parsed.data.password);
-  if (strengthErr) {
-    res.status(400).json({ error: strengthErr });
-    return;
-  }
-
-  const data = parsed.data;
-  const userId = crypto.randomUUID();
-  const { hash, salt } = hashPassword(data.password);
-
-  try {
-    runInTransaction((tx) => {
-      tx.prepare(
-        `INSERT INTO users (
-          id, employee_code, full_name, username, email, mobile, designation,
-          department_id, default_company_id, default_mill_id, role_id,
-          password_hash, password_salt, must_change_password, mfa_enabled, account_expires_at, status
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Active')`
-      ).run(
-        userId,
-        data.employee_code,
-        data.full_name,
-        data.username.toLowerCase(),
-        data.email.toLowerCase(),
-        data.mobile,
-        data.designation,
-        data.department_id || null,
-        data.default_company_id,
-        data.default_mill_id || null,
-        data.role_id,
-        hash,
-        salt,
-        data.must_change_password ? 1 : 0,
-        data.mfa_enabled ? 1 : 0,
-        data.account_expires_at || null
-      );
-
-      for (const cid of data.company_ids) {
-        tx.prepare(`INSERT OR IGNORE INTO user_company_access (user_id, company_id) VALUES (?, ?)`).run(userId, cid);
-      }
-      for (const mid of data.mill_ids) {
-        tx.prepare(`INSERT OR IGNORE INTO user_mill_access (user_id, mill_id) VALUES (?, ?)`).run(userId, mid);
-      }
-    });
-
-    writeAuditLog({
-      userId: req.user!.id,
-      username: req.user!.username,
-      action: 'CREATE_USER',
-      moduleCode: 'ADMIN_USERS',
-      recordId: userId,
-      newValue: { username: data.username, email: data.email, role_id: data.role_id },
-      ipAddress: req.ip,
-      requestId: req.requestId,
-    });
-
-    res.status(201).json({ id: userId, ok: true });
-  } catch (err: unknown) {
-    const msg = err instanceof Error ? err.message : '';
-    if (msg.includes('UNIQUE')) {
-      res.status(409).json({ error: 'Employee code, username, or email already exists.' });
+adminRouter.post(
+  '/users',
+  requirePermission('ADMIN_USERS', 'add'),
+  asyncHandler(async (req: VeloraRequest, res) => {
+    const parsed = createUserSchema.safeParse(req.body);
+    if (!parsed.success) {
+      res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid user payload.' });
       return;
     }
-    res.status(500).json({ error: 'Failed to create user.' });
-  }
-});
+    const strengthErr = validatePasswordStrength(parsed.data.password);
+    if (strengthErr) {
+      res.status(400).json({ error: strengthErr });
+      return;
+    }
+
+    const data = parsed.data;
+    const userId = crypto.randomUUID();
+    const { hash, salt } = hashPassword(data.password);
+
+    try {
+      await runInTransaction(async (tx) => {
+        await tx.query(
+          `INSERT INTO users (
+            id, employee_code, full_name, username, email, mobile, designation,
+            department_id, default_company_id, default_mill_id, role_id,
+            password_hash, password_salt, must_change_password, mfa_enabled, account_expires_at, status,
+            created_at, updated_at
+          ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, 'Active', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+          [
+            userId,
+            data.employee_code,
+            data.full_name,
+            data.username.toLowerCase(),
+            data.email.toLowerCase(),
+            data.mobile,
+            data.designation,
+            data.department_id || null,
+            data.default_company_id,
+            data.default_mill_id || null,
+            data.role_id,
+            hash,
+            salt,
+            data.must_change_password ? 1 : 0,
+            data.mfa_enabled ? 1 : 0,
+            data.account_expires_at || null,
+          ]
+        );
+
+        for (const cid of data.company_ids) {
+          await tx.query(
+            `INSERT INTO user_company_access (user_id, company_id) VALUES ($1, $2) ON CONFLICT (user_id, company_id) DO NOTHING`,
+            [userId, cid]
+          );
+        }
+        for (const mid of data.mill_ids) {
+          await tx.query(
+            `INSERT INTO user_mill_access (user_id, mill_id) VALUES ($1, $2) ON CONFLICT (user_id, mill_id) DO NOTHING`,
+            [userId, mid]
+          );
+        }
+      });
+
+      await writeAuditLog({
+        userId: req.user!.id,
+        username: req.user!.username,
+        action: 'CREATE_USER',
+        moduleCode: 'ADMIN_USERS',
+        recordId: userId,
+        newValue: { username: data.username, email: data.email, role_id: data.role_id },
+        ipAddress: req.ip,
+        requestId: req.requestId,
+      });
+
+      res.status(201).json({ id: userId, ok: true });
+    } catch (err: unknown) {
+      const pgErr = err as { code?: string; message?: string };
+      if (pgErr?.code === '23505' || (pgErr?.message || '').toLowerCase().includes('unique')) {
+        res.status(409).json({ error: 'Employee code, username, or email already exists.' });
+        return;
+      }
+      res.status(500).json({ error: 'Failed to create user.' });
+    }
+  })
+);
 
 /** Update user profile, status, role, company/mill scopes */
-adminRouter.put('/users/:id', requirePermission('ADMIN_USERS', 'edit'), (req: VeloraRequest, res) => {
-  const targetId = req.params.id;
-  const db = getDb();
-  const existing = db.prepare(`SELECT id, username, role_id, status FROM users WHERE id = ?`).get(targetId) as
-    | Record<string, unknown>
-    | undefined;
-  if (!existing) {
-    res.status(404).json({ error: 'User not found.' });
-    return;
-  }
-
-  const body = req.body || {};
-  runInTransaction((tx) => {
-    tx.prepare(
-      `UPDATE users SET
-        full_name = COALESCE(?, full_name),
-        mobile = COALESCE(?, mobile),
-        designation = COALESCE(?, designation),
-        department_id = ?,
-        default_company_id = COALESCE(?, default_company_id),
-        default_mill_id = ?,
-        role_id = COALESCE(?, role_id),
-        status = COALESCE(?, status),
-        must_change_password = COALESCE(?, must_change_password),
-        mfa_enabled = COALESCE(?, mfa_enabled),
-        account_expires_at = ?,
-        failed_login_count = CASE WHEN ? = 'Active' THEN 0 ELSE failed_login_count END,
-        locked_until = CASE WHEN ? = 'Active' THEN NULL ELSE locked_until END,
-        updated_at = datetime('now')
-       WHERE id = ?`
-    ).run(
-      body.full_name ?? null,
-      body.mobile ?? null,
-      body.designation ?? null,
-      body.department_id ?? null,
-      body.default_company_id ?? null,
-      body.default_mill_id ?? null,
-      body.role_id ?? null,
-      body.status ?? null,
-      typeof body.must_change_password === 'boolean' ? (body.must_change_password ? 1 : 0) : null,
-      typeof body.mfa_enabled === 'boolean' ? (body.mfa_enabled ? 1 : 0) : null,
-      body.account_expires_at ?? null,
-      body.status ?? null,
-      body.status ?? null,
-      targetId
+adminRouter.put(
+  '/users/:id',
+  requirePermission('ADMIN_USERS', 'edit'),
+  asyncHandler(async (req: VeloraRequest, res) => {
+    const targetId = req.params.id;
+    const existingRes = await query<Record<string, unknown>>(
+      `SELECT id, username, role_id, status FROM users WHERE id = $1`,
+      [targetId]
     );
-
-    if (Array.isArray(body.company_ids)) {
-      tx.prepare(`DELETE FROM user_company_access WHERE user_id = ?`).run(targetId);
-      for (const cid of body.company_ids) {
-        tx.prepare(`INSERT OR IGNORE INTO user_company_access (user_id, company_id) VALUES (?, ?)`).run(targetId, String(cid));
-      }
+    const existing = existingRes.rows[0];
+    if (!existing) {
+      res.status(404).json({ error: 'User not found.' });
+      return;
     }
-    if (Array.isArray(body.mill_ids)) {
-      tx.prepare(`DELETE FROM user_mill_access WHERE user_id = ?`).run(targetId);
-      for (const mid of body.mill_ids) {
-        tx.prepare(`INSERT OR IGNORE INTO user_mill_access (user_id, mill_id) VALUES (?, ?)`).run(targetId, String(mid));
-      }
-    }
-  });
 
-  writeAuditLog({
-    userId: req.user!.id,
-    username: req.user!.username,
-    action: 'UPDATE_USER',
-    moduleCode: 'ADMIN_USERS',
-    recordId: targetId,
-    previousValue: existing,
-    newValue: body,
-    ipAddress: req.ip,
-    requestId: req.requestId,
-  });
-
-  res.json({ ok: true });
-});
-
-/** Admin secure password reset */
-adminRouter.post('/users/:id/reset-password', requirePermission('ADMIN_USERS', 'update'), (req: VeloraRequest, res) => {
-  const newPassword = String(req.body?.newPassword || '');
-  const strengthErr = validatePasswordStrength(newPassword);
-  if (strengthErr) {
-    res.status(400).json({ error: strengthErr });
-    return;
-  }
-
-  const db = getDb();
-  const { hash, salt } = hashPassword(newPassword);
-  db.prepare(
-    `UPDATE users SET password_hash = ?, password_salt = ?, must_change_password = 1, failed_login_count = 0, locked_until = NULL, status = 'Active', updated_at = datetime('now') WHERE id = ?`
-  ).run(hash, salt, req.params.id);
-
-  // Revoke existing sessions on password reset
-  db.prepare(`UPDATE user_sessions SET revoked_at = datetime('now') WHERE user_id = ? AND revoked_at IS NULL`).run(req.params.id);
-
-  writeAuditLog({
-    userId: req.user!.id,
-    username: req.user!.username,
-    action: 'ADMIN_RESET_PASSWORD',
-    moduleCode: 'ADMIN_USERS',
-    recordId: req.params.id,
-    ipAddress: req.ip,
-    requestId: req.requestId,
-  });
-
-  res.json({ ok: true });
-});
-
-/** Revoke all active sessions for a user */
-adminRouter.post('/users/:id/revoke-sessions', requirePermission('ADMIN_USERS', 'update'), (req: VeloraRequest, res) => {
-  const db = getDb();
-  db.prepare(`UPDATE user_sessions SET revoked_at = datetime('now') WHERE user_id = ? AND revoked_at IS NULL`).run(req.params.id);
-  writeAuditLog({
-    userId: req.user!.id,
-    username: req.user!.username,
-    action: 'REVOKE_USER_SESSIONS',
-    moduleCode: 'ADMIN_USERS',
-    recordId: req.params.id,
-    ipAddress: req.ip,
-    requestId: req.requestId,
-  });
-  res.json({ ok: true });
-});
-
-/** Copy user permission overrides & company/mill scopes from another user */
-adminRouter.post('/users/:id/copy-permissions', requirePermission('ADMIN_ROLES', 'update'), (req: VeloraRequest, res) => {
-  const sourceUserId = String(req.body?.sourceUserId || '');
-  const targetUserId = req.params.id;
-  if (!sourceUserId || sourceUserId === targetUserId) {
-    res.status(400).json({ error: 'Select a different source user to copy permissions from.' });
-    return;
-  }
-
-  runInTransaction((tx) => {
-    const src = tx.prepare(`SELECT role_id, username FROM users WHERE id = ?`).get(sourceUserId) as { role_id: string; username: string } | undefined;
-    const tgt = tx.prepare(`SELECT username FROM users WHERE id = ?`).get(targetUserId) as { username: string } | undefined;
-    if (!src || !tgt) throw new Error('User not found');
-
-    tx.prepare(`UPDATE users SET role_id = ?, updated_at = datetime('now') WHERE id = ?`).run(src.role_id, targetUserId);
-    tx.prepare(`DELETE FROM user_permissions WHERE user_id = ?`).run(targetUserId);
-    const srcPerms = tx.prepare(`SELECT module_code, action, effect FROM user_permissions WHERE user_id = ?`).all(sourceUserId) as Array<{
-      module_code: string;
-      action: string;
-      effect: string;
-    }>;
-    for (const p of srcPerms) {
-      tx.prepare(`INSERT INTO user_permissions (id, user_id, module_code, action, effect, updated_by) VALUES (?, ?, ?, ?, ?, ?)`).run(
-        crypto.randomUUID(),
-        targetUserId,
-        p.module_code,
-        p.action,
-        p.effect,
-        req.user!.username
+    const body = req.body || {};
+    await runInTransaction(async (tx) => {
+      await tx.query(
+        `UPDATE users SET
+          full_name = COALESCE($1, full_name),
+          mobile = COALESCE($2, mobile),
+          designation = COALESCE($3, designation),
+          department_id = $4,
+          default_company_id = COALESCE($5, default_company_id),
+          default_mill_id = $6,
+          role_id = COALESCE($7, role_id),
+          status = COALESCE($8, status),
+          must_change_password = COALESCE($9, must_change_password),
+          mfa_enabled = COALESCE($10, mfa_enabled),
+          account_expires_at = $11,
+          failed_login_count = CASE WHEN $12 = 'Active' THEN 0 ELSE failed_login_count END,
+          locked_until = CASE WHEN $13 = 'Active' THEN NULL ELSE locked_until END,
+          updated_at = CURRENT_TIMESTAMP
+         WHERE id = $14`,
+        [
+          body.full_name ?? null,
+          body.mobile ?? null,
+          body.designation ?? null,
+          body.department_id ?? null,
+          body.default_company_id ?? null,
+          body.default_mill_id ?? null,
+          body.role_id ?? null,
+          body.status ?? null,
+          typeof body.must_change_password === 'boolean' ? (body.must_change_password ? 1 : 0) : null,
+          typeof body.mfa_enabled === 'boolean' ? (body.mfa_enabled ? 1 : 0) : null,
+          body.account_expires_at ?? null,
+          body.status ?? null,
+          body.status ?? null,
+          targetId,
+        ]
       );
-    }
 
-    tx.prepare(`DELETE FROM user_company_access WHERE user_id = ?`).run(targetUserId);
-    tx.prepare(`INSERT INTO user_company_access (user_id, company_id) SELECT ?, company_id FROM user_company_access WHERE user_id = ?`).run(
-      targetUserId,
-      sourceUserId
-    );
-    tx.prepare(`DELETE FROM user_mill_access WHERE user_id = ?`).run(targetUserId);
-    tx.prepare(`INSERT INTO user_mill_access (user_id, mill_id) SELECT ?, mill_id FROM user_mill_access WHERE user_id = ?`).run(
-      targetUserId,
-      sourceUserId
-    );
+      if (Array.isArray(body.company_ids)) {
+        await tx.query(`DELETE FROM user_company_access WHERE user_id = $1`, [targetId]);
+        for (const cid of body.company_ids) {
+          await tx.query(
+            `INSERT INTO user_company_access (user_id, company_id) VALUES ($1, $2) ON CONFLICT (user_id, company_id) DO NOTHING`,
+            [targetId, String(cid)]
+          );
+        }
+      }
+      if (Array.isArray(body.mill_ids)) {
+        await tx.query(`DELETE FROM user_mill_access WHERE user_id = $1`, [targetId]);
+        for (const mid of body.mill_ids) {
+          await tx.query(
+            `INSERT INTO user_mill_access (user_id, mill_id) VALUES ($1, $2) ON CONFLICT (user_id, mill_id) DO NOTHING`,
+            [targetId, String(mid)]
+          );
+        }
+      }
+    });
 
-    tx.prepare(`INSERT INTO permission_change_logs (id, target_type, target_id, target_name, changed_by, summary) VALUES (?, 'user', ?, ?, ?, ?)`).run(
-      crypto.randomUUID(),
-      targetUserId,
-      tgt.username,
-      req.user!.username,
-      `Copied role, ${srcPerms.length} overrides, and company/mill scopes from ${src.username}`
-    );
-  });
-
-  res.json({ ok: true });
-});
-
-/** 7.3 Configurable Role Management */
-adminRouter.get('/roles', requirePermission('ADMIN_ROLES', 'view'), (_req, res) => {
-  const db = getDb();
-  const roles = db
-    .prepare(
-      `SELECT r.*, (SELECT COUNT(*) FROM users u WHERE u.role_id = r.id) AS user_count
-       FROM roles r ORDER BY r.is_system DESC, r.name ASC`
-    )
-    .all();
-  res.json({ roles });
-});
-
-adminRouter.post('/roles', requirePermission('ADMIN_ROLES', 'add'), (req: VeloraRequest, res) => {
-  const code = String(req.body?.code || '').trim().toUpperCase().replace(/[^A-Z0-9_]/g, '_');
-  const name = String(req.body?.name || '').trim();
-  const description = String(req.body?.description || '').trim();
-  const isAdmin = req.body?.is_admin ? 1 : 0;
-
-  if (!code || !name) {
-    res.status(400).json({ error: 'Role code and name are required.' });
-    return;
-  }
-
-  const db = getDb();
-  const id = `role-${crypto.randomUUID().slice(0, 8)}`;
-  try {
-    db.prepare(`INSERT INTO roles (id, code, name, description, is_system, is_admin) VALUES (?, ?, ?, ?, 0, ?)`).run(
-      id,
-      code,
-      name,
-      description,
-      isAdmin
-    );
-    writeAuditLog({
+    await writeAuditLog({
       userId: req.user!.id,
       username: req.user!.username,
-      action: 'CREATE_ROLE',
-      moduleCode: 'ADMIN_ROLES',
-      recordId: id,
-      newValue: { code, name, isAdmin },
+      action: 'UPDATE_USER',
+      moduleCode: 'ADMIN_USERS',
+      recordId: targetId,
+      previousValue: existing,
+      newValue: body,
       ipAddress: req.ip,
       requestId: req.requestId,
     });
-    res.status(201).json({ id, code, name });
-  } catch {
-    res.status(409).json({ error: 'A role with this code already exists.' });
-  }
-});
+
+    res.json({ ok: true });
+  })
+);
+
+/** Admin secure password reset */
+adminRouter.post(
+  '/users/:id/reset-password',
+  requirePermission('ADMIN_USERS', 'update'),
+  asyncHandler(async (req: VeloraRequest, res) => {
+    const newPassword = String(req.body?.newPassword || '');
+    const strengthErr = validatePasswordStrength(newPassword);
+    if (strengthErr) {
+      res.status(400).json({ error: strengthErr });
+      return;
+    }
+
+    const { hash, salt } = hashPassword(newPassword);
+    const upd = await query(
+      `UPDATE users SET password_hash = $1, password_salt = $2, must_change_password = 1, failed_login_count = 0, locked_until = NULL, status = 'Active', updated_at = CURRENT_TIMESTAMP WHERE id = $3`,
+      [hash, salt, req.params.id]
+    );
+    if (!upd.rowCount) {
+      res.status(404).json({ error: 'User not found.' });
+      return;
+    }
+
+    await query(`UPDATE user_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE user_id = $1 AND revoked_at IS NULL`, [
+      req.params.id,
+    ]);
+
+    await writeAuditLog({
+      userId: req.user!.id,
+      username: req.user!.username,
+      action: 'ADMIN_RESET_PASSWORD',
+      moduleCode: 'ADMIN_USERS',
+      recordId: req.params.id,
+      ipAddress: req.ip,
+      requestId: req.requestId,
+    });
+
+    res.json({ ok: true });
+  })
+);
+
+/** Revoke all active sessions for a user */
+adminRouter.post(
+  '/users/:id/revoke-sessions',
+  requirePermission('ADMIN_USERS', 'update'),
+  asyncHandler(async (req: VeloraRequest, res) => {
+    await query(`UPDATE user_sessions SET revoked_at = CURRENT_TIMESTAMP WHERE user_id = $1 AND revoked_at IS NULL`, [
+      req.params.id,
+    ]);
+    await writeAuditLog({
+      userId: req.user!.id,
+      username: req.user!.username,
+      action: 'REVOKE_USER_SESSIONS',
+      moduleCode: 'ADMIN_USERS',
+      recordId: req.params.id,
+      ipAddress: req.ip,
+      requestId: req.requestId,
+    });
+    res.json({ ok: true });
+  })
+);
+
+/** Copy user permission overrides & company/mill scopes from another user */
+adminRouter.post(
+  '/users/:id/copy-permissions',
+  requirePermission('ADMIN_ROLES', 'update'),
+  asyncHandler(async (req: VeloraRequest, res) => {
+    const sourceUserId = String(req.body?.sourceUserId || '');
+    const targetUserId = req.params.id;
+    if (!sourceUserId || sourceUserId === targetUserId) {
+      res.status(400).json({ error: 'Select a different source user to copy permissions from.' });
+      return;
+    }
+
+    await runInTransaction(async (tx) => {
+      const srcRes = await tx.query<{ role_id: string; username: string }>(
+        `SELECT role_id, username FROM users WHERE id = $1`,
+        [sourceUserId]
+      );
+      const tgtRes = await tx.query<{ username: string }>(`SELECT username FROM users WHERE id = $1`, [targetUserId]);
+      const src = srcRes.rows[0];
+      const tgt = tgtRes.rows[0];
+      if (!src || !tgt) throw new Error('User not found');
+
+      await tx.query(`UPDATE users SET role_id = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2`, [
+        src.role_id,
+        targetUserId,
+      ]);
+      await tx.query(`DELETE FROM user_permissions WHERE user_id = $1`, [targetUserId]);
+
+      const srcPermsRes = await tx.query<{ module_code: string; action: string; effect: string }>(
+        `SELECT module_code, action, effect FROM user_permissions WHERE user_id = $1`,
+        [sourceUserId]
+      );
+      for (const p of srcPermsRes.rows) {
+        await tx.query(
+          `INSERT INTO user_permissions (id, user_id, module_code, action, effect, updated_by, updated_at)
+           VALUES ($1, $2, $3, $4, $5, $6, CURRENT_TIMESTAMP)`,
+          [crypto.randomUUID(), targetUserId, p.module_code, p.action, p.effect, req.user!.username]
+        );
+      }
+
+      await tx.query(`DELETE FROM user_company_access WHERE user_id = $1`, [targetUserId]);
+      await tx.query(
+        `INSERT INTO user_company_access (user_id, company_id)
+         SELECT $1, company_id FROM user_company_access WHERE user_id = $2
+         ON CONFLICT (user_id, company_id) DO NOTHING`,
+        [targetUserId, sourceUserId]
+      );
+      await tx.query(`DELETE FROM user_mill_access WHERE user_id = $1`, [targetUserId]);
+      await tx.query(
+        `INSERT INTO user_mill_access (user_id, mill_id)
+         SELECT $1, mill_id FROM user_mill_access WHERE user_id = $2
+         ON CONFLICT (user_id, mill_id) DO NOTHING`,
+        [targetUserId, sourceUserId]
+      );
+
+      await tx.query(
+        `INSERT INTO permission_change_logs (id, target_type, target_id, target_name, changed_by, summary, created_at)
+         VALUES ($1, 'user', $2, $3, $4, $5, CURRENT_TIMESTAMP)`,
+        [
+          crypto.randomUUID(),
+          targetUserId,
+          tgt.username,
+          req.user!.username,
+          `Copied role, ${srcPermsRes.rows.length} overrides, and company/mill scopes from ${src.username}`,
+        ]
+      );
+    });
+
+    res.json({ ok: true });
+  })
+);
+
+/** 7.3 Configurable Role Management */
+adminRouter.get(
+  '/roles',
+  requirePermission('ADMIN_ROLES', 'view'),
+  asyncHandler(async (_req, res) => {
+    const rolesRes = await query(
+      `SELECT r.*, (SELECT COUNT(*)::int FROM users u WHERE u.role_id = r.id) AS user_count
+       FROM roles r ORDER BY r.is_system DESC, r.name ASC`
+    );
+    res.json({ roles: rolesRes.rows });
+  })
+);
+
+adminRouter.post(
+  '/roles',
+  requirePermission('ADMIN_ROLES', 'add'),
+  asyncHandler(async (req: VeloraRequest, res) => {
+    const code = String(req.body?.code || '').trim().toUpperCase().replace(/[^A-Z0-9_]/g, '_');
+    const name = String(req.body?.name || '').trim();
+    const description = String(req.body?.description || '').trim();
+    const isAdmin = req.body?.is_admin ? 1 : 0;
+
+    if (!code || !name) {
+      res.status(400).json({ error: 'Role code and name are required.' });
+      return;
+    }
+
+    const id = `role-${crypto.randomUUID().slice(0, 8)}`;
+    try {
+      await query(
+        `INSERT INTO roles (id, code, name, description, is_system, is_admin, status, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, 0, $5, 'Active', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)`,
+        [id, code, name, description, isAdmin]
+      );
+      await writeAuditLog({
+        userId: req.user!.id,
+        username: req.user!.username,
+        action: 'CREATE_ROLE',
+        moduleCode: 'ADMIN_ROLES',
+        recordId: id,
+        newValue: { code, name, isAdmin },
+        ipAddress: req.ip,
+        requestId: req.requestId,
+      });
+      res.status(201).json({ id, code, name });
+    } catch (err: unknown) {
+      const pgErr = err as { code?: string };
+      if (pgErr?.code === '23505') {
+        res.status(409).json({ error: 'A role with this code already exists.' });
+        return;
+      }
+      throw err;
+    }
+  })
+);
 
 /** 7.4 Hierarchical Module & Submodule Permission Matrix (Role or User Overrides) */
-adminRouter.get('/permissions/matrix', requirePermission('ADMIN_ROLES', 'view'), (req, res) => {
-  const targetType = req.query.targetType === 'user' ? 'user' : 'role';
-  const targetId = String(req.query.targetId || '');
-  const db = getDb();
+adminRouter.get(
+  '/permissions/matrix',
+  requirePermission('ADMIN_ROLES', 'view'),
+  asyncHandler(async (req, res) => {
+    const targetType = req.query.targetType === 'user' ? 'user' : 'role';
+    const targetId = String(req.query.targetId || '');
 
-  const matrix: Record<string, Record<string, boolean>> = {};
-  for (const sub of ALL_SUBMODULES) {
-    matrix[sub.code] = {};
-    for (const act of PERMISSION_ACTIONS) {
-      matrix[sub.code][act.key] = false;
-    }
-  }
-
-  let roleCode = '';
-  if (targetType === 'role' && targetId) {
-    const role = db.prepare(`SELECT code FROM roles WHERE id = ?`).get(targetId) as { code: string } | undefined;
-    roleCode = role?.code || '';
-    if (roleCode === 'SUPER_ADMIN') {
-      for (const sub of ALL_SUBMODULES) {
-        for (const act of PERMISSION_ACTIONS) matrix[sub.code][act.key] = true;
-      }
-    } else {
-      const rows = db.prepare(`SELECT module_code, action, granted FROM role_permissions WHERE role_id = ?`).all(targetId) as Array<{
-        module_code: string;
-        action: string;
-        granted: number;
-      }>;
-      for (const r of rows) {
-        if (matrix[r.module_code]) matrix[r.module_code][r.action] = r.granted === 1;
+    const matrix: Record<string, Record<string, boolean>> = {};
+    for (const sub of ALL_SUBMODULES) {
+      matrix[sub.code] = {};
+      for (const act of PERMISSION_ACTIONS) {
+        matrix[sub.code][act.key] = false;
       }
     }
-  } else if (targetType === 'user' && targetId) {
-    const u = db.prepare(`SELECT u.role_id, r.code AS role_code FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = ?`).get(targetId) as
-      | { role_id: string; role_code: string }
-      | undefined;
-    if (u) {
-      roleCode = u.role_code;
-      if (u.role_code === 'SUPER_ADMIN') {
+
+    let roleCode = '';
+    if (targetType === 'role' && targetId) {
+      const roleRes = await query<{ code: string }>(`SELECT code FROM roles WHERE id = $1`, [targetId]);
+      roleCode = roleRes.rows[0]?.code || '';
+      if (roleCode === 'SUPER_ADMIN') {
         for (const sub of ALL_SUBMODULES) {
           for (const act of PERMISSION_ACTIONS) matrix[sub.code][act.key] = true;
         }
       } else {
-        const roleRows = db.prepare(`SELECT module_code, action, granted FROM role_permissions WHERE role_id = ?`).all(u.role_id) as Array<{
-          module_code: string;
-          action: string;
-          granted: number;
-        }>;
-        for (const r of roleRows) {
-          if (matrix[r.module_code]) matrix[r.module_code][r.action] = r.granted === 1;
+        const permRes = await query<{ module_code: string; action: string; granted: number | string }>(
+          `SELECT module_code, action, granted FROM role_permissions WHERE role_id = $1`,
+          [targetId]
+        );
+        for (const r of permRes.rows) {
+          if (matrix[r.module_code]) matrix[r.module_code][r.action] = Number(r.granted) === 1;
         }
       }
-      const userRows = db.prepare(`SELECT module_code, action, effect FROM user_permissions WHERE user_id = ?`).all(targetId) as Array<{
-        module_code: string;
-        action: string;
-        effect: 'allow' | 'deny';
-      }>;
-      for (const r of userRows) {
-        if (matrix[r.module_code]) matrix[r.module_code][r.action] = r.effect === 'allow';
-      }
-    }
-  }
-
-  const history = db.prepare(`SELECT * FROM permission_change_logs ORDER BY created_at DESC LIMIT 20`).all();
-
-  res.json({
-    targetType,
-    targetId,
-    roleCode,
-    moduleTree: MODULE_TREE,
-    actions: PERMISSION_ACTIONS,
-    matrix,
-    history,
-  });
-});
-
-/** Save Permission Matrix — takes effect immediately without server restart */
-adminRouter.put('/permissions/matrix', requirePermission('ADMIN_ROLES', 'update'), (req: VeloraRequest, res) => {
-  const targetType = req.body?.targetType === 'user' ? 'user' : 'role';
-  const targetId = String(req.body?.targetId || '');
-  const matrix = req.body?.matrix as Record<string, Record<string, boolean>> | undefined;
-
-  if (!targetId || !matrix) {
-    res.status(400).json({ error: 'targetId and permission matrix are required.' });
-    return;
-  }
-
-  const db = getDb();
-  let grantedCount = 0;
-
-  runInTransaction((tx) => {
-    if (targetType === 'role') {
-      const role = tx.prepare(`SELECT name, code FROM roles WHERE id = ?`).get(targetId) as { name: string; code: string } | undefined;
-      if (!role) throw new Error('Role not found');
-      if (role.code === 'SUPER_ADMIN') throw new Error('Super Administrator role permissions cannot be restricted.');
-
-      tx.prepare(`DELETE FROM role_permissions WHERE role_id = ?`).run(targetId);
-      const ins = tx.prepare(`INSERT INTO role_permissions (id, role_id, module_code, action, granted) VALUES (?, ?, ?, ?, 1)`);
-      for (const [modCode, actions] of Object.entries(matrix)) {
-        for (const [act, allowed] of Object.entries(actions || {})) {
-          if (allowed) {
-            ins.run(crypto.randomUUID(), targetId, modCode, act);
-            grantedCount++;
+    } else if (targetType === 'user' && targetId) {
+      const userRes = await query<{ role_id: string; role_code: string }>(
+        `SELECT u.role_id, r.code AS role_code FROM users u JOIN roles r ON r.id = u.role_id WHERE u.id = $1`,
+        [targetId]
+      );
+      const u = userRes.rows[0];
+      if (u) {
+        roleCode = u.role_code;
+        if (u.role_code === 'SUPER_ADMIN') {
+          for (const sub of ALL_SUBMODULES) {
+            for (const act of PERMISSION_ACTIONS) matrix[sub.code][act.key] = true;
+          }
+        } else {
+          const rolePermRes = await query<{ module_code: string; action: string; granted: number | string }>(
+            `SELECT module_code, action, granted FROM role_permissions WHERE role_id = $1`,
+            [u.role_id]
+          );
+          for (const r of rolePermRes.rows) {
+            if (matrix[r.module_code]) matrix[r.module_code][r.action] = Number(r.granted) === 1;
           }
         }
-      }
-      tx.prepare(`INSERT INTO permission_change_logs (id, target_type, target_id, target_name, changed_by, summary) VALUES (?, 'role', ?, ?, ?, ?)`).run(
-        crypto.randomUUID(),
-        targetId,
-        role.name,
-        req.user!.username,
-        `Updated role permission matrix (${grantedCount} permissions granted)`
-      );
-    } else {
-      const u = tx.prepare(`SELECT username, role_id FROM users WHERE id = ?`).get(targetId) as { username: string; role_id: string } | undefined;
-      if (!u) throw new Error('User not found');
-
-      // Store explicit allow/deny overrides relative to base role so every checkbox state is faithfully preserved
-      tx.prepare(`DELETE FROM user_permissions WHERE user_id = ?`).run(targetId);
-      const ins = tx.prepare(
-        `INSERT INTO user_permissions (id, user_id, module_code, action, effect, updated_by) VALUES (?, ?, ?, ?, ?, ?)`
-      );
-      for (const [modCode, actions] of Object.entries(matrix)) {
-        for (const [act, allowed] of Object.entries(actions || {})) {
-          ins.run(crypto.randomUUID(), targetId, modCode, act, allowed ? 'allow' : 'deny', req.user!.username);
-          if (allowed) grantedCount++;
+        const userPermRes = await query<{ module_code: string; action: string; effect: 'allow' | 'deny' }>(
+          `SELECT module_code, action, effect FROM user_permissions WHERE user_id = $1`,
+          [targetId]
+        );
+        for (const r of userPermRes.rows) {
+          if (matrix[r.module_code]) matrix[r.module_code][r.action] = r.effect === 'allow';
         }
       }
-      tx.prepare(`INSERT INTO permission_change_logs (id, target_type, target_id, target_name, changed_by, summary) VALUES (?, 'user', ?, ?, ?, ?)`).run(
-        crypto.randomUUID(),
-        targetId,
-        u.username,
-        req.user!.username,
-        `Saved explicit user permission overrides (${grantedCount} active grants)`
-      );
     }
-  });
 
-  writeAuditLog({
-    userId: req.user!.id,
-    username: req.user!.username,
-    action: 'UPDATE_PERMISSION_MATRIX',
-    moduleCode: 'ADMIN_ROLES',
-    recordId: targetId,
-    newValue: { targetType, grantedCount },
-    ipAddress: req.ip,
-    requestId: req.requestId,
-  });
+    const historyRes = await query(`SELECT * FROM permission_change_logs ORDER BY created_at DESC LIMIT 20`);
 
-  res.json({ ok: true, grantedCount });
-});
+    res.json({
+      targetType,
+      targetId,
+      roleCode,
+      moduleTree: MODULE_TREE,
+      actions: PERMISSION_ACTIONS,
+      matrix,
+      history: historyRes.rows,
+    });
+  })
+);
 
-/** 7.6 Safe Database Table Viewer & Row Manager (NO arbitrary SQL, NO sensitive columns exposed/written) */
-const SAFE_SQL_IDENT = /^[a-zA-Z_][a-zA-Z0-9_]*$/;
+/** Save Permission Matrix — takes effect immediately without server restart */
+adminRouter.put(
+  '/permissions/matrix',
+  requirePermission('ADMIN_ROLES', 'update'),
+  asyncHandler(async (req: VeloraRequest, res) => {
+    const targetType = req.body?.targetType === 'user' ? 'user' : 'role';
+    const targetId = String(req.body?.targetId || '');
+    const matrix = req.body?.matrix as Record<string, Record<string, boolean>> | undefined;
 
-type PragmaColumnInfo = {
-  cid?: number;
-  name: string;
-  type: string;
-  notnull: number;
-  dflt_value: string | null;
-  pk: number;
-};
+    if (!targetId || !matrix) {
+      res.status(400).json({ error: 'targetId and permission matrix are required.' });
+      return;
+    }
 
-function resolveValidatedTable(tableNameRaw: string): {
-  tableName: string;
-  cols: PragmaColumnInfo[];
-  primaryKeys: string[];
-} | null {
-  if (!SAFE_SQL_IDENT.test(tableNameRaw)) return null;
-  const allowedTables = getAllSchemaTables();
-  if (!allowedTables.includes(tableNameRaw)) return null;
-  const db = getDb();
-  const cols = db.prepare(`PRAGMA table_info("${tableNameRaw}")`).all() as PragmaColumnInfo[];
+    let grantedCount = 0;
+
+    await runInTransaction(async (tx) => {
+      if (targetType === 'role') {
+        const roleRes = await tx.query<{ name: string; code: string }>(
+          `SELECT name, code FROM roles WHERE id = $1`,
+          [targetId]
+        );
+        const role = roleRes.rows[0];
+        if (!role) throw new Error('Role not found');
+        if (role.code === 'SUPER_ADMIN') throw new Error('Super Administrator role permissions cannot be restricted.');
+
+        await tx.query(`DELETE FROM role_permissions WHERE role_id = $1`, [targetId]);
+        for (const [modCode, actions] of Object.entries(matrix)) {
+          for (const [act, allowed] of Object.entries(actions || {})) {
+            if (allowed) {
+              await tx.query(
+                `INSERT INTO role_permissions (id, role_id, module_code, action, granted, updated_at)
+                 VALUES ($1, $2, $3, $4, 1, CURRENT_TIMESTAMP)`,
+                [crypto.randomUUID(), targetId, modCode, act]
+              );
+              grantedCount++;
+            }
+          }
+        }
+        await tx.query(
+          `INSERT INTO permission_change_logs (id, target_type, target_id, target_name, changed_by, summary, created_at)
+           VALUES ($1, 'role', $2, $3, $4, $5, CURRENT_TIMESTAMP)`,
+          [
+            crypto.randomUUID(),
+            targetId,
+            role.name,
+            req.user!.username,
+            `Updated role permission matrix (${grantedCount} permissions granted)`,
+          ]
+        );
+      } else {
+        const uRes = await tx.query<{ username: string; role_id: string }>(
+          `SELECT username, role_id FROM users WHERE id = $1`,
+          [targetId]
+        );
+        const u = uRes.rows[0];
+        if (!u) throw new Error('User not found');
+
+        await tx.query(`DELETE FROM user_permissions WHERE user_id = $1`, [targetId]);
+        for (const [modCode, actions] of Object.entries(matrix)) {
+          for (const [act, allowed] of Object.entries(actions || {})) {
+            await tx.query(
+              `INSERT INTO user_permissions (id, user_id, module_code, action, effect, updated_by, updated_at)
+               VALUES ($1, $2, $3, $4, $5, $6, CURRENT_TIMESTAMP)`,
+              [crypto.randomUUID(), targetId, modCode, act, allowed ? 'allow' : 'deny', req.user!.username]
+            );
+            if (allowed) grantedCount++;
+          }
+        }
+        await tx.query(
+          `INSERT INTO permission_change_logs (id, target_type, target_id, target_name, changed_by, summary, created_at)
+           VALUES ($1, 'user', $2, $3, $4, $5, CURRENT_TIMESTAMP)`,
+          [
+            crypto.randomUUID(),
+            targetId,
+            u.username,
+            req.user!.username,
+            `Saved explicit user permission overrides (${grantedCount} active grants)`,
+          ]
+        );
+      }
+    });
+
+    await writeAuditLog({
+      userId: req.user!.id,
+      username: req.user!.username,
+      action: 'UPDATE_PERMISSION_MATRIX',
+      moduleCode: 'ADMIN_ROLES',
+      recordId: targetId,
+      newValue: { targetType, grantedCount },
+      ipAddress: req.ip,
+      requestId: req.requestId,
+    });
+
+    res.json({ ok: true, grantedCount });
+  })
+);
+
+/** 7.6 Read-Only PostgreSQL Database Inspector (Allowlisted & Redacted, NO generic mutations or purge) */
+async function resolveValidatedTable(tableNameRaw: string) {
+  const actualName = resolveActualTableName(tableNameRaw);
+  if (!actualName) return null;
+  const cols = await getTableColumns(actualName);
   const primaryKeys = cols
     .filter((c) => c.pk > 0)
     .sort((a, b) => a.pk - b.pk)
     .map((c) => c.name);
-  return { tableName: tableNameRaw, cols, primaryKeys };
+  return { tableName: actualName, cols, primaryKeys };
 }
 
-function isIntegerSqlType(typeStr: string): boolean {
-  const upper = typeStr.toUpperCase();
-  return upper.includes('INT');
-}
+adminRouter.get(
+  '/database/tables',
+  requirePermission('ADMIN_DB_VIEWER', 'view'),
+  asyncHandler(async (_req, res) => {
+    await refreshSchemaMetadata();
+    const schemaName = getTargetSchema();
+    const tableNames = getAllSchemaTables();
 
-function isRealSqlType(typeStr: string): boolean {
-  const upper = typeStr.toUpperCase();
-  return (
-    upper.includes('REAL') ||
-    upper.includes('NUM') ||
-    upper.includes('DEC') ||
-    upper.includes('FLOAT') ||
-    upper.includes('DOUBLE')
-  );
-}
+    const summary = await Promise.all(
+      tableNames.map(async (table) => {
+        const quoted = quoteIdentifier(table);
+        const [countRes, cols, fkRes, idxRes] = await Promise.all([
+          query<{ cnt: number }>(`SELECT COUNT(*)::int AS cnt FROM ${quoted}`),
+          getTableColumns(table),
+          query<{ table: string; from: string; to: string }>(
+            `SELECT
+               ccu.table_name AS "table",
+               kcu.column_name AS "from",
+               ccu.column_name AS "to"
+             FROM information_schema.table_constraints tc
+             JOIN information_schema.key_column_usage kcu
+               ON tc.constraint_schema = kcu.constraint_schema AND tc.constraint_name = kcu.constraint_name
+             JOIN information_schema.constraint_column_usage ccu
+               ON ccu.constraint_schema = tc.constraint_schema AND ccu.constraint_name = tc.constraint_name
+             WHERE tc.constraint_type = 'FOREIGN KEY'
+               AND tc.table_schema = $1
+               AND tc.table_name = $2`,
+            [schemaName, table]
+          ),
+          query<{ name: string; unique: number }>(
+            `SELECT
+               i.relname AS name,
+               CASE WHEN ix.indisunique THEN 1 ELSE 0 END AS "unique"
+             FROM pg_class t
+             JOIN pg_namespace n ON n.oid = t.relnamespace
+             JOIN pg_index ix ON t.oid = ix.indrelid
+             JOIN pg_class i ON i.oid = ix.indexrelid
+             WHERE n.nspname = $1 AND t.relname = $2 AND t.relkind = 'r'
+             ORDER BY i.relname ASC`,
+            [schemaName, table]
+          ),
+        ]);
 
-adminRouter.get('/database/tables', requirePermission('ADMIN_DB_VIEWER', 'view'), (_req, res) => {
-  const db = getDb();
-  const tableNames = getAllSchemaTables();
-  const summary = tableNames.map((table) => {
-    const count = (db.prepare(`SELECT COUNT(*) AS cnt FROM "${table}"`).get() as { cnt: number }).cnt;
-    const cols = db
-      .prepare(`PRAGMA table_info("${table}")`)
-      .all() as PragmaColumnInfo[];
-    const fks = db.prepare(`PRAGMA foreign_key_list("${table}")`).all() as Array<{ table: string; from: string; to: string }>;
-    const indexes = db.prepare(`PRAGMA index_list("${table}")`).all() as Array<{ name: string; unique: number }>;
-    return {
-      schemaName: 'velora',
-      tableName: table,
-      recordCount: count,
-      columnCount: cols.length,
-      primaryKeys: cols.filter((c) => c.pk > 0).sort((a, b) => a.pk - b.pk).map((c) => c.name),
-      foreignKeyCount: fks.length,
-      indexCount: indexes.length,
-      columns: cols,
-      foreignKeys: fks,
-      indexes,
-    };
-  });
-  res.json({ databaseName: 'sale (Velora Single-Mill Schema)', tables: summary });
-});
+        return {
+          schemaName,
+          tableName: table,
+          recordCount: Number(countRes.rows[0]?.cnt ?? 0),
+          columnCount: cols.length,
+          primaryKeys: cols.filter((c) => c.pk > 0).sort((a, b) => a.pk - b.pk).map((c) => c.name),
+          foreignKeyCount: fkRes.rows.length,
+          indexCount: idxRes.rows.length,
+          columns: cols,
+          foreignKeys: fkRes.rows,
+          indexes: idxRes.rows,
+        };
+      })
+    );
 
-adminRouter.get('/database/tables/:tableName/preview', requirePermission('ADMIN_DB_VIEWER', 'view'), (req, res) => {
-  const resolved = resolveValidatedTable(String(req.params.tableName || ''));
-  if (!resolved) {
-    res.status(404).json({ error: 'Table not found in authorised Velora schema.' });
-    return;
-  }
+    res.json({ databaseName: `sale (PostgreSQL / ${schemaName})`, tables: summary });
+  })
+);
 
-  const { tableName, primaryKeys } = resolved;
-  const page = Math.max(1, Number(req.query.page) || 1);
-  const limit = Math.min(50, Math.max(5, Number(req.query.limit) || 20));
-  const offset = (page - 1) * limit;
+adminRouter.get(
+  '/database/tables/:tableName/preview',
+  requirePermission('ADMIN_DB_VIEWER', 'view'),
+  asyncHandler(async (req, res) => {
+    const resolved = await resolveValidatedTable(String(req.params.tableName || ''));
+    if (!resolved) {
+      res.status(404).json({ error: 'Table not found in authorised Velora schema.' });
+      return;
+    }
 
-  const db = getDb();
-  const total = (db.prepare(`SELECT COUNT(*) AS cnt FROM "${tableName}"`).get() as { cnt: number }).cnt;
+    const { tableName, primaryKeys } = resolved;
+    const quoted = quoteIdentifier(tableName);
+    const page = Math.max(1, Number(req.query.page) || 1);
+    const limit = Math.min(50, Math.max(5, Number(req.query.limit) || 20));
+    const offset = (page - 1) * limit;
 
-  if (primaryKeys.length === 0) {
-    const rawRows = db
-      .prepare(`SELECT rowid AS __velora_rowid, * FROM "${tableName}" LIMIT ? OFFSET ?`)
-      .all(limit, offset) as Array<Record<string, unknown>>;
-    const rowKeys = rawRows.map((r) => ({ __rowid: r.__velora_rowid }));
-    const cleanRows = rawRows.map((r) => {
-      const { __velora_rowid: _ignored, ...rest } = r;
-      return redactRow(rest);
-    });
+    const totalRes = await query<{ cnt: number }>(`SELECT COUNT(*)::int AS cnt FROM ${quoted}`);
+    const total = Number(totalRes.rows[0]?.cnt ?? 0);
+
+    if (primaryKeys.length === 0) {
+      const rawRes = await query<Record<string, unknown>>(
+        `SELECT ctid::text AS __velora_ctid, * FROM ${quoted} LIMIT $1 OFFSET $2`,
+        [limit, offset]
+      );
+      const rowKeys = rawRes.rows.map((r) => ({ __ctid: r.__velora_ctid }));
+      const cleanRows = rawRes.rows.map((r) => {
+        const { __velora_ctid: _ignored, ...rest } = r;
+        return redactRow(rest);
+      });
+      res.json({
+        tableName,
+        page,
+        limit,
+        total,
+        primaryKeys,
+        readOnly: true,
+        rows: cleanRows,
+        rowKeys,
+      });
+      return;
+    }
+
+    const orderClause = primaryKeys.map((pk) => quoteIdentifier(pk)).join(', ');
+    const rowsRes = await query<Record<string, unknown>>(
+      `SELECT * FROM ${quoted} ORDER BY ${orderClause} LIMIT $1 OFFSET $2`,
+      [limit, offset]
+    );
+    const rowKeys = rowsRes.rows.map((r) => Object.fromEntries(primaryKeys.map((pk) => [pk, r[pk]])));
+
     res.json({
       tableName,
       page,
       limit,
       total,
       primaryKeys,
-      rows: cleanRows,
+      readOnly: true,
+      rows: rowsRes.rows.map((r) => redactRow(r)),
       rowKeys,
     });
-    return;
-  }
+  })
+);
 
-  const rows = db.prepare(`SELECT * FROM "${tableName}" LIMIT ? OFFSET ?`).all(limit, offset) as Array<Record<string, unknown>>;
-  const rowKeys = rows.map((r) => Object.fromEntries(primaryKeys.map((pk) => [pk, r[pk]])));
-
-  res.json({
-    tableName,
-    page,
-    limit,
-    total,
-    primaryKeys,
-    rows: rows.map((r) => redactRow(r)),
-    rowKeys,
+/** Generic table INSERT / UPDATE / DELETE and database purge are permanently disabled in production PostgreSQL mode */
+const disabledDbMutationHandler = (_req: VeloraRequest, res: import('express').Response) => {
+  res.status(403).json({
+    error: 'Generic database table mutations are permanently disabled in production PostgreSQL mode. Use authorized ERP business modules instead.',
+    code: 'DB_MUTATION_DISABLED',
   });
-});
+};
 
-adminRouter.post('/database/tables/:tableName/rows', requirePermission('ADMIN_DB_VIEWER', 'add'), async (req: VeloraRequest, res) => {
-  const resolved = resolveValidatedTable(String(req.params.tableName || ''));
-  if (!resolved) {
-    res.status(404).json({ error: 'Table not found in authorised Velora schema.' });
-    return;
-  }
+adminRouter.post('/database/tables/:tableName/rows', requirePermission('ADMIN_DB_VIEWER', 'add'), disabledDbMutationHandler);
+adminRouter.put('/database/tables/:tableName/rows', requirePermission('ADMIN_DB_VIEWER', 'edit'), disabledDbMutationHandler);
+adminRouter.patch('/database/tables/:tableName/rows', requirePermission('ADMIN_DB_VIEWER', 'edit'), disabledDbMutationHandler);
+adminRouter.delete('/database/tables/:tableName/rows', requirePermission('ADMIN_DB_VIEWER', 'delete'), disabledDbMutationHandler);
 
-  const { tableName, cols, primaryKeys } = resolved;
-  const bodyObj = req.body as Record<string, unknown> | undefined;
-  const rawValues =
-    bodyObj && typeof bodyObj === 'object' && !Array.isArray(bodyObj) && bodyObj.values && typeof bodyObj.values === 'object' && !Array.isArray(bodyObj.values)
-      ? (bodyObj.values as Record<string, unknown>)
-      : bodyObj;
-
-  if (!rawValues || typeof rawValues !== 'object' || Array.isArray(rawValues)) {
-    res.status(400).json({ error: 'Request body must be a JSON object of column values.' });
-    return;
-  }
-
-  const colMap = new Map(cols.map((c) => [c.name, c]));
-  for (const key of Object.keys(rawValues)) {
-    if (!colMap.has(key)) {
-      res.status(400).json({ error: `Unknown column "${key}" for table "${tableName}".` });
-      return;
-    }
-    if (isSensitiveColumn(key) && rawValues[key] !== undefined && rawValues[key] !== null && String(rawValues[key]).trim() !== '') {
-      res.status(400).json({ error: `Direct writes to protected security column "${key}" are disabled.` });
-      return;
-    }
-  }
-
-  const insertCols: string[] = [];
-  const insertVals: Array<string | number | null> = [];
-
-  for (const col of cols) {
-    const providedRaw = Object.hasOwn(rawValues, col.name) ? rawValues[col.name] : undefined;
-    const isEmpty = providedRaw === undefined || providedRaw === null || String(providedRaw).trim() === '';
-    const isAutoUuidPk = col.pk > 0 && cols.filter((c) => c.pk > 0).length === 1 && col.name === 'id' && !isIntegerSqlType(col.type);
-    const isAutoIntPk = col.pk > 0 && cols.filter((c) => c.pk > 0).length === 1 && isIntegerSqlType(col.type);
-
-    if (isEmpty) {
-      if (isAutoUuidPk) {
-        insertCols.push(col.name);
-        insertVals.push(crypto.randomUUID());
-        continue;
-      }
-      if (isAutoIntPk) {
-        continue;
-      }
-      if (col.dflt_value !== null) {
-        continue;
-      }
-      if (col.notnull === 0 && !col.pk) {
-        if (providedRaw === null) {
-          insertCols.push(col.name);
-          insertVals.push(null);
-        }
-        continue;
-      }
-      res.status(400).json({ error: `Column "${col.name}" is required (${col.pk > 0 ? 'Primary Key' : 'NOT NULL'}).` });
-      return;
-    }
-
-    if (isIntegerSqlType(col.type)) {
-      const parsed = Number(providedRaw);
-      if (!Number.isInteger(parsed)) {
-        res.status(400).json({ error: `Column "${col.name}" requires an integer value.` });
-        return;
-      }
-      insertCols.push(col.name);
-      insertVals.push(parsed);
-    } else if (isRealSqlType(col.type)) {
-      const parsed = Number(providedRaw);
-      if (!Number.isFinite(parsed)) {
-        res.status(400).json({ error: `Column "${col.name}" requires a numeric value.` });
-        return;
-      }
-      insertCols.push(col.name);
-      insertVals.push(parsed);
-    } else {
-      insertCols.push(col.name);
-      insertVals.push(String(providedRaw));
-    }
-  }
-
-  try {
-    const resultRow = await runInTransaction((tx) => {
-      const sql =
-        insertCols.length > 0
-          ? `INSERT INTO "${tableName}" (${insertCols.map((c) => `"${c}"`).join(', ')}) VALUES (${insertCols.map(() => '?').join(', ')})`
-          : `INSERT INTO "${tableName}" DEFAULT VALUES`;
-      const info = tx.prepare(sql).run(...insertVals);
-      const inserted = tx
-        .prepare(`SELECT * FROM "${tableName}" WHERE rowid = ?`)
-        .get(info.lastInsertRowid) as Record<string, unknown> | undefined;
-      return { inserted: inserted || {}, lastInsertRowid: info.lastInsertRowid };
-    });
-
-    const redacted = redactRow(resultRow.inserted);
-    const rowKey =
-      primaryKeys.length > 0
-        ? Object.fromEntries(primaryKeys.map((pk) => [pk, resultRow.inserted[pk]]))
-        : { __rowid: resultRow.lastInsertRowid };
-
-    writeAuditLog({
-      userId: req.user!.id,
-      username: req.user!.username,
-      action: 'DB_VIEWER_INSERT_ROW',
-      moduleCode: 'ADMIN_DB_VIEWER',
-      recordId: JSON.stringify(rowKey),
-      newValue: { tableName, row: redacted },
-      ipAddress: req.ip,
-      requestId: req.requestId,
-    });
-
-    res.status(201).json({ ok: true, tableName, row: redacted, rowKey });
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Unable to insert row.';
-    if (msg.includes('UNIQUE constraint failed') || msg.includes('PRIMARY KEY constraint failed')) {
-      res.status(409).json({ error: `Duplicate key conflict: ${msg}` });
-      return;
-    }
-    if (msg.includes('FOREIGN KEY constraint failed')) {
-      res.status(400).json({ error: 'Foreign key constraint failed: referenced parent record does not exist.' });
-      return;
-    }
-    res.status(400).json({ error: msg });
-  }
-});
-
-adminRouter.post('/database/purge-dummy-data', requirePermission('ADMIN_DB_VIEWER', 'delete'), (req: VeloraRequest, res) => {
-  const deleted = purgeDummyData();
-  const totalDeleted = Object.values(deleted).reduce((acc, n) => acc + n, 0);
-  writeAuditLog({
-    userId: req.user!.id,
-    username: req.user!.username,
-    action: 'DB_PURGE_DUMMY_DATA',
-    moduleCode: 'ADMIN_DB_VIEWER',
-    newValue: { totalDeleted, tables: deleted },
-    ipAddress: req.ip,
-    requestId: req.requestId,
+adminRouter.post('/database/purge-dummy-data', requirePermission('ADMIN_DB_VIEWER', 'delete'), (_req: VeloraRequest, res) => {
+  res.status(403).json({
+    error: 'Database purge and dummy-data reset operations are permanently disabled in production PostgreSQL mode.',
+    code: 'DB_PURGE_DISABLED',
   });
-  res.json({ ok: true, totalDeleted, deleted });
-});
-
-adminRouter.delete('/database/tables/:tableName/rows', requirePermission('ADMIN_DB_VIEWER', 'delete'), async (req: VeloraRequest, res) => {
-  const resolved = resolveValidatedTable(String(req.params.tableName || ''));
-  if (!resolved) {
-    res.status(404).json({ error: 'Table not found in authorised Velora schema.' });
-    return;
-  }
-
-  const { tableName, primaryKeys } = resolved;
-  let keyObj: Record<string, unknown> | null = null;
-  if (typeof req.query.key === 'string' && req.query.key.trim()) {
-    try {
-      const parsed = JSON.parse(req.query.key) as unknown;
-      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-        keyObj = parsed as Record<string, unknown>;
-      }
-    } catch {
-      res.status(400).json({ error: 'Invalid row key query parameter.' });
-      return;
-    }
-  } else if (req.body && typeof req.body === 'object' && req.body.key && typeof req.body.key === 'object' && !Array.isArray(req.body.key)) {
-    keyObj = req.body.key as Record<string, unknown>;
-  }
-
-  if (!keyObj || Object.keys(keyObj).length === 0) {
-    res.status(400).json({ error: 'Row primary key selector is required.' });
-    return;
-  }
-
-  const whereClauses: string[] = [];
-  const whereParams: Array<string | number> = [];
-
-  if (primaryKeys.length === 0) {
-    const rowidVal = Number(keyObj.__rowid);
-    if (!Number.isInteger(rowidVal) || Object.keys(keyObj).some((k) => k !== '__rowid')) {
-      res.status(400).json({ error: 'Valid __rowid selector is required for tables without a primary key.' });
-      return;
-    }
-    whereClauses.push('rowid = ?');
-    whereParams.push(rowidVal);
-  } else {
-    for (const k of Object.keys(keyObj)) {
-      if (!primaryKeys.includes(k)) {
-        res.status(400).json({ error: `Invalid primary key column "${k}" for table "${tableName}".` });
-        return;
-      }
-    }
-    for (const pk of primaryKeys) {
-      const val = keyObj[pk];
-      if (val === undefined || val === null || val === '') {
-        res.status(400).json({ error: `Primary key column "${pk}" is required to identify the row.` });
-        return;
-      }
-      whereClauses.push(`"${pk}" = ?`);
-      whereParams.push(typeof val === 'number' ? val : String(val));
-    }
-  }
-
-  if (tableName === 'users' && String(keyObj.id || '') === String(req.user!.id)) {
-    res.status(400).json({ error: 'You cannot delete your own active administrator account while signed in.' });
-    return;
-  }
-  if (tableName === 'user_sessions' && String(keyObj.id || '') === String(req.user!.sessionId)) {
-    res.status(400).json({ error: 'You cannot delete your own active session while signed in.' });
-    return;
-  }
-
-  const whereSql = whereClauses.join(' AND ');
-
-  try {
-    const deletedRow = await runInTransaction((tx) => {
-      const existing = tx
-        .prepare(`SELECT * FROM "${tableName}" WHERE ${whereSql}`)
-        .get(...whereParams) as Record<string, unknown> | undefined;
-      if (!existing) return null;
-      tx.prepare(`DELETE FROM "${tableName}" WHERE ${whereSql}`).run(...whereParams);
-      return existing;
-    });
-
-    if (!deletedRow) {
-      res.status(404).json({ error: 'Row not found or already deleted.' });
-      return;
-    }
-
-    writeAuditLog({
-      userId: req.user!.id,
-      username: req.user!.username,
-      action: 'DB_VIEWER_DELETE_ROW',
-      moduleCode: 'ADMIN_DB_VIEWER',
-      recordId: JSON.stringify(keyObj),
-      previousValue: { tableName, row: redactRow(deletedRow) },
-      ipAddress: req.ip,
-      requestId: req.requestId,
-    });
-
-    res.json({ ok: true, tableName, deletedKey: keyObj });
-  } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Unable to delete row.';
-    if (msg.includes('FOREIGN KEY constraint failed')) {
-      res.status(409).json({ error: 'Cannot delete this row because dependent records reference it.' });
-      return;
-    }
-    res.status(400).json({ error: msg });
-  }
-});
-
-adminRouter.post('/database/purge-dummy-data', requirePermission('ADMIN_DB_VIEWER', 'delete'), (req: VeloraRequest, res) => {
-  const deleted = purgeDummyData();
-  const totalDeleted = Object.values(deleted).reduce((acc, n) => acc + n, 0);
-  writeAuditLog({
-    userId: req.user!.id,
-    username: req.user!.username,
-    action: 'DB_PURGE_DUMMY_DATA',
-    moduleCode: 'ADMIN_DB_VIEWER',
-    newValue: { totalDeleted, tables: deleted },
-    ipAddress: req.ip,
-    requestId: req.requestId,
-  });
-  res.json({ ok: true, totalDeleted, deleted });
 });
 
 /** Immutable Audit Trail & Login Activity */
-adminRouter.get('/audit-logs', requirePermission('ADMIN_AUDIT', 'view'), (req, res) => {
-  const db = getDb();
-  const search = String(req.query.search || '').trim().toLowerCase();
-  const limit = Math.min(200, Math.max(20, Number(req.query.limit) || 80));
+adminRouter.get(
+  '/audit-logs',
+  requirePermission('ADMIN_AUDIT', 'view'),
+  asyncHandler(async (req, res) => {
+    const search = String(req.query.search || '').trim().toLowerCase();
+    const limit = Math.min(200, Math.max(20, Number(req.query.limit) || 80));
 
-  const logs = search
-    ? db
-        .prepare(
+    const logsPromise = search
+      ? query(
           `SELECT * FROM audit_logs
-           WHERE lower(username) LIKE ? OR lower(action) LIKE ? OR lower(module_code) LIKE ? OR lower(COALESCE(document_number,'')) LIKE ?
-           ORDER BY created_at DESC LIMIT ?`
+           WHERE lower(username) LIKE $1 OR lower(action) LIKE $2 OR lower(module_code) LIKE $3 OR lower(COALESCE(document_number,'')) LIKE $4
+           ORDER BY created_at DESC LIMIT $5`,
+          [`%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`, limit]
         )
-        .all(`%${search}%`, `%${search}%`, `%${search}%`, `%${search}%`, limit)
-    : db.prepare(`SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT ?`).all(limit);
+      : query(`SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT $1`, [limit]);
 
-  const settings = db.prepare(`SELECT * FROM application_settings ORDER BY category, key`).all();
-  const backups = db.prepare(`SELECT * FROM backup_history ORDER BY created_at DESC LIMIT 20`).all();
+    const [logsRes, settingsRes, backupsRes] = await Promise.all([
+      logsPromise,
+      query(`SELECT * FROM application_settings ORDER BY category, key`),
+      query(`SELECT * FROM backup_history ORDER BY created_at DESC LIMIT 20`),
+    ]);
 
-  res.json({ logs, settings, backups });
-});
+    res.json({ logs: logsRes.rows, settings: settingsRes.rows, backups: backupsRes.rows });
+  })
+);
 
-/** Safe Database Snapshot Backup targeting ONLY Velora "sale" database */
-adminRouter.post('/backups/run', requirePermission('ADMIN_AUDIT', 'add'), (req: VeloraRequest, res) => {
-  try {
-    const srcPath = getDbPath();
-    const backupDir = path.resolve(process.cwd(), 'data', 'backups');
+/** Native PostgreSQL Snapshot Backup targeting ONLY Velora "sale" database via pg_dump */
+adminRouter.post(
+  '/backups/run',
+  requirePermission('ADMIN_AUDIT', 'add'),
+  asyncHandler(async (req: VeloraRequest, res) => {
+    const backupDir = path.resolve(process.env.BACKUP_DIRECTORY || path.join(process.cwd(), 'data', 'backups'));
     if (!fs.existsSync(backupDir)) fs.mkdirSync(backupDir, { recursive: true });
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-    const fileName = `velora_sale_backup_${stamp}.db`;
+    const fileName = `velora_sale_backup_${stamp}.dump`;
     const destPath = path.join(backupDir, fileName);
 
-    let sizeBytes = 0;
-    if (srcPath !== ':memory:' && fs.existsSync(srcPath)) {
-      fs.copyFileSync(srcPath, destPath);
-      sizeBytes = fs.statSync(destPath).size;
+    const dbHost = process.env.DATABASE_HOST || '127.0.0.1';
+    const dbPort = process.env.DATABASE_PORT || '5432';
+    const dbUser = process.env.DATABASE_USER || 'velora_app';
+    const dbName = 'sale';
+    const dbSchema = getTargetSchema();
+
+    try {
+      await execFileAsync(
+        'pg_dump',
+        ['-h', dbHost, '-p', dbPort, '-U', dbUser, '-d', dbName, '-n', dbSchema, '-Fc', '-f', destPath],
+        {
+          env: {
+            ...process.env,
+            PGPASSWORD: process.env.DATABASE_PASSWORD || '',
+          },
+          timeout: 120000,
+        }
+      );
+
+      if (!fs.existsSync(destPath)) {
+        throw new Error('pg_dump completed without producing backup archive.');
+      }
+      const sizeBytes = fs.statSync(destPath).size;
+      if (sizeBytes <= 0) {
+        throw new Error('pg_dump produced an empty backup archive.');
+      }
+
+      const id = crypto.randomUUID();
+      await query(
+        `INSERT INTO backup_history (id, file_name, target_database, size_bytes, backup_type, integrity_status, triggered_by, status, created_at)
+         VALUES ($1, $2, 'sale', $3, 'Manual', 'Verified', $4, 'Completed', CURRENT_TIMESTAMP)`,
+        [id, fileName, sizeBytes, req.user!.username]
+      );
+
+      await writeAuditLog({
+        userId: req.user!.id,
+        username: req.user!.username,
+        action: 'MANUAL_DB_BACKUP',
+        moduleCode: 'ADMIN_AUDIT',
+        recordId: id,
+        newValue: { fileName, sizeBytes, targetDatabase: 'sale' },
+        ipAddress: req.ip,
+        requestId: req.requestId,
+      });
+
+      res.status(201).json({ id, fileName, sizeBytes, status: 'Completed' });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error('PostgreSQL pg_dump backup failed:', msg);
+      res.status(503).json({
+        error: `PostgreSQL pg_dump backup failed: ${msg}. Run scripts/backup.sh on the database host if pg_dump is not installed on this runtime.`,
+      });
     }
+  })
+);
 
-    const db = getDb();
-    const id = crypto.randomUUID();
-    db.prepare(
-      `INSERT INTO backup_history (id, file_name, target_database, size_bytes, backup_type, integrity_status, triggered_by, status)
-       VALUES (?, ?, 'sale', ?, 'Manual', 'Verified', ?, 'Completed')`
-    ).run(id, fileName, sizeBytes, req.user!.username);
+/** Protected Single-Mill Application Configuration (Bally Jute Company Limited) */
+adminRouter.get(
+  '/app-config',
+  requirePermission('ADMIN_DASHBOARD', 'view'),
+  asyncHandler(async (_req, res) => {
+    const [orgRes, millRes, settingsRes] = await Promise.all([
+      query<Record<string, unknown>>(`SELECT * FROM companies WHERE id = 'comp-bjcl'`),
+      query<Record<string, unknown>>(`SELECT * FROM mills WHERE id = 'mill-bally'`),
+      query<{ key: string; value: string }>(
+        `SELECT key, value FROM application_settings WHERE category IN ('branding', 'organization')`
+      ),
+    ]);
 
-    writeAuditLog({
+    const org = orgRes.rows[0];
+    const mill = millRes.rows[0];
+    const map: Record<string, string> = {};
+    for (const s of settingsRes.rows) map[s.key] = s.value;
+
+    res.json({
+      software_name: map.company_brand_name || 'Velora',
+      company_name: String(org?.legal_name || map.company_legal_name || 'Bally Jute Company Limited'),
+      mill_name: String(mill?.name || map.mill_name || 'Bally Jute Company Limited'),
+      gstin: String(org?.gstin || map.company_gstin || ''),
+      pan: String(org?.pan || map.company_pan || ''),
+      cin: String(org?.cin || map.company_cin || ''),
+      iec: map.company_iec || '0288014921',
+      state: String(org?.state || 'West Bengal'),
+      city: String(org?.city || 'Howrah'),
+      address: String(org?.address || map.mill_address || ''),
+      email: String(org?.email || 'sales@ballyjute.com'),
+      phone: String(org?.phone || '+91-33-2654-1900'),
+      installed_spindles: Number(mill?.installed_spindles || 14800),
+      installed_looms: Number(mill?.installed_looms || 860),
+      daily_capacity_mt: Number(mill?.daily_capacity_mt || 185),
+      invoice_footer_note: map.invoice_footer_note || '',
+    });
+  })
+);
+
+adminRouter.put(
+  '/app-config',
+  requirePermission('ADMIN_DASHBOARD', 'update'),
+  asyncHandler(async (req: VeloraRequest, res) => {
+    const b = req.body || {};
+    await runInTransaction(async (tx) => {
+      await tx.query(
+        `UPDATE companies
+         SET gstin = $1, pan = $2, cin = $3, state = $4, city = $5, address = $6, email = $7, phone = $8, updated_at = CURRENT_TIMESTAMP
+         WHERE id = 'comp-bjcl'`,
+        [
+          String(b.gstin || ''),
+          String(b.pan || ''),
+          String(b.cin || ''),
+          String(b.state || 'West Bengal'),
+          String(b.city || 'Howrah'),
+          String(b.address || ''),
+          String(b.email || ''),
+          String(b.phone || ''),
+        ]
+      );
+      await tx.query(
+        `UPDATE mills
+         SET installed_spindles = $1, installed_looms = $2, daily_capacity_mt = $3, updated_at = CURRENT_TIMESTAMP
+         WHERE id = 'mill-bally'`,
+        [Number(b.installed_spindles) || 14800, Number(b.installed_looms) || 860, Number(b.daily_capacity_mt) || 185]
+      );
+      const kvPairs: Array<[string, string]> = [
+        ['company_gstin', String(b.gstin || '')],
+        ['company_pan', String(b.pan || '')],
+        ['company_cin', String(b.cin || '')],
+        ['company_iec', String(b.iec || '')],
+        ['mill_address', String(b.address || '')],
+        ['invoice_footer_note', String(b.invoice_footer_note || '')],
+      ];
+      for (const [k, v] of kvPairs) {
+        await tx.query(
+          `INSERT INTO application_settings (key, value, category, updated_by, updated_at)
+           VALUES ($1, $2, 'organization', $3, CURRENT_TIMESTAMP)
+           ON CONFLICT (key) DO UPDATE SET
+             value = EXCLUDED.value,
+             updated_by = EXCLUDED.updated_by,
+             updated_at = CURRENT_TIMESTAMP`,
+          [k, v, req.user!.username]
+        );
+      }
+    });
+
+    await writeAuditLog({
       userId: req.user!.id,
       username: req.user!.username,
-      action: 'MANUAL_DB_BACKUP',
-      moduleCode: 'ADMIN_AUDIT',
-      recordId: id,
-      newValue: { fileName, sizeBytes, targetDatabase: 'sale' },
+      action: 'UPDATE_APP_CONFIG',
+      moduleCode: 'ADMIN_DASHBOARD',
+      recordId: 'comp-bjcl',
+      newValue: b,
       ipAddress: req.ip,
       requestId: req.requestId,
     });
 
-    res.status(201).json({ id, fileName, sizeBytes, status: 'Completed' });
-  } catch (err) {
-    console.error('Backup failed:', err);
-    res.status(500).json({ error: 'Database snapshot backup failed.' });
-  }
-});
-
-/** Protected Single-Mill Application Configuration (Bally Jute Company Limited) */
-adminRouter.get('/app-config', requirePermission('ADMIN_DASHBOARD', 'view'), (_req, res) => {
-  const db = getDb();
-  const org = db.prepare(`SELECT * FROM companies WHERE id = 'comp-bjcl'`).get() as Record<string, unknown> | undefined;
-  const mill = db.prepare(`SELECT * FROM mills WHERE id = 'mill-bally'`).get() as Record<string, unknown> | undefined;
-  const settings = db
-    .prepare(`SELECT key, value FROM application_settings WHERE category IN ('branding', 'organization')`)
-    .all() as Array<{ key: string; value: string }>;
-  const map: Record<string, string> = {};
-  for (const s of settings) map[s.key] = s.value;
-
-  res.json({
-    software_name: map.company_brand_name || 'Velora',
-    company_name: String(org?.legal_name || map.company_legal_name || 'Bally Jute Company Limited'),
-    mill_name: String(mill?.name || map.mill_name || 'Bally Jute Company Limited'),
-    gstin: String(org?.gstin || map.company_gstin || ''),
-    pan: String(org?.pan || map.company_pan || ''),
-    cin: String(org?.cin || map.company_cin || ''),
-    iec: map.company_iec || '0288014921',
-    state: String(org?.state || 'West Bengal'),
-    city: String(org?.city || 'Howrah'),
-    address: String(org?.address || map.mill_address || ''),
-    email: String(org?.email || 'sales@ballyjute.com'),
-    phone: String(org?.phone || '+91-33-2654-1900'),
-    installed_spindles: Number(mill?.installed_spindles || 14800),
-    installed_looms: Number(mill?.installed_looms || 860),
-    daily_capacity_mt: Number(mill?.daily_capacity_mt || 185),
-    invoice_footer_note: map.invoice_footer_note || '',
-  });
-});
-
-adminRouter.put('/app-config', requirePermission('ADMIN_DASHBOARD', 'update'), (req: VeloraRequest, res) => {
-  const b = req.body || {};
-  const db = getDb();
-  runInTransaction((tx) => {
-    tx.prepare(
-      `UPDATE companies SET gstin = ?, pan = ?, cin = ?, state = ?, city = ?, address = ?, email = ?, phone = ?, updated_at = datetime('now')
-       WHERE id = 'comp-bjcl'`
-    ).run(
-      String(b.gstin || ''),
-      String(b.pan || ''),
-      String(b.cin || ''),
-      String(b.state || 'West Bengal'),
-      String(b.city || 'Howrah'),
-      String(b.address || ''),
-      String(b.email || ''),
-      String(b.phone || '')
-    );
-    tx.prepare(
-      `UPDATE mills SET installed_spindles = ?, installed_looms = ?, daily_capacity_mt = ?, updated_at = datetime('now')
-       WHERE id = 'mill-bally'`
-    ).run(
-      Number(b.installed_spindles) || 14800,
-      Number(b.installed_looms) || 860,
-      Number(b.daily_capacity_mt) || 185
-    );
-    const kvPairs: Array<[string, string]> = [
-      ['company_gstin', String(b.gstin || '')],
-      ['company_pan', String(b.pan || '')],
-      ['company_cin', String(b.cin || '')],
-      ['company_iec', String(b.iec || '')],
-      ['mill_address', String(b.address || '')],
-      ['invoice_footer_note', String(b.invoice_footer_note || '')],
-    ];
-    for (const [k, v] of kvPairs) {
-      tx.prepare(
-        `INSERT INTO application_settings (key, value, category, updated_by, updated_at)
-         VALUES (?, ?, 'organization', ?, datetime('now'))
-         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_by = excluded.updated_by, updated_at = datetime('now')`
-      ).run(k, v, req.user!.username);
-    }
-  });
-
-  writeAuditLog({
-    userId: req.user!.id,
-    username: req.user!.username,
-    action: 'UPDATE_APP_CONFIG',
-    moduleCode: 'ADMIN_DASHBOARD',
-    recordId: 'comp-bjcl',
-    newValue: b,
-    ipAddress: req.ip,
-    requestId: req.requestId,
-  });
-
-  res.json({ ok: true });
-});
+    res.json({ ok: true });
+  })
+);
 
 /** Update Application Setting */
-adminRouter.put('/settings/:key', requirePermission('ADMIN_AUDIT', 'update'), (req: VeloraRequest, res) => {
-  const db = getDb();
-  const val = String(req.body?.value ?? '').trim();
-  db.prepare(`UPDATE application_settings SET value = ?, updated_by = ?, updated_at = datetime('now') WHERE key = ?`).run(
-    val,
-    req.user!.username,
-    req.params.key
-  );
-  writeAuditLog({
-    userId: req.user!.id,
-    username: req.user!.username,
-    action: 'UPDATE_SETTING',
-    moduleCode: 'ADMIN_AUDIT',
-    recordId: req.params.key,
-    newValue: { value: val },
-    ipAddress: req.ip,
-    requestId: req.requestId,
-  });
-  res.json({ ok: true });
-});
+adminRouter.put(
+  '/settings/:key',
+  requirePermission('ADMIN_AUDIT', 'update'),
+  asyncHandler(async (req: VeloraRequest, res) => {
+    const val = String(req.body?.value ?? '').trim();
+    const upd = await query(
+      `UPDATE application_settings SET value = $1, updated_by = $2, updated_at = CURRENT_TIMESTAMP WHERE key = $3`,
+      [val, req.user!.username, req.params.key]
+    );
+    if (!upd.rowCount) {
+      res.status(404).json({ error: 'Application setting key not found.' });
+      return;
+    }
+    await writeAuditLog({
+      userId: req.user!.id,
+      username: req.user!.username,
+      action: 'UPDATE_SETTING',
+      moduleCode: 'ADMIN_AUDIT',
+      recordId: req.params.key,
+      newValue: { value: val },
+      ipAddress: req.ip,
+      requestId: req.requestId,
+    });
+    res.json({ ok: true });
+  })
+);

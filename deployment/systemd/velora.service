@@ -4,20 +4,20 @@ After=network.target postgresql.service
 
 [Service]
 Type=simple
-User=velora
-Group=velora
-WorkingDirectory=/opt/velora
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/home/ubuntu/VELORA
 Environment=NODE_ENV=production
 Environment=PORT=3011
 Environment=TMPDIR=/tmp
-EnvironmentFile=-/opt/velora/.env
-ExecStart=__NODE_BIN__ /opt/velora/node_modules/tsx/dist/cli.mjs /opt/velora/server.ts
+EnvironmentFile=-/home/ubuntu/VELORA/.env
+ExecStart=__NODE_BIN__ /home/ubuntu/VELORA/node_modules/tsx/dist/cli.mjs /home/ubuntu/VELORA/server.ts
 Restart=always
 RestartSec=5
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
-ReadWritePaths=/opt/velora/data /var/backups/velora /tmp
+ReadWritePaths=/home/ubuntu/VELORA/data /var/backups/velora /tmp
 
 [Install]
 WantedBy=multi-user.target

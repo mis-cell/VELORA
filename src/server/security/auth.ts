@@ -1,7 +1,15 @@
 import crypto from 'node:crypto';
-import type { Request, Response, NextFunction } from 'express';
+import type { Request, Response, NextFunction, RequestHandler } from 'express';
 import { query } from '../db/connection.ts';
 import { ALL_SUBMODULES, PERMISSION_ACTIONS, type PermissionAction } from '../../shared/modules.ts';
+
+export function asyncHandler(
+  fn: (req: VeloraRequest, res: Response, next: NextFunction) => Promise<unknown> | unknown
+): RequestHandler {
+  return (req: Request, res: Response, next: NextFunction) => {
+    Promise.resolve(fn(req as VeloraRequest, res, next)).catch(next);
+  };
+}
 
 export interface AuthenticatedUser {
   id: string;
@@ -178,17 +186,23 @@ export async function resolveUserPermissions(userId: string, roleId: string, rol
   }
 
   if (!isSuperAdmin) {
-    const roleRes = await query(`SELECT module_code, action, granted FROM role_permissions WHERE role_id = ?`, [roleId]);
-    for (const row of roleRes.rows as Array<{ module_code: string; action: PermissionAction; granted: number }>) {
+    const roleRes = await query<{ module_code: string; action: PermissionAction; granted: number | string }>(
+      `SELECT module_code, action, granted FROM role_permissions WHERE role_id = $1`,
+      [roleId]
+    );
+    for (const row of roleRes.rows) {
       if (map[row.module_code] && row.action in map[row.module_code]) {
-        map[row.module_code][row.action] = row.granted === 1;
+        map[row.module_code][row.action] = Number(row.granted) === 1;
       }
     }
   }
 
   // Individual user overrides take precedence over role permissions
-  const userRes = await query(`SELECT module_code, action, effect FROM user_permissions WHERE user_id = ?`, [userId]);
-  for (const row of userRes.rows as Array<{ module_code: string; action: PermissionAction; effect: 'allow' | 'deny' }>) {
+  const userRes = await query<{ module_code: string; action: PermissionAction; effect: 'allow' | 'deny' }>(
+    `SELECT module_code, action, effect FROM user_permissions WHERE user_id = $1`,
+    [userId]
+  );
+  for (const row of userRes.rows) {
     if (map[row.module_code] && row.action in map[row.module_code]) {
       map[row.module_code][row.action] = row.effect === 'allow';
     }
@@ -199,20 +213,20 @@ export async function resolveUserPermissions(userId: string, roleId: string, rol
 
 export async function getUserScopes(userId: string, isSuperAdmin: boolean): Promise<{ allowedCompanyIds: string[]; allowedMillIds: string[] }> {
   if (isSuperAdmin) {
-    const compRes = await query(`SELECT id FROM companies`);
-    const millRes = await query(`SELECT id FROM mills`);
+    const compRes = await query<{ id: string }>(`SELECT id FROM companies`);
+    const millRes = await query<{ id: string }>(`SELECT id FROM mills`);
     return {
-      allowedCompanyIds: compRes.rows.map((c: any) => c.id),
-      allowedMillIds: millRes.rows.map((m: any) => m.id),
+      allowedCompanyIds: compRes.rows.map((c) => String(c.id)),
+      allowedMillIds: millRes.rows.map((m) => String(m.id)),
     };
   }
 
-  const compRes = await query(`SELECT company_id FROM user_company_access WHERE user_id = ?`, [userId]);
-  const millRes = await query(`SELECT mill_id FROM user_mill_access WHERE user_id = ?`, [userId]);
+  const compRes = await query<{ company_id: string }>(`SELECT company_id FROM user_company_access WHERE user_id = $1`, [userId]);
+  const millRes = await query<{ mill_id: string }>(`SELECT mill_id FROM user_mill_access WHERE user_id = $1`, [userId]);
 
   return {
-    allowedCompanyIds: compRes.rows.map((c: any) => c.company_id),
-    allowedMillIds: millRes.rows.map((m: any) => m.mill_id),
+    allowedCompanyIds: compRes.rows.map((c) => String(c.company_id)),
+    allowedMillIds: millRes.rows.map((m) => String(m.mill_id)),
   };
 }
 
@@ -245,8 +259,8 @@ export async function writeAuditLog(params: {
     await query(
       `INSERT INTO audit_logs (
         id, user_id, username, action, module_code, record_id, document_number,
-        company_id, mill_id, previous_value, new_value, ip_address, request_id, result, reason
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        company_id, mill_id, previous_value, new_value, ip_address, request_id, result, reason, created_at
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, CURRENT_TIMESTAMP)`,
       [
         crypto.randomUUID(),
         params.userId ?? null,
@@ -330,7 +344,7 @@ export async function requireAuth(req: VeloraRequest, res: Response, next: NextF
        FROM user_sessions s
        JOIN users u ON u.id = s.user_id
        JOIN roles r ON r.id = u.role_id
-       WHERE s.token_hash = ?`,
+       WHERE s.token_hash = $1`,
       [tokenHash]
     );
     const row = sessionRes.rows[0];
@@ -380,7 +394,7 @@ export async function requireAuth(req: VeloraRequest, res: Response, next: NextF
     if (!passive) {
       effectiveExpiresAtMs = nowMs + timeoutMs;
       effectiveExpiresAt = new Date(effectiveExpiresAtMs).toISOString();
-      await query(`UPDATE user_sessions SET last_seen_at = CURRENT_TIMESTAMP, expires_at = ? WHERE id = ?`, [
+      await query(`UPDATE user_sessions SET last_seen_at = CURRENT_TIMESTAMP, expires_at = $1 WHERE id = $2`, [
         effectiveExpiresAt,
         String(row.session_id),
       ]);

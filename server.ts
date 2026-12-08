@@ -5,7 +5,7 @@ import express from 'express';
 import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
-import { initializeDatabaseConnection, getDatabaseStatus, query } from './src/server/db/connection.ts';
+import { initializeDatabaseConnection, getDatabaseStatus, isDatabaseConnected, DatabaseUnavailableError, closeDb, query } from './src/server/db/connection.ts';
 import { requestIdMiddleware } from './src/server/security/auth.ts';
 import { authRouter } from './src/server/routes/auth.ts';
 import { adminRouter } from './src/server/routes/admin.ts';
@@ -65,7 +65,12 @@ export function createVeloraApp() {
   });
 
   app.get('/api/v1/ready', (_req, res) => {
-    res.json({ ready: true, service: 'Velora Enterprise ERP — Bally Jute Company Limited (Native PostgreSQL)' });
+    const connected = isDatabaseConnected();
+    res.status(connected ? 200 : 503).json({
+      ready: connected,
+      service: 'Velora Enterprise ERP — Bally Jute Company Limited (Native PostgreSQL)',
+      postgres: getDatabaseStatus(),
+    });
   });
 
   // OpenAPI 3.0 Documentation Endpoint
@@ -96,6 +101,19 @@ export function createVeloraApp() {
     });
   });
 
+  // Disconnected preview mode must fail safely with HTTP 503 for all DB-dependent operations
+  app.use('/api/v1', (_req, res, next) => {
+    if (!isDatabaseConnected()) {
+      res.status(503).json({
+        error: 'PostgreSQL database "sale" is unavailable (disconnected preview mode). Database operations cannot be performed.',
+        code: 'DB_UNAVAILABLE',
+        postgres: getDatabaseStatus(),
+      });
+      return;
+    }
+    next();
+  });
+
   // Mount Versioned REST API Routers
   app.use('/api/v1/auth', authRouter);
   app.use('/api/v1/admin', adminRouter);
@@ -110,6 +128,10 @@ export function createVeloraApp() {
 
   // Centralised JSON error handler for API routes
   app.use('/api', (err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    if (err instanceof DatabaseUnavailableError) {
+      res.status(503).json({ error: err.message, code: err.code });
+      return;
+    }
     console.error('Velora API error:', err);
     res.status(500).json({ error: 'An unexpected server error occurred. Reference your request ID with support.' });
   });
@@ -249,7 +271,9 @@ async function startServer() {
 
   const shutdown = () => {
     if (pgRetryTimer) clearInterval(pgRetryTimer);
-    server.close(() => process.exit(0));
+    server.close(() => {
+      void closeDb().finally(() => process.exit(0));
+    });
   };
   process.on('SIGTERM', shutdown);
   process.on('SIGINT', shutdown);

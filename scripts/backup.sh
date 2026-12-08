@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # =============================================================================
-# Velora Database Backup Script — Targets ONLY database "sale" (schema velora)
+# Velora Database Backup Script — Targets ONLY database "sale" (schema public)
 # =============================================================================
 set -euo pipefail
 

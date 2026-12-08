@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
+import type pg from 'pg';
 import { z } from 'zod';
-import { getDb, runInTransaction } from '../db/connection.ts';
+import { query, quoteIdentifier, runInTransaction, type SqlParam } from '../db/connection.ts';
 import { roundDecimal, safePercentage } from '../../shared/formatters.ts';
 import { computeTaxInvoiceMaterialValuation, normalizeRateBasis } from '../../shared/uomCalculations.ts';
 import { hasPermission, writeAuditLog, type AuthenticatedUser } from '../security/auth.ts';
@@ -108,18 +109,22 @@ function formatInr(val: unknown): string {
   return `₹${(Number(val) || 0).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 }
 
-function sqlIn(values: string[]): string {
-  return values.map(() => '?').join(',') || "''";
-}
-
-function nextSequentialCode(table: string, col: string, prefix: string, digits = 4): string {
-  const db = getDb();
-  const rows = db
-    .prepare(`SELECT ${col} AS code FROM ${table} WHERE ${col} LIKE ? ORDER BY ${col} DESC LIMIT 50`)
-    .all(`${prefix}%`) as Array<{ code: string }>;
+async function nextSequentialCode(
+  table: string,
+  col: string,
+  prefix: string,
+  digits = 4,
+  client?: pg.PoolClient
+): Promise<string> {
+  const qTable = quoteIdentifier(table);
+  const qCol = quoteIdentifier(col);
+  const sql = `SELECT ${qCol} AS code FROM ${qTable} WHERE ${qCol} LIKE $1 ORDER BY ${qCol} DESC LIMIT 50`;
+  const res = client
+    ? await client.query<{ code: string }>(sql, [`${prefix}%`])
+    : await query<{ code: string }>(sql, [`${prefix}%`]);
   let maxNum = 0;
-  for (const r of rows) {
-    const tail = r.code.split('/').pop() || '';
+  for (const r of res.rows) {
+    const tail = String(r.code || '').split('/').pop() || '';
     const n = parseInt(tail, 10);
     if (!Number.isNaN(n) && n > maxNum) maxNum = n;
   }
@@ -255,26 +260,29 @@ export async function handleGetPendingApprovals(
   });
   const args = schema.parse(rawArgs || {});
   const limit = args.limit ?? 20;
-  const db = getDb();
   const cIds = ctx.user.allowedCompanyIds;
 
-  const statusWhere =
-    args.status && args.status !== 'All'
-      ? `AND status = ?`
-      : `AND status IN ('Pending Approval', 'Escalated')`;
-  const params: Array<string | number> = [...cIds];
-  if (args.status && args.status !== 'All') params.push(args.status);
+  const params: SqlParam[] = [cIds];
+  let statusWhere = `AND status IN ('Pending Approval', 'Escalated')`;
+  let limitIdx = 2;
+  if (args.status && args.status !== 'All') {
+    statusWhere = `AND status = $2`;
+    params.push(args.status);
+    limitIdx = 3;
+  }
   params.push(limit);
 
-  const rows = db
-    .prepare(
-      `SELECT id, document_number, entity_type, entity_id, module_code, title, requested_by, amount_inr, quantity_mt,
-              current_level, total_levels, approver_role, escalation_due_at, status, created_at
-       FROM approval_requests
-       WHERE company_id IN (${sqlIn(cIds)}) ${statusWhere}
-       ORDER BY created_at DESC LIMIT ?`
-    )
-    .all(...params) as Array<Record<string, unknown>>;
+  const rowsRes = cIds.length
+    ? await query<Record<string, unknown>>(
+        `SELECT id, document_number, entity_type, entity_id, module_code, title, requested_by, amount_inr, quantity_mt,
+                current_level, total_levels, approver_role, escalation_due_at, status, created_at
+         FROM approval_requests
+         WHERE company_id = ANY($1::text[]) ${statusWhere}
+         ORDER BY created_at DESC LIMIT $${limitIdx}`,
+        params
+      )
+    : { rows: [] as Record<string, unknown>[] };
+  const rows = rowsRes.rows;
 
   const canDecide = hasPermission(ctx.user, 'BI_WORKFLOWS', 'approve') || hasPermission(ctx.user, 'BI_WORKFLOWS', 'reject');
   const cards: CopilotCard[] = rows.slice(0, 8).map((r) => ({
@@ -319,20 +327,21 @@ export async function handleSearchCustomers(
 
   const schema = z.object({ query: z.string().min(1).max(120), limit: z.number().int().min(1).max(25).optional() });
   const args = schema.parse(rawArgs);
-  const db = getDb();
   const cIds = ctx.user.allowedCompanyIds;
   const q = `%${args.query.trim()}%`;
   const limit = args.limit ?? 15;
 
-  const rows = db
-    .prepare(
-      `SELECT id, code, name, segment, state, gstin, gst_state_code, credit_limit_inr, credit_exposure_inr, status
-       FROM customers
-       WHERE company_id IN (${sqlIn(cIds)})
-         AND (LOWER(name) LIKE LOWER(?) OR LOWER(code) LIKE LOWER(?) OR LOWER(COALESCE(gstin,'')) LIKE LOWER(?))
-       ORDER BY name ASC LIMIT ?`
-    )
-    .all(...cIds, q, q, q, limit) as Array<Record<string, unknown>>;
+  const rowsRes = cIds.length
+    ? await query<Record<string, unknown>>(
+        `SELECT id, code, name, segment, state, gstin, gst_state_code, credit_limit_inr, credit_exposure_inr, status
+         FROM customers
+         WHERE company_id = ANY($1::text[])
+           AND (LOWER(name) LIKE LOWER($2) OR LOWER(code) LIKE LOWER($2) OR LOWER(COALESCE(gstin,'')) LIKE LOWER($2))
+         ORDER BY name ASC LIMIT $3`,
+        [cIds, q, limit]
+      )
+    : { rows: [] as Record<string, unknown>[] };
+  const rows = rowsRes.rows;
 
   const cards: CopilotCard[] = [];
   if (rows.length > 1) {
@@ -401,20 +410,19 @@ export async function handleSearchInvoices(
     offset: z.number().int().min(0).optional(),
   });
   const args = schema.parse(rawArgs || {});
-  const db = getDb();
   const cIds = ctx.user.allowedCompanyIds;
   const limit = args.limit ?? 15;
   const offset = args.offset ?? 0;
 
   // Check if customerName matches multiple customers (ambiguity)
-  if (!args.customerId && args.customerName && !args.invoiceNo) {
-    const custMatches = db
-      .prepare(
-        `SELECT id, code, name, state, gstin FROM customers
-         WHERE company_id IN (${sqlIn(cIds)}) AND LOWER(name) LIKE LOWER(?)
-         ORDER BY name ASC LIMIT 10`
-      )
-      .all(...cIds, `%${args.customerName.trim()}%`) as Array<Record<string, unknown>>;
+  if (!args.customerId && args.customerName && !args.invoiceNo && cIds.length) {
+    const custMatchesRes = await query<Record<string, unknown>>(
+      `SELECT id, code, name, state, gstin FROM customers
+       WHERE company_id = ANY($1::text[]) AND LOWER(name) LIKE LOWER($2)
+       ORDER BY name ASC LIMIT 10`,
+      [cIds, `%${args.customerName.trim()}%`]
+    );
+    const custMatches = custMatchesRes.rows;
 
     if (custMatches.length > 1) {
       const card: CopilotCard = {
@@ -441,44 +449,43 @@ export async function handleSearchInvoices(
     }
   }
 
-  const where: string[] = [`si.company_id IN (${sqlIn(cIds)})`, `COALESCE(si.is_deleted, 0) = 0`];
-  const params: Array<string | number> = [...cIds];
+  const where: string[] = [`si.company_id = ANY($1::text[])`, `COALESCE(si.is_deleted, 0) = 0`];
+  const params: SqlParam[] = [cIds];
+  let idx = 2;
 
   if (args.invoiceNo) {
-    where.push(`LOWER(si.document_number) LIKE LOWER(?)`);
+    where.push(`LOWER(si.document_number) LIKE LOWER($${idx++})`);
     params.push(`%${args.invoiceNo.trim()}%`);
   }
   if (args.customerId) {
-    where.push(`si.customer_id = ?`);
+    where.push(`si.customer_id = $${idx++}`);
     params.push(args.customerId);
   } else if (args.customerName) {
-    where.push(`(LOWER(COALESCE(si.party_name, cust.name, '')) LIKE LOWER(?))`);
+    where.push(`(LOWER(COALESCE(si.party_name, cust.name, '')) LIKE LOWER($${idx++}))`);
     params.push(`%${args.customerName.trim()}%`);
   }
   if (args.startDate) {
-    where.push(`si.invoice_date >= ?`);
+    where.push(`si.invoice_date >= $${idx++}`);
     params.push(args.startDate);
   }
   if (args.endDate) {
-    where.push(`si.invoice_date <= ?`);
+    where.push(`si.invoice_date <= $${idx++}`);
     params.push(args.endDate);
   }
   if (args.channel) {
-    where.push(`si.sale_channel = ?`);
+    where.push(`si.sale_channel = $${idx++}`);
     params.push(args.channel);
   }
 
-  const totalRow = db
-    .prepare(
-      `SELECT COUNT(*) AS cnt, COALESCE(SUM(si.total_invoice_inr), 0) AS total_inr
+  const [totalRes, rowsRes] = await Promise.all([
+    query<{ cnt: number; total_inr: number }>(
+      `SELECT COUNT(*)::int AS cnt, COALESCE(SUM(si.total_invoice_inr), 0)::double precision AS total_inr
        FROM sales_invoices si
        LEFT JOIN customers cust ON cust.id = si.customer_id
-       WHERE ${where.join(' AND ')}`
-    )
-    .get(...params) as { cnt: number; total_inr: number };
-
-  const rows = db
-    .prepare(
+       WHERE ${where.join(' AND ')}`,
+      params
+    ),
+    query<Record<string, unknown>>(
       `SELECT si.id, si.document_number, si.invoice_date, si.sale_channel, si.customer_id,
               COALESCE(NULLIF(si.party_name,''), cust.name) AS customer_name,
               COALESCE(NULLIF(si.quality_name,''), prod.name) AS product_name,
@@ -490,9 +497,12 @@ export async function handleSearchInvoices(
        LEFT JOIN products prod ON prod.id = si.product_id
        WHERE ${where.join(' AND ')}
        ORDER BY si.invoice_date DESC, si.created_at DESC
-       LIMIT ? OFFSET ?`
-    )
-    .all(...params, limit, offset) as Array<Record<string, unknown>>;
+       LIMIT $${idx++} OFFSET $${idx++}`,
+      [...params, limit, offset]
+    ),
+  ]);
+  const totalRow = totalRes.rows[0] || { cnt: 0, total_inr: 0 };
+  const rows = rowsRes.rows;
 
   const cards: CopilotCard[] = [];
   if (rows.length > 0) {
@@ -550,31 +560,30 @@ export async function handlePrepareInvoicePdf(
     latest: z.boolean().optional(),
   });
   const args = schema.parse(rawArgs || {});
-  const db = getDb();
   const cIds = ctx.user.allowedCompanyIds;
 
   let targetInvoiceId = args.invoiceId;
 
   if (!targetInvoiceId && args.invoiceNo) {
-    const exact = db
-      .prepare(
-        `SELECT id, document_number, invoice_date, total_invoice_inr, COALESCE(NULLIF(party_name,''), (SELECT name FROM customers c WHERE c.id = sales_invoices.customer_id)) AS customer_name
-         FROM sales_invoices
-         WHERE company_id IN (${sqlIn(cIds)}) AND COALESCE(is_deleted, 0) = 0 AND LOWER(document_number) = LOWER(?)`
-      )
-      .get(...cIds, args.invoiceNo.trim()) as Record<string, unknown> | undefined;
+    const exactRes = await query<Record<string, unknown>>(
+      `SELECT id, document_number, invoice_date, total_invoice_inr, COALESCE(NULLIF(party_name,''), (SELECT name FROM customers c WHERE c.id = sales_invoices.customer_id)) AS customer_name
+       FROM sales_invoices
+       WHERE company_id = ANY($1::text[]) AND COALESCE(is_deleted, 0) = 0 AND LOWER(document_number) = LOWER($2)`,
+      [cIds, args.invoiceNo.trim()]
+    );
+    const exact = exactRes.rows[0];
 
     if (exact) {
       targetInvoiceId = String(exact.id);
     } else {
-      const fuzzy = db
-        .prepare(
-          `SELECT id, document_number, invoice_date, total_invoice_inr, COALESCE(NULLIF(party_name,''), (SELECT name FROM customers c WHERE c.id = sales_invoices.customer_id)) AS customer_name
-           FROM sales_invoices
-           WHERE company_id IN (${sqlIn(cIds)}) AND COALESCE(is_deleted, 0) = 0 AND LOWER(document_number) LIKE LOWER(?)
-           ORDER BY invoice_date DESC LIMIT 10`
-        )
-        .all(...cIds, `%${args.invoiceNo.trim()}%`) as Array<Record<string, unknown>>;
+      const fuzzyRes = await query<Record<string, unknown>>(
+        `SELECT id, document_number, invoice_date, total_invoice_inr, COALESCE(NULLIF(party_name,''), (SELECT name FROM customers c WHERE c.id = sales_invoices.customer_id)) AS customer_name
+         FROM sales_invoices
+         WHERE company_id = ANY($1::text[]) AND COALESCE(is_deleted, 0) = 0 AND LOWER(document_number) LIKE LOWER($2)
+         ORDER BY invoice_date DESC LIMIT 10`,
+        [cIds, `%${args.invoiceNo.trim()}%`]
+      );
+      const fuzzy = fuzzyRes.rows;
 
       if (fuzzy.length === 1) {
         targetInvoiceId = String(fuzzy[0].id);
@@ -606,13 +615,13 @@ export async function handlePrepareInvoicePdf(
   if (!targetInvoiceId && (args.customerId || args.customerName)) {
     let resolvedCustId = args.customerId;
     if (!resolvedCustId && args.customerName) {
-      const custMatches = db
-        .prepare(
-          `SELECT id, code, name, state FROM customers
-           WHERE company_id IN (${sqlIn(cIds)}) AND LOWER(name) LIKE LOWER(?)
-           ORDER BY name ASC LIMIT 10`
-        )
-        .all(...cIds, `%${args.customerName.trim()}%`) as Array<Record<string, unknown>>;
+      const custMatchesRes = await query<Record<string, unknown>>(
+        `SELECT id, code, name, state FROM customers
+         WHERE company_id = ANY($1::text[]) AND LOWER(name) LIKE LOWER($2)
+         ORDER BY name ASC LIMIT 10`,
+        [cIds, `%${args.customerName.trim()}%`]
+      );
+      const custMatches = custMatchesRes.rows;
 
       if (custMatches.length > 1) {
         return {
@@ -641,34 +650,35 @@ export async function handlePrepareInvoicePdf(
       }
     }
 
-    const where: string[] = [`si.company_id IN (${sqlIn(cIds)})`, `COALESCE(si.is_deleted, 0) = 0`];
-    const params: Array<string | number> = [...cIds];
+    const where: string[] = [`si.company_id = ANY($1::text[])`, `COALESCE(si.is_deleted, 0) = 0`];
+    const params: SqlParam[] = [cIds];
+    let idx = 2;
     if (resolvedCustId) {
-      where.push(`si.customer_id = ?`);
+      where.push(`si.customer_id = $${idx++}`);
       params.push(resolvedCustId);
     } else if (args.customerName) {
-      where.push(`LOWER(COALESCE(si.party_name, cust.name, '')) LIKE LOWER(?)`);
+      where.push(`LOWER(COALESCE(si.party_name, cust.name, '')) LIKE LOWER($${idx++})`);
       params.push(`%${args.customerName.trim()}%`);
     }
     if (args.startDate) {
-      where.push(`si.invoice_date >= ?`);
+      where.push(`si.invoice_date >= $${idx++}`);
       params.push(args.startDate);
     }
     if (args.endDate) {
-      where.push(`si.invoice_date <= ?`);
+      where.push(`si.invoice_date <= $${idx++}`);
       params.push(args.endDate);
     }
 
-    const invMatches = db
-      .prepare(
-        `SELECT si.id, si.document_number, si.invoice_date, si.total_invoice_inr, si.status,
-                COALESCE(NULLIF(si.party_name,''), cust.name) AS customer_name
-         FROM sales_invoices si
-         LEFT JOIN customers cust ON cust.id = si.customer_id
-         WHERE ${where.join(' AND ')}
-         ORDER BY si.invoice_date DESC, si.created_at DESC LIMIT 10`
-      )
-      .all(...params) as Array<Record<string, unknown>>;
+    const invMatchesRes = await query<Record<string, unknown>>(
+      `SELECT si.id, si.document_number, si.invoice_date, si.total_invoice_inr, si.status,
+              COALESCE(NULLIF(si.party_name,''), cust.name) AS customer_name
+       FROM sales_invoices si
+       LEFT JOIN customers cust ON cust.id = si.customer_id
+       WHERE ${where.join(' AND ')}
+       ORDER BY si.invoice_date DESC, si.created_at DESC LIMIT 10`,
+      params
+    );
+    const invMatches = invMatchesRes.rows;
 
     if (invMatches.length === 0) {
       return {
@@ -715,15 +725,15 @@ export async function handlePrepareInvoicePdf(
   }
 
   try {
-    const file = saveInvoicePdfForUser(targetInvoiceId, ctx.user);
-    const inv = db
-      .prepare(
-        `SELECT si.id, si.document_number, si.invoice_date, si.total_invoice_inr, si.status, si.sale_channel,
-                COALESCE(NULLIF(si.party_name,''), cust.name) AS customer_name
-         FROM sales_invoices si LEFT JOIN customers cust ON cust.id = si.customer_id
-         WHERE si.id = ?`
-      )
-      .get(targetInvoiceId) as Record<string, unknown>;
+    const file = await saveInvoicePdfForUser(targetInvoiceId, ctx.user);
+    const invRes = await query<Record<string, unknown>>(
+      `SELECT si.id, si.document_number, si.invoice_date, si.total_invoice_inr, si.status, si.sale_channel,
+              COALESCE(NULLIF(si.party_name,''), cust.name) AS customer_name
+       FROM sales_invoices si LEFT JOIN customers cust ON cust.id = si.customer_id
+       WHERE si.id = $1`,
+      [targetInvoiceId]
+    );
+    const inv = invRes.rows[0] || {};
 
     const card: CopilotCard = {
       id: `file-inv-${file.fileId}`,
@@ -778,40 +788,40 @@ export async function handleSearchSalesOrders(
     limit: z.number().int().min(1).max(30).optional(),
   });
   const args = schema.parse(rawArgs || {});
-  const db = getDb();
   const cIds = ctx.user.allowedCompanyIds;
 
-  const where: string[] = [`so.company_id IN (${sqlIn(cIds)})`];
-  const params: Array<string | number> = [...cIds];
+  const where: string[] = [`so.company_id = ANY($1::text[])`];
+  const params: SqlParam[] = [cIds];
+  let idx = 2;
 
   if (args.orderNo) {
-    where.push(`LOWER(so.document_number) LIKE LOWER(?)`);
+    where.push(`LOWER(so.document_number) LIKE LOWER($${idx++})`);
     params.push(`%${args.orderNo.trim()}%`);
   }
   if (args.customerName) {
-    where.push(`LOWER(cu.name) LIKE LOWER(?)`);
+    where.push(`LOWER(cu.name) LIKE LOWER($${idx++})`);
     params.push(`%${args.customerName.trim()}%`);
   }
   if (args.openOnly) {
     where.push(`so.status NOT IN ('Completed', 'Cancelled')`);
   }
 
-  const rows = db
-    .prepare(
-      `SELECT so.id, so.document_number, so.order_type, so.order_date, so.requested_delivery_date,
-              so.customer_id, cu.name AS customer_name, so.product_id, p.name AS product_name,
-              so.ordered_qty_mt, so.delivered_qty_mt, so.open_qty_mt, so.rate_per_mt, so.order_value_inr,
-              so.credit_check_status, so.status,
-              COALESCE((SELECT SUM(COALESCE(si.billed_qty_mt, si.net_weight_mt))
-                        FROM sales_invoices si
-                        WHERE si.sales_order_id = so.id AND COALESCE(si.is_deleted, 0) = 0), 0) AS invoiced_qty_mt
-       FROM sales_orders so
-       JOIN customers cu ON cu.id = so.customer_id
-       JOIN products p ON p.id = so.product_id
-       WHERE ${where.join(' AND ')}
-       ORDER BY so.order_date DESC LIMIT ?`
-    )
-    .all(...params, args.limit ?? 15) as Array<Record<string, any>>;
+  const rowsRes = await query<Record<string, unknown>>(
+    `SELECT so.id, so.document_number, so.order_type, so.order_date, so.requested_delivery_date,
+            so.customer_id, cu.name AS customer_name, so.product_id, p.name AS product_name,
+            so.ordered_qty_mt, so.delivered_qty_mt, so.open_qty_mt, so.rate_per_mt, so.order_value_inr,
+            so.credit_check_status, so.status,
+            COALESCE((SELECT SUM(COALESCE(si.billed_qty_mt, si.net_weight_mt))
+                      FROM sales_invoices si
+                      WHERE si.sales_order_id = so.id AND COALESCE(si.is_deleted, 0) = 0), 0)::double precision AS invoiced_qty_mt
+     FROM sales_orders so
+     JOIN customers cu ON cu.id = so.customer_id
+     JOIN products p ON p.id = so.product_id
+     WHERE ${where.join(' AND ')}
+     ORDER BY so.order_date DESC LIMIT $${idx}`,
+    [...params, args.limit ?? 15]
+  );
+  const rows = rowsRes.rows;
 
   const enriched: Array<Record<string, any>> = rows.map((r) => {
     const remaining = roundDecimal(Math.max(0, Number(r.ordered_qty_mt) - Number(r.invoiced_qty_mt)), 3);
@@ -854,30 +864,29 @@ export async function handleFindBaleAndHistory(
   }
   const schema = z.object({ query: z.string().min(1).max(120) });
   const args = schema.parse(rawArgs);
-  const db = getDb();
   const cIds = ctx.user.allowedCompanyIds;
   const q = `%${args.query.trim()}%`;
 
-  const bales = db
-    .prepare(
-      `SELECT b.*, p.name AS product_name, p.code AS product_code,
-              g.code AS godown_code, g.name AS godown_name,
-              batch.batch_number,
-              go.document_number AS pcso_number, go.agency_name,
-              do_tbl.document_number AS do_number, do_tbl.do_date, do_tbl.status AS do_status,
-              dsp.document_number AS dispatch_number, dsp.dispatch_date, dsp.vehicle_number, dsp.lr_number, dsp.pod_status, dsp.status AS dispatch_status
-       FROM bales b
-       LEFT JOIN products p ON p.id = b.product_id
-       LEFT JOIN godowns g ON g.id = b.godown_id
-       LEFT JOIN inventory_batches batch ON batch.id = b.batch_id
-       LEFT JOIN government_orders go ON go.id = b.government_order_id
-       LEFT JOIN delivery_orders do_tbl ON do_tbl.id = b.delivery_order_id
-       LEFT JOIN dispatches dsp ON dsp.id = b.dispatch_id
-       WHERE b.company_id IN (${sqlIn(cIds)})
-         AND (LOWER(b.document_number) LIKE LOWER(?) OR LOWER(b.lot_number) LIKE LOWER(?) OR LOWER(b.barcode_qr) LIKE LOWER(?))
-       ORDER BY b.press_date DESC LIMIT 20`
-    )
-    .all(...cIds, q, q, q) as Array<Record<string, unknown>>;
+  const balesRes = await query<Record<string, unknown>>(
+    `SELECT b.*, p.name AS product_name, p.code AS product_code,
+            g.code AS godown_code, g.name AS godown_name,
+            batch.batch_number,
+            go.document_number AS pcso_number, go.agency_name,
+            do_tbl.document_number AS do_number, do_tbl.do_date, do_tbl.status AS do_status,
+            dsp.document_number AS dispatch_number, dsp.dispatch_date, dsp.vehicle_number, dsp.lr_number, dsp.pod_status, dsp.status AS dispatch_status
+     FROM bales b
+     LEFT JOIN products p ON p.id = b.product_id
+     LEFT JOIN godowns g ON g.id = b.godown_id
+     LEFT JOIN inventory_batches batch ON batch.id = b.batch_id
+     LEFT JOIN government_orders go ON go.id = b.government_order_id
+     LEFT JOIN delivery_orders do_tbl ON do_tbl.id = b.delivery_order_id
+     LEFT JOIN dispatches dsp ON dsp.id = b.dispatch_id
+     WHERE b.company_id = ANY($1::text[])
+       AND (LOWER(b.document_number) LIKE LOWER($2) OR LOWER(b.lot_number) LIKE LOWER($2) OR LOWER(b.barcode_qr) LIKE LOWER($2))
+     ORDER BY b.press_date DESC LIMIT 20`,
+    [cIds, q]
+  );
+  const bales = balesRes.rows;
 
   if (bales.length === 0) {
     return {
@@ -934,10 +943,11 @@ export async function handleFindBaleAndHistory(
     });
 
     if (primary.dispatch_id) {
-      const gps = db
-        .prepare(`SELECT document_number, pass_type, pass_date, status, entry_time, exit_time FROM gate_passes WHERE dispatch_id = ?`)
-        .all(String(primary.dispatch_id)) as Array<Record<string, unknown>>;
-      for (const gp of gps) {
+      const gpsRes = await query<Record<string, unknown>>(
+        `SELECT document_number, pass_type, pass_date, status, entry_time, exit_time FROM gate_passes WHERE dispatch_id = $1`,
+        [String(primary.dispatch_id)]
+      );
+      for (const gp of gpsRes.rows) {
         timeline.push({
           stage: '7. Gate Pass',
           date: String(gp.pass_date || '—'),
@@ -949,14 +959,14 @@ export async function handleFindBaleAndHistory(
   }
 
   // Also include audit_logs for matched bale IDs
-  const auditRows = db
-    .prepare(
-      `SELECT timestamp, username, action, document_number, result
-       FROM audit_logs
-       WHERE record_id = ? OR LOWER(COALESCE(document_number,'')) = LOWER(?)
-       ORDER BY timestamp ASC LIMIT 15`
-    )
-    .all(String(primary.id), String(primary.document_number)) as Array<Record<string, unknown>>;
+  const auditRes = await query<Record<string, unknown>>(
+    `SELECT created_at, username, action, document_number, result
+     FROM audit_logs
+     WHERE record_id = $1 OR LOWER(COALESCE(document_number,'')) = LOWER($2)
+     ORDER BY created_at ASC LIMIT 15`,
+    [String(primary.id), String(primary.document_number)]
+  );
+  const auditRows = auditRes.rows;
 
   const card: CopilotCard = {
     id: `bale-${String(primary.id)}`,
@@ -999,34 +1009,34 @@ export async function handleGetWeighbridgeRecords(
     limit: z.number().int().min(1).max(50).optional(),
   });
   const args = schema.parse(rawArgs || {});
-  const db = getDb();
   const cIds = ctx.user.allowedCompanyIds;
 
-  const where: string[] = [`w.company_id IN (${sqlIn(cIds)})`];
-  const params: Array<string | number> = [...cIds];
+  const where: string[] = [`w.company_id = ANY($1::text[])`];
+  const params: SqlParam[] = [cIds];
+  let idx = 2;
 
   let effectiveDateFilter = args.dateFilter;
   if (effectiveDateFilter?.toLowerCase() === 'today') {
     effectiveDateFilter = getTodayIST();
   }
   if (effectiveDateFilter) {
-    where.push(`SUBSTR(w.weighment_time, 1, 10) = ?`);
+    where.push(`SUBSTR(w.weighment_time, 1, 10) = $${idx++}`);
     params.push(effectiveDateFilter);
   }
   if (args.vehicleNumber) {
-    where.push(`LOWER(w.vehicle_number) LIKE LOWER(?)`);
+    where.push(`LOWER(w.vehicle_number) LIKE LOWER($${idx++})`);
     params.push(`%${args.vehicleNumber.trim()}%`);
   }
 
-  const rows = db
-    .prepare(
-      `SELECT w.*, d.document_number AS dispatch_doc
-       FROM weighbridge_records w
-       LEFT JOIN dispatches d ON d.id = w.dispatch_id
-       WHERE ${where.join(' AND ')}
-       ORDER BY w.weighment_time DESC LIMIT ?`
-    )
-    .all(...params, args.limit ?? 25) as Array<Record<string, unknown>>;
+  const rowsRes = await query<Record<string, unknown>>(
+    `SELECT w.*, d.document_number AS dispatch_doc
+     FROM weighbridge_records w
+     LEFT JOIN dispatches d ON d.id = w.dispatch_id
+     WHERE ${where.join(' AND ')}
+     ORDER BY w.weighment_time DESC LIMIT $${idx}`,
+    [...params, args.limit ?? 25]
+  );
+  const rows = rowsRes.rows;
 
   const totalNetKg = rows.reduce((sum, r) => sum + (Number(r.net_weight_kg) || 0), 0);
   const alerts = rows.filter((r) => Number(r.within_tolerance) === 0).length;
@@ -1093,44 +1103,52 @@ export async function handleCompareSalesPeriods(
   const prevStart = args.previousStart || prevDefault.startDate;
   const prevEnd = args.previousEnd || prevDefault.endDate;
 
-  const db = getDb();
   const cIds = ctx.user.allowedCompanyIds;
 
-  const sumPeriod = (start: string, end: string) =>
-    db
-      .prepare(
-        `SELECT COUNT(*) AS invoice_count,
-                COALESCE(SUM(total_invoice_inr), 0) AS total_inr,
-                COALESCE(SUM(taxable_value_inr), 0) AS taxable_inr,
-                COALESCE(SUM(COALESCE(net_weight_mt, billed_qty_mt)), 0) AS qty_mt
-         FROM sales_invoices
-         WHERE company_id IN (${sqlIn(cIds)}) AND COALESCE(is_deleted, 0) = 0
-           AND invoice_date >= ? AND invoice_date <= ?`
-      )
-      .get(...cIds, start, end) as { invoice_count: number; total_inr: number; taxable_inr: number; qty_mt: number };
+  const sumPeriod = async (start: string, end: string) => {
+    const res = await query<{ invoice_count: number; total_inr: number; taxable_inr: number; qty_mt: number }>(
+      `SELECT COUNT(*)::int AS invoice_count,
+              COALESCE(SUM(total_invoice_inr), 0)::double precision AS total_inr,
+              COALESCE(SUM(taxable_value_inr), 0)::double precision AS taxable_inr,
+              COALESCE(SUM(COALESCE(net_weight_mt, billed_qty_mt)), 0)::double precision AS qty_mt
+       FROM sales_invoices
+       WHERE company_id = ANY($1::text[]) AND COALESCE(is_deleted, 0) = 0
+         AND invoice_date >= $2 AND invoice_date <= $3`,
+      [cIds, start, end]
+    );
+    return res.rows[0] || { invoice_count: 0, total_inr: 0, taxable_inr: 0, qty_mt: 0 };
+  };
 
-  const currentTotals = sumPeriod(currStart, currEnd);
-  const previousTotals = sumPeriod(prevStart, prevEnd);
-  const diffInr = roundDecimal(currentTotals.total_inr - previousTotals.total_inr, 2);
-  const pctChange = safePercentage(diffInr, previousTotals.total_inr);
-
-  // Customer breakdown
-  const customerBreakdown = db
-    .prepare(
+  const [currentTotals, previousTotals, customerBreakdownRes, productBreakdownRes] = await Promise.all([
+    sumPeriod(currStart, currEnd),
+    sumPeriod(prevStart, prevEnd),
+    query<{ customer_name: string; current_inr: number; previous_inr: number }>(
       `SELECT COALESCE(NULLIF(si.party_name,''), cu.name, 'Unknown Customer') AS customer_name,
-              COALESCE(SUM(CASE WHEN si.invoice_date >= ? AND si.invoice_date <= ? THEN si.total_invoice_inr ELSE 0 END), 0) AS current_inr,
-              COALESCE(SUM(CASE WHEN si.invoice_date >= ? AND si.invoice_date <= ? THEN si.total_invoice_inr ELSE 0 END), 0) AS previous_inr
+              COALESCE(SUM(CASE WHEN si.invoice_date >= $1 AND si.invoice_date <= $2 THEN si.total_invoice_inr ELSE 0 END), 0)::double precision AS current_inr,
+              COALESCE(SUM(CASE WHEN si.invoice_date >= $3 AND si.invoice_date <= $4 THEN si.total_invoice_inr ELSE 0 END), 0)::double precision AS previous_inr
        FROM sales_invoices si
        LEFT JOIN customers cu ON cu.id = si.customer_id
-       WHERE si.company_id IN (${sqlIn(cIds)}) AND COALESCE(si.is_deleted, 0) = 0
-         AND ((si.invoice_date >= ? AND si.invoice_date <= ?) OR (si.invoice_date >= ? AND si.invoice_date <= ?))
-       GROUP BY customer_name`
-    )
-    .all(currStart, currEnd, prevStart, prevEnd, ...cIds, currStart, currEnd, prevStart, prevEnd) as Array<{
-    customer_name: string;
-    current_inr: number;
-    previous_inr: number;
-  }>;
+       WHERE si.company_id = ANY($5::text[]) AND COALESCE(si.is_deleted, 0) = 0
+         AND ((si.invoice_date >= $1 AND si.invoice_date <= $2) OR (si.invoice_date >= $3 AND si.invoice_date <= $4))
+       GROUP BY customer_name`,
+      [currStart, currEnd, prevStart, prevEnd, cIds]
+    ),
+    query<{ product_name: string; current_inr: number; previous_inr: number }>(
+      `SELECT COALESCE(NULLIF(si.quality_name,''), p.name, 'Unknown Product') AS product_name,
+              COALESCE(SUM(CASE WHEN si.invoice_date >= $1 AND si.invoice_date <= $2 THEN si.total_invoice_inr ELSE 0 END), 0)::double precision AS current_inr,
+              COALESCE(SUM(CASE WHEN si.invoice_date >= $3 AND si.invoice_date <= $4 THEN si.total_invoice_inr ELSE 0 END), 0)::double precision AS previous_inr
+       FROM sales_invoices si
+       LEFT JOIN products p ON p.id = si.product_id
+       WHERE si.company_id = ANY($5::text[]) AND COALESCE(si.is_deleted, 0) = 0
+         AND ((si.invoice_date >= $1 AND si.invoice_date <= $2) OR (si.invoice_date >= $3 AND si.invoice_date <= $4))
+       GROUP BY product_name`,
+      [currStart, currEnd, prevStart, prevEnd, cIds]
+    ),
+  ]);
+
+  const diffInr = roundDecimal(currentTotals.total_inr - previousTotals.total_inr, 2);
+  const pctChange = safePercentage(diffInr, previousTotals.total_inr);
+  const customerBreakdown = customerBreakdownRes.rows;
 
   const customerDeltas = customerBreakdown
     .map((r) => ({
@@ -1141,23 +1159,7 @@ export async function handleCompareSalesPeriods(
     }))
     .sort((a, b) => a.deltaInr - b.deltaInr);
 
-  // Product breakdown
-  const productBreakdown = db
-    .prepare(
-      `SELECT COALESCE(NULLIF(si.quality_name,''), p.name, 'Unknown Product') AS product_name,
-              COALESCE(SUM(CASE WHEN si.invoice_date >= ? AND si.invoice_date <= ? THEN si.total_invoice_inr ELSE 0 END), 0) AS current_inr,
-              COALESCE(SUM(CASE WHEN si.invoice_date >= ? AND si.invoice_date <= ? THEN si.total_invoice_inr ELSE 0 END), 0) AS previous_inr
-       FROM sales_invoices si
-       LEFT JOIN products p ON p.id = si.product_id
-       WHERE si.company_id IN (${sqlIn(cIds)}) AND COALESCE(si.is_deleted, 0) = 0
-         AND ((si.invoice_date >= ? AND si.invoice_date <= ?) OR (si.invoice_date >= ? AND si.invoice_date <= ?))
-       GROUP BY product_name`
-    )
-    .all(currStart, currEnd, prevStart, prevEnd, ...cIds, currStart, currEnd, prevStart, prevEnd) as Array<{
-    product_name: string;
-    current_inr: number;
-    previous_inr: number;
-  }>;
+  const productBreakdown = productBreakdownRes.rows;
 
   const productDeltas = productBreakdown
     .map((r) => ({
@@ -1247,7 +1249,7 @@ export async function handleRunMisReport(
   const companyId = ctx.user.default_company_id || ctx.user.allowedCompanyIds[0] || 'comp-bjcl';
   const millId = ctx.user.default_mill_id || ctx.user.allowedMillIds[0] || 'mill-bally';
 
-  const result = generateMisReport(matched.code, {
+  const result = await generateMisReport(matched.code, {
     companyIds: ctx.user.allowedCompanyIds,
     millIds: ctx.user.allowedMillIds,
     startDate: args.startDate,
@@ -1260,12 +1262,12 @@ export async function handleRunMisReport(
     if (!hasPermission(ctx.user, 'BI_MIS_REPORTS', 'export_pdf') && !hasPermission(ctx.user, 'BI_MIS_REPORTS', 'print')) {
       return denied('BI_MIS_REPORTS', 'export_pdf');
     }
-    files.push(saveMisReportPdfForUser(result, ctx.user, companyId, millId));
+    files.push(await saveMisReportPdfForUser(result, ctx.user, companyId, millId));
   } else if (format === 'csv') {
     if (!hasPermission(ctx.user, 'BI_MIS_REPORTS', 'export_csv')) {
       return denied('BI_MIS_REPORTS', 'export_csv');
     }
-    files.push(saveMisReportCsvForUser(result, ctx.user, companyId, millId));
+    files.push(await saveMisReportCsvForUser(result, ctx.user, companyId, millId));
   }
 
   const displayCols = result.columns.slice(0, 6);
@@ -1315,8 +1317,8 @@ export async function handleGetExecutiveKpis(
     return denied('EXEC_DASHBOARD', 'view');
   }
   const scope = { companyIds: ctx.user.allowedCompanyIds, millIds: ctx.user.allowedMillIds };
-  const dashboard = computeExecutiveDashboard(scope);
-  const forecasts = hasPermission(ctx.user, 'EXEC_FORECAST', 'view') ? computeStatisticalForecasts(scope) : null;
+  const dashboard = await computeExecutiveDashboard(scope);
+  const forecasts = hasPermission(ctx.user, 'EXEC_FORECAST', 'view') ? await computeStatisticalForecasts(scope) : null;
   return {
     ok: true,
     summary: 'Loaded executive KPIs scoped to your authorized companies and mills.',
@@ -1334,19 +1336,18 @@ export async function handleGetJuteSmartStatus(
   }
   const schema = z.object({ limit: z.number().int().min(1).max(30).optional() });
   const args = schema.parse(rawArgs || {});
-  const db = getDb();
   const cIds = ctx.user.allowedCompanyIds;
 
-  const rows = db
-    .prepare(
-      `SELECT g.id, g.document_number, g.jco_indent_number, g.agency_name, g.order_date,
-              g.allocated_bales, g.dispatched_bales, g.pdlsc_status, g.status, p.name AS product_name
-       FROM government_orders g
-       LEFT JOIN products p ON p.id = g.product_id
-       WHERE g.company_id IN (${sqlIn(cIds)}) AND COALESCE(g.is_deleted, 0) = 0
-       ORDER BY g.order_date DESC LIMIT ?`
-    )
-    .all(...cIds, args.limit ?? 15) as Array<Record<string, unknown>>;
+  const rowsRes = await query<Record<string, unknown>>(
+    `SELECT g.id, g.document_number, g.jco_indent_number, g.agency_name, g.order_date,
+            g.allocated_bales, g.dispatched_bales, g.pdlsc_status, g.status, p.name AS product_name
+     FROM government_orders g
+     LEFT JOIN products p ON p.id = g.product_id
+     WHERE g.company_id = ANY($1::text[]) AND COALESCE(g.is_deleted, 0) = 0
+     ORDER BY g.order_date DESC LIMIT $2`,
+    [cIds, args.limit ?? 15]
+  );
+  const rows = rowsRes.rows;
 
   return {
     ok: true,
@@ -1369,31 +1370,35 @@ export async function handleGetDocumentFlow(
 
   const schema = z.object({ documentNumber: z.string().min(1) });
   const args = schema.parse(rawArgs);
-  const db = getDb();
   const cIds = ctx.user.allowedCompanyIds;
   const docNo = args.documentNumber.trim();
 
   let contractId: string | null = null;
-  const sc = db.prepare(`SELECT id, company_id FROM sales_contracts WHERE document_number = ?`).get(docNo) as { id: string; company_id: string } | undefined;
-  if (sc) contractId = sc.id;
+  const scRes = await query<{ id: string; company_id: string }>(`SELECT id, company_id FROM sales_contracts WHERE document_number = $1`, [docNo]);
+  if (scRes.rows[0]) contractId = scRes.rows[0].id;
   if (!contractId) {
-    const so = db.prepare(`SELECT contract_id, company_id FROM sales_orders WHERE document_number = ?`).get(docNo) as { contract_id: string | null; company_id: string } | undefined;
-    if (so) contractId = so.contract_id;
+    const soRes = await query<{ contract_id: string | null; company_id: string }>(`SELECT contract_id, company_id FROM sales_orders WHERE document_number = $1`, [docNo]);
+    if (soRes.rows[0]) contractId = soRes.rows[0].contract_id;
   }
   if (!contractId) {
-    const inv = db.prepare(`SELECT contract_id, company_id FROM sales_invoices WHERE document_number = ? AND COALESCE(is_deleted,0)=0`).get(docNo) as { contract_id: string | null; company_id: string } | undefined;
-    if (inv) contractId = inv.contract_id;
+    const invRes = await query<{ contract_id: string | null; company_id: string }>(`SELECT contract_id, company_id FROM sales_invoices WHERE document_number = $1 AND COALESCE(is_deleted,0)=0`, [docNo]);
+    if (invRes.rows[0]) contractId = invRes.rows[0].contract_id;
   }
 
   if (!contractId) {
     return { ok: false, code: 'NOT_FOUND', error: `No linked contract flow found for document ${docNo}.`, summary: `No contract document flow found for ${docNo}.` };
   }
-  const contract = db.prepare(`SELECT * FROM sales_contracts WHERE id = ?`).get(contractId) as Record<string, unknown> | undefined;
+  const contractRes = await query<Record<string, unknown>>(`SELECT * FROM sales_contracts WHERE id = $1`, [contractId]);
+  const contract = contractRes.rows[0];
   if (!contract || !cIds.includes(String(contract.company_id))) {
     return denied('CONTRACTS_SALES', 'view');
   }
-  const orders = db.prepare(`SELECT document_number, order_date, ordered_qty_mt, status FROM sales_orders WHERE contract_id = ?`).all(contractId);
-  const invoices = db.prepare(`SELECT document_number, invoice_date, total_invoice_inr, status FROM sales_invoices WHERE contract_id = ? AND COALESCE(is_deleted,0)=0`).all(contractId);
+  const [ordersRes, invoicesRes] = await Promise.all([
+    query(`SELECT document_number, order_date, ordered_qty_mt, status FROM sales_orders WHERE contract_id = $1`, [contractId]),
+    query(`SELECT document_number, invoice_date, total_invoice_inr, status FROM sales_invoices WHERE contract_id = $1 AND COALESCE(is_deleted,0)=0`, [contractId]),
+  ]);
+  const orders = ordersRes.rows;
+  const invoices = invoicesRes.rows;
 
   return {
     ok: true,
@@ -1443,23 +1448,22 @@ export async function handleProposeCreateInvoiceFromOrder(
     remarks: z.string().max(400).optional(),
   });
   const args = schema.parse(rawArgs || {});
-  const db = getDb();
   const cIds = ctx.user.allowedCompanyIds;
 
   let orderRow: Record<string, unknown> | undefined;
   if (args.salesOrderId) {
-    orderRow = db.prepare(`SELECT * FROM sales_orders WHERE id = ?`).get(args.salesOrderId) as Record<string, unknown> | undefined;
+    orderRow = (await query<Record<string, unknown>>(`SELECT * FROM sales_orders WHERE id = $1`, [args.salesOrderId])).rows[0];
   } else if (args.orderNo) {
-    orderRow = db.prepare(`SELECT * FROM sales_orders WHERE LOWER(document_number) = LOWER(?)`).get(args.orderNo.trim()) as Record<string, unknown> | undefined;
+    orderRow = (await query<Record<string, unknown>>(`SELECT * FROM sales_orders WHERE LOWER(document_number) = LOWER($1)`, [args.orderNo.trim()])).rows[0];
     if (!orderRow) {
-      const fuzzy = db
-        .prepare(
-          `SELECT id, document_number, order_date, ordered_qty_mt, status, customer_id
-           FROM sales_orders WHERE company_id IN (${sqlIn(cIds)}) AND LOWER(document_number) LIKE LOWER(?) LIMIT 5`
-        )
-        .all(...cIds, `%${args.orderNo.trim()}%`) as Array<Record<string, unknown>>;
+      const fuzzyRes = await query<Record<string, unknown>>(
+        `SELECT id, document_number, order_date, ordered_qty_mt, status, customer_id
+         FROM sales_orders WHERE company_id = ANY($1::text[]) AND LOWER(document_number) LIKE LOWER($2) LIMIT 5`,
+        [cIds, `%${args.orderNo.trim()}%`]
+      );
+      const fuzzy = fuzzyRes.rows;
       if (fuzzy.length === 1) {
-        orderRow = db.prepare(`SELECT * FROM sales_orders WHERE id = ?`).get(String(fuzzy[0].id)) as Record<string, unknown>;
+        orderRow = (await query<Record<string, unknown>>(`SELECT * FROM sales_orders WHERE id = $1`, [String(fuzzy[0].id)])).rows[0];
       } else if (fuzzy.length > 1) {
         return {
           ok: true,
@@ -1518,12 +1522,12 @@ export async function handleProposeCreateInvoiceFromOrder(
     };
   }
 
-  const invAgg = db
-    .prepare(
-      `SELECT COUNT(*) AS cnt, COALESCE(SUM(COALESCE(billed_qty_mt, net_weight_mt)), 0) AS invoiced_mt
-       FROM sales_invoices WHERE sales_order_id = ? AND COALESCE(is_deleted, 0) = 0`
-    )
-    .get(String(orderRow.id)) as { cnt: number; invoiced_mt: number };
+  const invAggRes = await query<{ cnt: number; invoiced_mt: number }>(
+    `SELECT COUNT(*)::int AS cnt, COALESCE(SUM(COALESCE(billed_qty_mt, net_weight_mt)), 0)::double precision AS invoiced_mt
+     FROM sales_invoices WHERE sales_order_id = $1 AND COALESCE(is_deleted, 0) = 0`,
+    [String(orderRow.id)]
+  );
+  const invAgg = invAggRes.rows[0] || { cnt: 0, invoiced_mt: 0 };
 
   const orderedMt = Number(orderRow.ordered_qty_mt || 0);
   const alreadyInvoicedMt = roundDecimal(Number(invAgg.invoiced_mt || 0), 3);
@@ -1548,18 +1552,24 @@ export async function handleProposeCreateInvoiceFromOrder(
     };
   }
 
-  const company = db.prepare(`SELECT * FROM companies WHERE id = ?`).get(companyId) as Record<string, unknown>;
-  const customer = db.prepare(`SELECT * FROM customers WHERE id = ?`).get(String(orderRow.customer_id)) as Record<string, unknown>;
-  const product = db.prepare(`SELECT * FROM products WHERE id = ?`).get(String(orderRow.product_id)) as Record<string, unknown>;
-  const contract = orderRow.contract_id
-    ? (db.prepare(`SELECT * FROM sales_contracts WHERE id = ?`).get(String(orderRow.contract_id)) as Record<string, unknown> | undefined)
-    : undefined;
+  const [companyRes, customerRes, productRes, contractRes] = await Promise.all([
+    query<Record<string, unknown>>(`SELECT * FROM companies WHERE id = $1`, [companyId]),
+    query<Record<string, unknown>>(`SELECT * FROM customers WHERE id = $1`, [String(orderRow.customer_id)]),
+    query<Record<string, unknown>>(`SELECT * FROM products WHERE id = $1`, [String(orderRow.product_id)]),
+    orderRow.contract_id
+      ? query<Record<string, unknown>>(`SELECT * FROM sales_contracts WHERE id = $1`, [String(orderRow.contract_id)])
+      : Promise.resolve({ rows: [] as Record<string, unknown>[] }),
+  ]);
+  const company = companyRes.rows[0] || {};
+  const customer = customerRes.rows[0] || {};
+  const product = productRes.rows[0] || {};
+  const contract = contractRes.rows[0];
 
   const orderType = String(orderRow.order_type || 'Direct Order');
   const saleChannel =
     orderType === 'Export Order' ? 'Export' : orderType === 'Government Release' ? 'Government' : 'Domestic';
   const prefix = saleChannel === 'Export' ? 'EXP/26-27/' : saleChannel === 'Government' ? 'JC/26-27/' : 'GH/26-27/';
-  const projectedDocNo = nextSequentialCode('sales_invoices', 'document_number', prefix, 4);
+  const projectedDocNo = await nextSequentialCode('sales_invoices', 'document_number', prefix, 4);
 
   const invoiceDate = args.invoiceDate || getTodayIST();
   const ratePerMt = Number(orderRow.rate_per_mt || product.standard_rate_inr || 0);
@@ -1681,30 +1691,31 @@ export async function handleProposeCreateInvoiceFromOrder(
   const title = `Create Tax Invoice from ${String(orderRow.document_number)}`;
   const summary = `Prepare ${saleChannel} Tax Invoice for ${String(customer?.name)} (${requestedMt.toFixed(3)} MT @ ${formatInr(ratePerMt)}/MT) = ${formatInr(totalInvoiceInr)}`;
 
-  db.prepare(
+  const insPropRes = await query<Record<string, unknown>>(
     `INSERT INTO copilot_action_proposals (
       id, conversation_id, user_id, company_id, mill_id, action_type, module_code, permission_action,
       title, summary, target_entity_type, target_entity_id, payload_json, preview_json, snapshot_json,
-      status, idempotency_key, expires_at
-    ) VALUES (?, ?, ?, ?, ?, 'create_invoice_from_order', 'VELORA_TAX_INVOICE', 'add', ?, ?, 'sales_orders', ?, ?, ?, ?, 'pending', ?, ?)`
-  ).run(
-    proposalId,
-    ctx.conversationId,
-    ctx.user.id,
-    companyId,
-    millId,
-    title,
-    summary,
-    String(orderRow.id),
-    JSON.stringify(payload),
-    JSON.stringify(preview),
-    JSON.stringify(snapshot),
-    idempotencyKey,
-    expiresAt
+      status, idempotency_key, expires_at, created_at
+    ) VALUES ($1, $2, $3, $4, $5, 'create_invoice_from_order', 'VELORA_TAX_INVOICE', 'add', $6, $7, 'sales_orders', $8, $9, $10, $11, 'pending', $12, $13, CURRENT_TIMESTAMP)
+    RETURNING *`,
+    [
+      proposalId,
+      ctx.conversationId,
+      ctx.user.id,
+      companyId,
+      millId,
+      title,
+      summary,
+      String(orderRow.id),
+      JSON.stringify(payload),
+      JSON.stringify(preview),
+      JSON.stringify(snapshot),
+      idempotencyKey,
+      expiresAt,
+    ]
   );
 
-  const proposalRow = db.prepare(`SELECT * FROM copilot_action_proposals WHERE id = ?`).get(proposalId) as Record<string, unknown>;
-  const proposal = formatProposalView(proposalRow);
+  const proposal = formatProposalView(insPropRes.rows[0]);
 
   const card: CopilotCard = {
     id: `card-${proposalId}`,
@@ -1759,7 +1770,6 @@ export async function handleProposeWeighbridgeReading(
     };
   }
 
-  const db = getDb();
   const companyId = ctx.user.default_company_id || ctx.user.allowedCompanyIds[0] || 'comp-bjcl';
   const millId = ctx.user.default_mill_id || ctx.user.allowedMillIds[0] || 'mill-bally';
   const net = roundDecimal(args.grossWeightKg - args.tareWeightKg, 2);
@@ -1784,27 +1794,29 @@ export async function handleProposeWeighbridgeReading(
   };
   const payload = { ...preview, dispatchId: args.dispatchId || null, companyId, millId };
 
-  db.prepare(
+  const insPropRes = await query<Record<string, unknown>>(
     `INSERT INTO copilot_action_proposals (
       id, conversation_id, user_id, company_id, mill_id, action_type, module_code, permission_action,
       title, summary, target_entity_type, target_entity_id, payload_json, preview_json, snapshot_json,
-      status, idempotency_key, expires_at
-    ) VALUES (?, ?, ?, ?, ?, 'create_weighbridge_reading', 'LOG_WEIGHBRIDGE', 'add', ?, ?, 'weighbridge_records', NULL, ?, ?, '{}', 'pending', ?, ?)`
-  ).run(
-    proposalId,
-    ctx.conversationId,
-    ctx.user.id,
-    companyId,
-    millId,
-    `Record Weighbridge Entry (${preview.vehicleNumber})`,
-    `Vehicle ${preview.vehicleNumber}: Net ${net.toLocaleString('en-IN')} kg (${withinTol ? 'Within Tolerance' : 'Variance Alert'})`,
-    JSON.stringify(payload),
-    JSON.stringify(preview),
-    crypto.randomUUID(),
-    expiresAt
+      status, idempotency_key, expires_at, created_at
+    ) VALUES ($1, $2, $3, $4, $5, 'create_weighbridge_reading', 'LOG_WEIGHBRIDGE', 'add', $6, $7, 'weighbridge_records', NULL, $8, $9, '{}', 'pending', $10, $11, CURRENT_TIMESTAMP)
+    RETURNING *`,
+    [
+      proposalId,
+      ctx.conversationId,
+      ctx.user.id,
+      companyId,
+      millId,
+      `Record Weighbridge Entry (${preview.vehicleNumber})`,
+      `Vehicle ${preview.vehicleNumber}: Net ${net.toLocaleString('en-IN')} kg (${withinTol ? 'Within Tolerance' : 'Variance Alert'})`,
+      JSON.stringify(payload),
+      JSON.stringify(preview),
+      crypto.randomUUID(),
+      expiresAt,
+    ]
   );
 
-  const proposal = formatProposalView(db.prepare(`SELECT * FROM copilot_action_proposals WHERE id = ?`).get(proposalId) as Record<string, unknown>);
+  const proposal = formatProposalView(insPropRes.rows[0]);
   return {
     ok: true,
     summary: `Weighbridge reading preview prepared for ${preview.vehicleNumber} (Net ${net} kg). Please confirm to save.`,
@@ -1844,15 +1856,17 @@ export async function handleProposeDecideApproval(
     return denied('BI_WORKFLOWS', permAction);
   }
 
-  const db = getDb();
   const cIds = ctx.user.allowedCompanyIds;
   let appr: Record<string, unknown> | undefined;
   if (args.approvalId) {
-    appr = db.prepare(`SELECT * FROM approval_requests WHERE id = ?`).get(args.approvalId) as Record<string, unknown> | undefined;
+    appr = (await query<Record<string, unknown>>(`SELECT * FROM approval_requests WHERE id = $1`, [args.approvalId])).rows[0];
   } else if (args.documentNumber) {
-    appr = db
-      .prepare(`SELECT * FROM approval_requests WHERE company_id IN (${sqlIn(cIds)}) AND LOWER(document_number) = LOWER(?) AND status IN ('Pending Approval', 'Escalated') LIMIT 1`)
-      .get(...cIds, args.documentNumber.trim()) as Record<string, unknown> | undefined;
+    appr = (
+      await query<Record<string, unknown>>(
+        `SELECT * FROM approval_requests WHERE company_id = ANY($1::text[]) AND LOWER(document_number) = LOWER($2) AND status IN ('Pending Approval', 'Escalated') LIMIT 1`,
+        [cIds, args.documentNumber.trim()]
+      )
+    ).rows[0];
   }
   if (!appr || !cIds.includes(String(appr.company_id))) {
     return { ok: false, code: 'NOT_FOUND', error: 'Pending approval request not found in your scope.', summary: 'No matching pending approval request found.' };
@@ -1875,30 +1889,32 @@ export async function handleProposeDecideApproval(
   };
   const snapshot = { status: String(appr.status), currentLevel: Number(appr.current_level) };
 
-  db.prepare(
+  const insPropRes = await query<Record<string, unknown>>(
     `INSERT INTO copilot_action_proposals (
       id, conversation_id, user_id, company_id, mill_id, action_type, module_code, permission_action,
       title, summary, target_entity_type, target_entity_id, payload_json, preview_json, snapshot_json,
-      status, idempotency_key, expires_at
-    ) VALUES (?, ?, ?, ?, ?, 'decide_approval_request', 'BI_WORKFLOWS', ?, ?, ?, 'approval_requests', ?, ?, ?, ?, 'pending', ?, ?)`
-  ).run(
-    proposalId,
-    ctx.conversationId,
-    ctx.user.id,
-    companyId,
-    millId,
-    permAction,
-    `${args.decision === 'Approved' ? 'Approve' : 'Reject'} ${String(appr.document_number)}`,
-    `${args.decision} "${String(appr.title)}" (${formatInr(appr.amount_inr)})`,
-    String(appr.id),
-    JSON.stringify(preview),
-    JSON.stringify(preview),
-    JSON.stringify(snapshot),
-    crypto.randomUUID(),
-    expiresAt
+      status, idempotency_key, expires_at, created_at
+    ) VALUES ($1, $2, $3, $4, $5, 'decide_approval_request', 'BI_WORKFLOWS', $6, $7, $8, 'approval_requests', $9, $10, $11, $12, 'pending', $13, $14, CURRENT_TIMESTAMP)
+    RETURNING *`,
+    [
+      proposalId,
+      ctx.conversationId,
+      ctx.user.id,
+      companyId,
+      millId,
+      permAction,
+      `${args.decision === 'Approved' ? 'Approve' : 'Reject'} ${String(appr.document_number)}`,
+      `${args.decision} "${String(appr.title)}" (${formatInr(appr.amount_inr)})`,
+      String(appr.id),
+      JSON.stringify(preview),
+      JSON.stringify(preview),
+      JSON.stringify(snapshot),
+      crypto.randomUUID(),
+      expiresAt,
+    ]
   );
 
-  const proposal = formatProposalView(db.prepare(`SELECT * FROM copilot_action_proposals WHERE id = ?`).get(proposalId) as Record<string, unknown>);
+  const proposal = formatProposalView(insPropRes.rows[0]);
   return {
     ok: true,
     summary: `Preview ready to ${args.decision.toLowerCase()} ${String(appr.document_number)}. Confirm to record this decision.`,
@@ -1932,13 +1948,17 @@ export async function handleProposeDeleteInvoice(
   }
   const schema = z.object({ invoiceId: z.string().optional(), invoiceNo: z.string().optional(), reason: z.string().min(3).max(200) });
   const args = schema.parse(rawArgs);
-  const db = getDb();
   const cIds = ctx.user.allowedCompanyIds;
 
   const inv = args.invoiceId
-    ? (db.prepare(`SELECT * FROM sales_invoices WHERE id = ? AND COALESCE(is_deleted, 0) = 0`).get(args.invoiceId) as Record<string, unknown> | undefined)
+    ? (await query<Record<string, unknown>>(`SELECT * FROM sales_invoices WHERE id = $1 AND COALESCE(is_deleted, 0) = 0`, [args.invoiceId])).rows[0]
     : args.invoiceNo
-    ? (db.prepare(`SELECT * FROM sales_invoices WHERE company_id IN (${sqlIn(cIds)}) AND LOWER(document_number) = LOWER(?) AND COALESCE(is_deleted, 0) = 0`).get(...cIds, args.invoiceNo.trim()) as Record<string, unknown> | undefined)
+    ? (
+        await query<Record<string, unknown>>(
+          `SELECT * FROM sales_invoices WHERE company_id = ANY($1::text[]) AND LOWER(document_number) = LOWER($2) AND COALESCE(is_deleted, 0) = 0`,
+          [cIds, args.invoiceNo.trim()]
+        )
+      ).rows[0]
     : undefined;
 
   if (!inv || !cIds.includes(String(inv.company_id))) {
@@ -1956,29 +1976,31 @@ export async function handleProposeDeleteInvoice(
   };
   const snapshot = { isDeleted: Number(inv.is_deleted || 0), status: String(inv.status), totalInvoiceInr: Number(inv.total_invoice_inr || 0) };
 
-  db.prepare(
+  const insPropRes = await query<Record<string, unknown>>(
     `INSERT INTO copilot_action_proposals (
       id, conversation_id, user_id, company_id, mill_id, action_type, module_code, permission_action,
       title, summary, target_entity_type, target_entity_id, payload_json, preview_json, snapshot_json,
-      status, idempotency_key, expires_at
-    ) VALUES (?, ?, ?, ?, ?, 'delete_tax_invoice', 'VELORA_TAX_INVOICE', 'delete', ?, ?, 'sales_invoices', ?, ?, ?, ?, 'pending', ?, ?)`
-  ).run(
-    proposalId,
-    ctx.conversationId,
-    ctx.user.id,
-    String(inv.company_id),
-    String(inv.mill_id || 'mill-bally'),
-    `Delete Tax Invoice ${String(inv.document_number)}`,
-    `Soft-delete invoice ${String(inv.document_number)} (${formatInr(inv.total_invoice_inr)}) with reason: "${args.reason}"`,
-    String(inv.id),
-    JSON.stringify(preview),
-    JSON.stringify(preview),
-    JSON.stringify(snapshot),
-    crypto.randomUUID(),
-    expiresAt
+      status, idempotency_key, expires_at, created_at
+    ) VALUES ($1, $2, $3, $4, $5, 'delete_tax_invoice', 'VELORA_TAX_INVOICE', 'delete', $6, $7, 'sales_invoices', $8, $9, $10, $11, 'pending', $12, $13, CURRENT_TIMESTAMP)
+    RETURNING *`,
+    [
+      proposalId,
+      ctx.conversationId,
+      ctx.user.id,
+      String(inv.company_id),
+      String(inv.mill_id || 'mill-bally'),
+      `Delete Tax Invoice ${String(inv.document_number)}`,
+      `Soft-delete invoice ${String(inv.document_number)} (${formatInr(inv.total_invoice_inr)}) with reason: "${args.reason}"`,
+      String(inv.id),
+      JSON.stringify(preview),
+      JSON.stringify(preview),
+      JSON.stringify(snapshot),
+      crypto.randomUUID(),
+      expiresAt,
+    ]
   );
 
-  const proposal = formatProposalView(db.prepare(`SELECT * FROM copilot_action_proposals WHERE id = ?`).get(proposalId) as Record<string, unknown>);
+  const proposal = formatProposalView(insPropRes.rows[0]);
   return {
     ok: true,
     summary: `Preview ready to delete invoice ${String(inv.document_number)}. Confirm to proceed.`,
@@ -1997,8 +2019,8 @@ export async function confirmActionProposal(
   user: AuthenticatedUser,
   opts?: { ipAddress?: string; requestId?: string; forcePdfFailureForTest?: boolean }
 ): Promise<{ statusCode: number; body: Record<string, unknown> }> {
-  const db = getDb();
-  const row = db.prepare(`SELECT * FROM copilot_action_proposals WHERE id = ?`).get(proposalId) as Record<string, unknown> | undefined;
+  const propRes = await query<Record<string, unknown>>(`SELECT * FROM copilot_action_proposals WHERE id = $1`, [proposalId]);
+  const row = propRes.rows[0];
 
   if (!row) {
     return { statusCode: 404, body: { error: 'Action proposal not found.' } };
@@ -2025,7 +2047,7 @@ export async function confirmActionProposal(
     return { statusCode: 409, body: { error: 'This proposal was cancelled and cannot be executed.' } };
   }
   if (Date.now() > Date.parse(String(row.expires_at))) {
-    db.prepare(`UPDATE copilot_action_proposals SET status = 'expired' WHERE id = ? AND status = 'pending'`).run(proposalId);
+    await query(`UPDATE copilot_action_proposals SET status = 'expired' WHERE id = $1 AND status = 'pending'`, [proposalId]);
     return { statusCode: 409, body: { error: 'This confirmation proposal has expired. Please request a fresh preview.' } };
   }
 
@@ -2047,16 +2069,19 @@ export async function confirmActionProposal(
 
   if (actionType === 'create_invoice_from_order') {
     const orderId = String(payload.salesOrderId);
-    const order = db.prepare(`SELECT * FROM sales_orders WHERE id = ?`).get(orderId) as Record<string, unknown> | undefined;
+    const [orderRes, invAggRes] = await Promise.all([
+      query<Record<string, unknown>>(`SELECT * FROM sales_orders WHERE id = $1`, [orderId]),
+      query<{ cnt: number; invoiced_mt: number }>(
+        `SELECT COUNT(*)::int AS cnt, COALESCE(SUM(COALESCE(billed_qty_mt, net_weight_mt)), 0)::double precision AS invoiced_mt
+         FROM sales_invoices WHERE sales_order_id = $1 AND COALESCE(is_deleted, 0) = 0`,
+        [orderId]
+      ),
+    ]);
+    const order = orderRes.rows[0];
     if (!order) {
       return { statusCode: 409, body: { error: 'Referenced Sales Order no longer exists. Please prepare a new preview.' } };
     }
-    const invAgg = db
-      .prepare(
-        `SELECT COUNT(*) AS cnt, COALESCE(SUM(COALESCE(billed_qty_mt, net_weight_mt)), 0) AS invoiced_mt
-         FROM sales_invoices WHERE sales_order_id = ? AND COALESCE(is_deleted, 0) = 0`
-      )
-      .get(orderId) as { cnt: number; invoiced_mt: number };
+    const invAgg = invAggRes.rows[0] || { cnt: 0, invoiced_mt: 0 };
 
     const stale =
       String(order.status) !== String(snapshot.orderStatus) ||
@@ -2066,7 +2091,7 @@ export async function confirmActionProposal(
       String(order.credit_check_status) !== String(snapshot.creditCheckStatus);
 
     if (stale) {
-      db.prepare(`UPDATE copilot_action_proposals SET status = 'expired', error_message = 'Stale sales order state' WHERE id = ?`).run(proposalId);
+      await query(`UPDATE copilot_action_proposals SET status = 'expired', error_message = 'Stale sales order state' WHERE id = $1`, [proposalId]);
       return {
         statusCode: 409,
         body: {
@@ -2077,30 +2102,36 @@ export async function confirmActionProposal(
     }
 
     const invoiceId = `inv-${crypto.randomUUID().slice(0, 8)}`;
-    const docNo = nextSequentialCode('sales_invoices', 'document_number', String(payload.prefix || 'GH/26-27/'), 4);
     const invDate = String(payload.invoiceDate || getTodayIST());
     const qtyMt = Number(payload.quantityMt);
     const saleChannel = String(payload.saleChannel || 'Domestic');
 
-    let customer: Record<string, unknown>;
-    let product: Record<string, unknown>;
+    let docNo = '';
     try {
-      runInTransaction((tx) => {
-        // Atomic guard against concurrent double-confirm
-        const guard = tx
-          .prepare(`UPDATE copilot_action_proposals SET status = 'confirmed', confirmed_at = datetime('now') WHERE id = ? AND status = 'pending'`)
-          .run(proposalId);
-        if (guard.changes !== 1) {
+      docNo = await runInTransaction(async (tx) => {
+        const guard = await tx.query(
+          `UPDATE copilot_action_proposals SET status = 'confirmed', confirmed_at = CURRENT_TIMESTAMP WHERE id = $1 AND status = 'pending'`,
+          [proposalId]
+        );
+        if (guard.rowCount !== 1) {
           throw new Error('ALREADY_CONFIRMED_RACE');
         }
 
-        customer = tx.prepare(`SELECT * FROM customers WHERE id = ?`).get(String(order.customer_id)) as Record<string, unknown>;
-        product = tx.prepare(`SELECT * FROM products WHERE id = ?`).get(String(order.product_id)) as Record<string, unknown>;
-        const contract = order.contract_id
-          ? (tx.prepare(`SELECT * FROM sales_contracts WHERE id = ?`).get(String(order.contract_id)) as Record<string, unknown> | undefined)
-          : undefined;
+        const nextNo = await nextSequentialCode('sales_invoices', 'document_number', String(payload.prefix || 'GH/26-27/'), 4, tx);
 
-        tx.prepare(
+        const [custTxRes, prodTxRes, conTxRes] = await Promise.all([
+          tx.query<Record<string, unknown>>(`SELECT * FROM customers WHERE id = $1`, [String(order.customer_id)]),
+          tx.query<Record<string, unknown>>(`SELECT * FROM products WHERE id = $1`, [String(order.product_id)]),
+          order.contract_id
+            ? tx.query<Record<string, unknown>>(`SELECT * FROM sales_contracts WHERE id = $1`, [String(order.contract_id)])
+            : Promise.resolve({ rows: [] as Record<string, unknown>[] }),
+        ]);
+
+        const customer = custTxRes.rows[0] || {};
+        const product = prodTxRes.rows[0] || {};
+        const contract = conTxRes.rows[0];
+
+        await tx.query(
           `INSERT INTO sales_invoices (
             id, company_id, mill_id, financial_year_id, document_number, invoice_date, due_date, sale_channel,
             contract_id, sales_order_id, customer_id, broker_id, product_id, hsn_code,
@@ -2111,99 +2142,103 @@ export async function confirmActionProposal(
             shipping_party_name, shipping_address, our_contract_no, our_contract_date,
             quality_name, packing_qty, packing_unit, no_of_unit, unit_name, quantity_myp, quantity_unit,
             net_weight_mt, p_sht_mt, gross_weight_mt, p_sht_value, rate_value, rate_type_pct, rate_basis, rate_uom, material_value,
-            branding_charge_ps, discount_amount, cgst_pct, sgst_pct, igst_pct, tcs_amount, last_mod_date, remarks
+            branding_charge_ps, discount_amount, cgst_pct, sgst_pct, igst_pct, tcs_amount, last_mod_date, remarks, created_at
           ) VALUES (
-            ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-            ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 'Posted', 1, ?,
-            ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
-            ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 0, ?, 100, ?, ?, ?,
-            ?, ?, ?, ?, ?, ?, ?, ?
-          )`
-        ).run(
-          invoiceId,
-          String(payload.companyId),
-          String(payload.millId),
-          String(payload.financialYearId || 'fy-2627'),
-          docNo,
-          invDate,
-          invDate,
-          saleChannel,
-          order.contract_id ? String(order.contract_id) : null,
-          orderId,
-          String(order.customer_id),
-          order.broker_id ? String(order.broker_id) : null,
-          String(order.product_id),
-          String(product.hsn_code || '63051040'),
-          qtyMt,
-          Number(payload.ratePerMt),
-          saleChannel === 'Export' ? 'USD' : 'INR',
-          Number(order.exchange_rate || 1),
-          Number(payload.materialValue),
-          Number(payload.discountAmount),
-          Number(payload.taxableValue),
-          Number(payload.cgstInr),
-          Number(payload.sgstInr),
-          Number(payload.igstInr),
-          Number(payload.totalInvoiceInr),
-          Number(payload.totalInvoiceInr),
-          user.username,
-          String(customer.name || ''),
-          customer.gstin ? String(customer.gstin) : null,
-          customer.gst_state_code ? String(customer.gst_state_code) : null,
-          customer.billing_address ? String(customer.billing_address) : null,
-          customer.city ? String(customer.city) : null,
-          customer.state ? String(customer.state) : null,
-          String(customer.name || ''),
-          customer.shipping_address ? String(customer.shipping_address) : customer.billing_address ? String(customer.billing_address) : null,
-          contract?.document_number ? String(contract.document_number) : null,
-          contract?.contract_date ? String(contract.contract_date) : null,
-          String(product.name || ''),
-          Number(payload.packingQty || 0),
-          String(payload.packingUnit || 'Meter'),
-          Number(payload.noOfUnit || 0),
-          String(payload.unitName || 'Bales'),
-          qtyMt,
-          String(payload.packingUnit || 'Meter'),
-          qtyMt,
-          qtyMt,
-          Number(payload.ratePerMt),
-          String(payload.rateBasis || 'Auto'),
-          payload.rateUom ? String(payload.rateUom) : null,
-          Number(payload.materialValue),
-          Number(payload.brandingCharge || 0),
-          Number(payload.discountAmount || 0),
-          Number(payload.cgstPct || 0),
-          Number(payload.sgstPct || 0),
-          Number(payload.igstPct || 0),
-          Number(payload.tcsAmount || 0),
-          `${invDate} ${new Date().toTimeString().slice(0, 5)}`,
-          String(payload.remarks || '')
+            $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
+            $15, $16, $17, $18, $19, $20, $21, $22, $23, $24, $25, 0, $26, 'Posted', 1, $27,
+            $28, $29, $30, $31, $32, $33, $34, $35, $36, $37,
+            $38, $39, $40, $41, $42, $43, $44, $45, 0, $46, 0, $47, 100, $48, $49, $50,
+            $51, $52, $53, $54, $55, $56, $57, $58, CURRENT_TIMESTAMP
+          )`,
+          [
+            invoiceId,
+            String(payload.companyId),
+            String(payload.millId),
+            String(payload.financialYearId || 'fy-2627'),
+            nextNo,
+            invDate,
+            invDate,
+            saleChannel,
+            order.contract_id ? String(order.contract_id) : null,
+            orderId,
+            String(order.customer_id),
+            order.broker_id ? String(order.broker_id) : null,
+            String(order.product_id),
+            String(product.hsn_code || '63051040'),
+            qtyMt,
+            Number(payload.ratePerMt),
+            saleChannel === 'Export' ? 'USD' : 'INR',
+            Number(order.exchange_rate || 1),
+            Number(payload.materialValue),
+            Number(payload.discountAmount),
+            Number(payload.taxableValue),
+            Number(payload.cgstInr),
+            Number(payload.sgstInr),
+            Number(payload.igstInr),
+            Number(payload.totalInvoiceInr),
+            Number(payload.totalInvoiceInr),
+            user.username,
+            String(customer.name || ''),
+            customer.gstin ? String(customer.gstin) : null,
+            customer.gst_state_code ? String(customer.gst_state_code) : null,
+            customer.billing_address ? String(customer.billing_address) : null,
+            customer.city ? String(customer.city) : null,
+            customer.state ? String(customer.state) : null,
+            String(customer.name || ''),
+            customer.shipping_address ? String(customer.shipping_address) : customer.billing_address ? String(customer.billing_address) : null,
+            contract?.document_number ? String(contract.document_number) : null,
+            contract?.contract_date ? String(contract.contract_date) : null,
+            String(product.name || ''),
+            Number(payload.packingQty || 0),
+            String(payload.packingUnit || 'Meter'),
+            Number(payload.noOfUnit || 0),
+            String(payload.unitName || 'Bales'),
+            qtyMt,
+            String(payload.packingUnit || 'Meter'),
+            qtyMt,
+            qtyMt,
+            Number(payload.ratePerMt),
+            String(payload.rateBasis || 'Auto'),
+            payload.rateUom ? String(payload.rateUom) : null,
+            Number(payload.materialValue),
+            Number(payload.brandingCharge || 0),
+            Number(payload.discountAmount || 0),
+            Number(payload.cgstPct || 0),
+            Number(payload.sgstPct || 0),
+            Number(payload.igstPct || 0),
+            Number(payload.tcsAmount || 0),
+            `${invDate} ${new Date().toTimeString().slice(0, 5)}`,
+            String(payload.remarks || ''),
+          ]
         );
 
         const newInvoicedTotal = roundDecimal(Number(invAgg.invoiced_mt) + qtyMt, 3);
         const newOpen = roundDecimal(Math.max(0, Number(order.ordered_qty_mt) - newInvoicedTotal), 3);
         const newStatus = newOpen <= 0.001 ? 'Completed' : 'Partially Dispatched';
-        tx.prepare(
-          `UPDATE sales_orders SET open_qty_mt = ?, status = ?, updated_at = datetime('now') WHERE id = ?`
-        ).run(newOpen, newStatus, orderId);
+        await tx.query(
+          `UPDATE sales_orders SET open_qty_mt = $1, status = $2, updated_at = CURRENT_TIMESTAMP WHERE id = $3`,
+          [newOpen, newStatus, orderId]
+        );
 
-        tx.prepare(
+        await tx.query(
           `UPDATE customers
-           SET cumulative_sale_inr = COALESCE(cumulative_sale_inr, 0) + ?,
-               credit_exposure_inr = COALESCE(credit_exposure_inr, 0) + ?,
-               is_above_50l = CASE WHEN (COALESCE(cumulative_sale_inr, 0) + ?) >= 5000000 THEN 1 ELSE is_above_50l END
-           WHERE id = ?`
-        ).run(Number(payload.totalInvoiceInr), Number(payload.totalInvoiceInr), Number(payload.totalInvoiceInr), String(order.customer_id));
+           SET cumulative_sale_inr = COALESCE(cumulative_sale_inr, 0) + $1,
+               credit_exposure_inr = COALESCE(credit_exposure_inr, 0) + $2,
+               is_above_50l = CASE WHEN (COALESCE(cumulative_sale_inr, 0) + $3) >= 5000000 THEN 1 ELSE is_above_50l END
+           WHERE id = $4`,
+          [Number(payload.totalInvoiceInr), Number(payload.totalInvoiceInr), Number(payload.totalInvoiceInr), String(order.customer_id)]
+        );
+        return nextNo;
       });
     } catch (err) {
       if (err instanceof Error && err.message === 'ALREADY_CONFIRMED_RACE') {
-        const latest = db.prepare(`SELECT * FROM copilot_action_proposals WHERE id = ?`).get(proposalId) as Record<string, unknown>;
-        return { statusCode: 200, body: { ok: true, idempotentReplay: true, proposal: formatProposalView(latest) } };
+        const latestRes = await query<Record<string, unknown>>(`SELECT * FROM copilot_action_proposals WHERE id = $1`, [proposalId]);
+        return { statusCode: 200, body: { ok: true, idempotentReplay: true, proposal: formatProposalView(latestRes.rows[0]) } };
       }
       throw err;
     }
 
-    writeAuditLog({
+    await writeAuditLog({
       userId: user.id,
       username: user.username,
       action: 'CREATE',
@@ -2224,7 +2259,7 @@ export async function confirmActionProposal(
       if (opts?.forcePdfFailureForTest) {
         throw new Error('Simulated PDF rendering failure after invoice save.');
       }
-      file = saveInvoicePdfForUser(invoiceId, user);
+      file = await saveInvoicePdfForUser(invoiceId, user);
     } catch (pdfErr) {
       pdfError = pdfErr instanceof Error ? pdfErr.message : 'PDF generation failed after invoice was saved.';
     }
@@ -2238,19 +2273,17 @@ export async function confirmActionProposal(
       retryPdfInvoiceId: pdfError ? invoiceId : undefined,
     };
 
-    db.prepare(`UPDATE copilot_action_proposals SET executed_result_json = ?, error_message = ? WHERE id = ?`).run(
-      JSON.stringify(resultPayload),
-      pdfError || null,
-      proposalId
+    const updPropRes = await query<Record<string, unknown>>(
+      `UPDATE copilot_action_proposals SET executed_result_json = $1, error_message = $2 WHERE id = $3 RETURNING *`,
+      [JSON.stringify(resultPayload), pdfError || null, proposalId]
     );
-
-    const updated = db.prepare(`SELECT * FROM copilot_action_proposals WHERE id = ?`).get(proposalId) as Record<string, unknown>;
+    const invRowRes = await query<Record<string, unknown>>(`SELECT * FROM sales_invoices WHERE id = $1`, [invoiceId]);
     return {
       statusCode: 200,
       body: {
         ok: true,
-        proposal: formatProposalView(updated),
-        invoice: db.prepare(`SELECT * FROM sales_invoices WHERE id = ?`).get(invoiceId),
+        proposal: formatProposalView(updPropRes.rows[0]),
+        invoice: invRowRes.rows[0],
         file,
         pdfError,
       },
@@ -2259,47 +2292,51 @@ export async function confirmActionProposal(
 
   if (actionType === 'create_weighbridge_reading') {
     const id = crypto.randomUUID();
-    const docNo = nextSequentialCode('weighbridge_records', 'document_number', 'WB/26-27/', 4);
+    let docNo = '';
     try {
-      runInTransaction((tx) => {
-        const guard = tx
-          .prepare(`UPDATE copilot_action_proposals SET status = 'confirmed', confirmed_at = datetime('now') WHERE id = ? AND status = 'pending'`)
-          .run(proposalId);
-        if (guard.changes !== 1) throw new Error('ALREADY_CONFIRMED_RACE');
+      docNo = await runInTransaction(async (tx) => {
+        const guard = await tx.query(
+          `UPDATE copilot_action_proposals SET status = 'confirmed', confirmed_at = CURRENT_TIMESTAMP WHERE id = $1 AND status = 'pending'`,
+          [proposalId]
+        );
+        if (guard.rowCount !== 1) throw new Error('ALREADY_CONFIRMED_RACE');
 
-        tx.prepare(
+        const nextNo = await nextSequentialCode('weighbridge_records', 'document_number', 'WB/26-27/', 4, tx);
+        await tx.query(
           `INSERT INTO weighbridge_records (
             id, company_id, mill_id, document_number, dispatch_id, vehicle_number, weighbridge_ref, capture_mode,
             gross_weight_kg, tare_weight_kg, net_weight_kg, standard_weight_kg, variance_kg, variance_pct, tolerance_pct,
-            within_tolerance, operator_name, status
-          ) VALUES (?, ?, ?, ?, ?, ?, 'WB-COPILOT-01', 'Copilot Confirmed Entry', ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Verified')`
-        ).run(
-          id,
-          String(payload.companyId),
-          String(payload.millId),
-          docNo,
-          payload.dispatchId ? String(payload.dispatchId) : null,
-          String(payload.vehicleNumber),
-          Number(payload.grossWeightKg),
-          Number(payload.tareWeightKg),
-          Number(payload.netWeightKg),
-          Number(payload.standardWeightKg),
-          Number(payload.varianceKg),
-          Number(payload.variancePct),
-          Number(payload.tolerancePct),
-          payload.withinTolerance ? 1 : 0,
-          user.full_name
+            within_tolerance, operator_name, weighment_time, status, created_at
+          ) VALUES ($1, $2, $3, $4, $5, $6, 'WB-COPILOT-01', 'Copilot Confirmed Entry', $7, $8, $9, $10, $11, $12, $13, $14, $15, CURRENT_TIMESTAMP, 'Verified', CURRENT_TIMESTAMP)`,
+          [
+            id,
+            String(payload.companyId),
+            String(payload.millId),
+            nextNo,
+            payload.dispatchId ? String(payload.dispatchId) : null,
+            String(payload.vehicleNumber),
+            Number(payload.grossWeightKg),
+            Number(payload.tareWeightKg),
+            Number(payload.netWeightKg),
+            Number(payload.standardWeightKg),
+            Number(payload.varianceKg),
+            Number(payload.variancePct),
+            Number(payload.tolerancePct),
+            payload.withinTolerance ? 1 : 0,
+            user.full_name,
+          ]
         );
+        return nextNo;
       });
     } catch (err) {
       if (err instanceof Error && err.message === 'ALREADY_CONFIRMED_RACE') {
-        const latest = db.prepare(`SELECT * FROM copilot_action_proposals WHERE id = ?`).get(proposalId) as Record<string, unknown>;
-        return { statusCode: 200, body: { ok: true, idempotentReplay: true, proposal: formatProposalView(latest) } };
+        const latestRes = await query<Record<string, unknown>>(`SELECT * FROM copilot_action_proposals WHERE id = $1`, [proposalId]);
+        return { statusCode: 200, body: { ok: true, idempotentReplay: true, proposal: formatProposalView(latestRes.rows[0]) } };
       }
       throw err;
     }
 
-    writeAuditLog({
+    await writeAuditLog({
       userId: user.id,
       username: user.username,
       action: 'RECORD_WEIGHMENT',
@@ -2314,57 +2351,68 @@ export async function confirmActionProposal(
     });
 
     const resultPayload = { recordId: id, documentNumber: docNo, route: '/logistics/weighbridge' };
-    db.prepare(`UPDATE copilot_action_proposals SET executed_result_json = ? WHERE id = ?`).run(JSON.stringify(resultPayload), proposalId);
-    const updated = db.prepare(`SELECT * FROM copilot_action_proposals WHERE id = ?`).get(proposalId) as Record<string, unknown>;
-    return { statusCode: 200, body: { ok: true, proposal: formatProposalView(updated) } };
+    const updPropRes = await query<Record<string, unknown>>(
+      `UPDATE copilot_action_proposals SET executed_result_json = $1 WHERE id = $2 RETURNING *`,
+      [JSON.stringify(resultPayload), proposalId]
+    );
+    return { statusCode: 200, body: { ok: true, proposal: formatProposalView(updPropRes.rows[0]) } };
   }
 
   if (actionType === 'decide_approval_request') {
     const approvalId = String(payload.approvalId);
     const decision = String(payload.decision);
     const remarks = String(payload.remarks || '');
-    const appr = db.prepare(`SELECT * FROM approval_requests WHERE id = ?`).get(approvalId) as Record<string, unknown> | undefined;
+    const apprRes = await query<Record<string, unknown>>(`SELECT * FROM approval_requests WHERE id = $1`, [approvalId]);
+    const appr = apprRes.rows[0];
     if (!appr || String(appr.status) !== String(snapshot.status) || !['Pending Approval', 'Escalated'].includes(String(appr.status))) {
-      db.prepare(`UPDATE copilot_action_proposals SET status = 'expired', error_message = 'Stale approval state' WHERE id = ?`).run(proposalId);
+      await query(`UPDATE copilot_action_proposals SET status = 'expired', error_message = 'Stale approval state' WHERE id = $1`, [proposalId]);
       return { statusCode: 409, body: { error: 'Approval state changed since preview. Please refresh and try again.', code: 'STALE_PROPOSAL' } };
     }
 
     try {
-      runInTransaction((tx) => {
-        const guard = tx
-          .prepare(`UPDATE copilot_action_proposals SET status = 'confirmed', confirmed_at = datetime('now') WHERE id = ? AND status = 'pending'`)
-          .run(proposalId);
-        if (guard.changes !== 1) throw new Error('ALREADY_CONFIRMED_RACE');
+      await runInTransaction(async (tx) => {
+        const guard = await tx.query(
+          `UPDATE copilot_action_proposals SET status = 'confirmed', confirmed_at = CURRENT_TIMESTAMP WHERE id = $1 AND status = 'pending'`,
+          [proposalId]
+        );
+        if (guard.rowCount !== 1) throw new Error('ALREADY_CONFIRMED_RACE');
 
-        tx.prepare(
-          `UPDATE approval_requests SET status = ?, decision_by = ?, decision_at = datetime('now'), decision_remarks = ? WHERE id = ?`
-        ).run(decision, user.full_name, remarks, approvalId);
+        await tx.query(
+          `UPDATE approval_requests SET status = $1, decision_by = $2, decision_at = CURRENT_TIMESTAMP, decision_remarks = $3 WHERE id = $4`,
+          [decision, user.full_name, remarks, approvalId]
+        );
 
         const entityType = String(appr.entity_type);
         const entityId = String(appr.entity_id);
         if (entityType === 'sales_contracts') {
-          tx.prepare(`UPDATE sales_contracts SET status = ?, approved_by = ?, updated_at = datetime('now') WHERE id = ?`).run(
+          await tx.query(`UPDATE sales_contracts SET status = $1, approved_by = $2, updated_at = CURRENT_TIMESTAMP WHERE id = $3`, [
             decision === 'Approved' ? 'Approved' : 'Rejected',
             user.full_name,
-            entityId
-          );
+            entityId,
+          ]);
         } else if (entityType === 'contract_amendments') {
-          tx.prepare(`UPDATE contract_amendments SET status = ?, approved_by = ? WHERE id = ?`).run(decision, user.full_name, entityId);
+          await tx.query(`UPDATE contract_amendments SET status = $1, approved_by = $2 WHERE id = $3`, [decision, user.full_name, entityId]);
         } else if (entityType === 'broker_commission_accruals') {
-          tx.prepare(`UPDATE broker_commission_accruals SET status = ? WHERE id = ?`).run(decision === 'Approved' ? 'Approved' : 'Cancelled', entityId);
+          await tx.query(`UPDATE broker_commission_accruals SET status = $1 WHERE id = $2`, [
+            decision === 'Approved' ? 'Approved' : 'Cancelled',
+            entityId,
+          ]);
         } else if (entityType === 'credit_debit_notes') {
-          tx.prepare(`UPDATE credit_debit_notes SET status = ? WHERE id = ?`).run(decision === 'Approved' ? 'Approved' : 'Rejected', entityId);
+          await tx.query(`UPDATE credit_debit_notes SET status = $1 WHERE id = $2`, [
+            decision === 'Approved' ? 'Approved' : 'Rejected',
+            entityId,
+          ]);
         }
       });
     } catch (err) {
       if (err instanceof Error && err.message === 'ALREADY_CONFIRMED_RACE') {
-        const latest = db.prepare(`SELECT * FROM copilot_action_proposals WHERE id = ?`).get(proposalId) as Record<string, unknown>;
-        return { statusCode: 200, body: { ok: true, idempotentReplay: true, proposal: formatProposalView(latest) } };
+        const latestRes = await query<Record<string, unknown>>(`SELECT * FROM copilot_action_proposals WHERE id = $1`, [proposalId]);
+        return { statusCode: 200, body: { ok: true, idempotentReplay: true, proposal: formatProposalView(latestRes.rows[0]) } };
       }
       throw err;
     }
 
-    writeAuditLog({
+    await writeAuditLog({
       userId: user.id,
       username: user.username,
       action: `APPROVAL_${decision.toUpperCase()}`,
@@ -2378,39 +2426,43 @@ export async function confirmActionProposal(
     });
 
     const resultPayload = { recordId: approvalId, documentNumber: String(appr.document_number), route: '/workflow/approvals' };
-    db.prepare(`UPDATE copilot_action_proposals SET executed_result_json = ? WHERE id = ?`).run(JSON.stringify(resultPayload), proposalId);
-    const updated = db.prepare(`SELECT * FROM copilot_action_proposals WHERE id = ?`).get(proposalId) as Record<string, unknown>;
-    return { statusCode: 200, body: { ok: true, proposal: formatProposalView(updated) } };
+    const updPropRes = await query<Record<string, unknown>>(
+      `UPDATE copilot_action_proposals SET executed_result_json = $1 WHERE id = $2 RETURNING *`,
+      [JSON.stringify(resultPayload), proposalId]
+    );
+    return { statusCode: 200, body: { ok: true, proposal: formatProposalView(updPropRes.rows[0]) } };
   }
 
   if (actionType === 'delete_tax_invoice') {
     const invoiceId = String(payload.invoiceId);
-    const inv = db.prepare(`SELECT * FROM sales_invoices WHERE id = ?`).get(invoiceId) as Record<string, unknown> | undefined;
+    const invRes = await query<Record<string, unknown>>(`SELECT * FROM sales_invoices WHERE id = $1`, [invoiceId]);
+    const inv = invRes.rows[0];
     if (!inv || Number(inv.is_deleted || 0) !== Number(snapshot.isDeleted || 0)) {
-      db.prepare(`UPDATE copilot_action_proposals SET status = 'expired', error_message = 'Stale invoice state' WHERE id = ?`).run(proposalId);
+      await query(`UPDATE copilot_action_proposals SET status = 'expired', error_message = 'Stale invoice state' WHERE id = $1`, [proposalId]);
       return { statusCode: 409, body: { error: 'Invoice state changed since preview.', code: 'STALE_PROPOSAL' } };
     }
     try {
-      runInTransaction((tx) => {
-        const guard = tx
-          .prepare(`UPDATE copilot_action_proposals SET status = 'confirmed', confirmed_at = datetime('now') WHERE id = ? AND status = 'pending'`)
-          .run(proposalId);
-        if (guard.changes !== 1) throw new Error('ALREADY_CONFIRMED_RACE');
+      await runInTransaction(async (tx) => {
+        const guard = await tx.query(
+          `UPDATE copilot_action_proposals SET status = 'confirmed', confirmed_at = CURRENT_TIMESTAMP WHERE id = $1 AND status = 'pending'`,
+          [proposalId]
+        );
+        if (guard.rowCount !== 1) throw new Error('ALREADY_CONFIRMED_RACE');
 
-        tx.prepare(`UPDATE sales_invoices SET is_deleted = 1, delete_reason = ?, status = 'Cancelled', last_mod_date = datetime('now') WHERE id = ?`).run(
-          String(payload.reason),
-          invoiceId
+        await tx.query(
+          `UPDATE sales_invoices SET is_deleted = 1, delete_reason = $1, status = 'Cancelled', last_mod_date = CURRENT_TIMESTAMP WHERE id = $2`,
+          [String(payload.reason), invoiceId]
         );
       });
     } catch (err) {
       if (err instanceof Error && err.message === 'ALREADY_CONFIRMED_RACE') {
-        const latest = db.prepare(`SELECT * FROM copilot_action_proposals WHERE id = ?`).get(proposalId) as Record<string, unknown>;
-        return { statusCode: 200, body: { ok: true, idempotentReplay: true, proposal: formatProposalView(latest) } };
+        const latestRes = await query<Record<string, unknown>>(`SELECT * FROM copilot_action_proposals WHERE id = $1`, [proposalId]);
+        return { statusCode: 200, body: { ok: true, idempotentReplay: true, proposal: formatProposalView(latestRes.rows[0]) } };
       }
       throw err;
     }
 
-    writeAuditLog({
+    await writeAuditLog({
       userId: user.id,
       username: user.username,
       action: 'DELETE',
@@ -2424,23 +2476,30 @@ export async function confirmActionProposal(
     });
 
     const resultPayload = { recordId: invoiceId, documentNumber: String(inv.document_number), route: '/velora/invoice-delete' };
-    db.prepare(`UPDATE copilot_action_proposals SET executed_result_json = ? WHERE id = ?`).run(JSON.stringify(resultPayload), proposalId);
-    const updated = db.prepare(`SELECT * FROM copilot_action_proposals WHERE id = ?`).get(proposalId) as Record<string, unknown>;
-    return { statusCode: 200, body: { ok: true, proposal: formatProposalView(updated) } };
+    const updPropRes = await query<Record<string, unknown>>(
+      `UPDATE copilot_action_proposals SET executed_result_json = $1 WHERE id = $2 RETURNING *`,
+      [JSON.stringify(resultPayload), proposalId]
+    );
+    return { statusCode: 200, body: { ok: true, proposal: formatProposalView(updPropRes.rows[0]) } };
   }
 
   return { statusCode: 400, body: { error: `Unsupported action type: ${actionType}` } };
 }
 
-export function cancelActionProposal(proposalId: string, user: AuthenticatedUser): { statusCode: number; body: Record<string, unknown> } {
-  const db = getDb();
-  const row = db.prepare(`SELECT * FROM copilot_action_proposals WHERE id = ?`).get(proposalId) as Record<string, unknown> | undefined;
+export async function cancelActionProposal(
+  proposalId: string,
+  user: AuthenticatedUser
+): Promise<{ statusCode: number; body: Record<string, unknown> }> {
+  const propRes = await query<Record<string, unknown>>(`SELECT * FROM copilot_action_proposals WHERE id = $1`, [proposalId]);
+  const row = propRes.rows[0];
   if (!row) return { statusCode: 404, body: { error: 'Action proposal not found.' } };
   if (String(row.user_id) !== user.id) return { statusCode: 403, body: { error: 'Access denied.' } };
   if (String(row.status) === 'confirmed') {
     return { statusCode: 409, body: { error: 'Action was already confirmed and executed.' } };
   }
-  db.prepare(`UPDATE copilot_action_proposals SET status = 'cancelled' WHERE id = ?`).run(proposalId);
-  const updated = db.prepare(`SELECT * FROM copilot_action_proposals WHERE id = ?`).get(proposalId) as Record<string, unknown>;
-  return { statusCode: 200, body: { ok: true, proposal: formatProposalView(updated) } };
+  const updRes = await query<Record<string, unknown>>(
+    `UPDATE copilot_action_proposals SET status = 'cancelled' WHERE id = $1 RETURNING *`,
+    [proposalId]
+  );
+  return { statusCode: 200, body: { ok: true, proposal: formatProposalView(updRes.rows[0]) } };
 }

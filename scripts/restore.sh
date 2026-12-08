@@ -24,6 +24,6 @@ if [[ -f "${BACKUP_FILE}.sha256" ]]; then
   sha256sum -c "${BACKUP_FILE}.sha256"
 fi
 
-echo "[Velora] Restoring schema velora into isolated database sale..."
-pg_restore -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -n velora --clean --if-exists "$BACKUP_FILE"
+echo "[Velora] Restoring schema public into isolated database sale..."
+pg_restore -h "$DB_HOST" -p "$DB_PORT" -U "$DB_USER" -d "$DB_NAME" -n public --clean --if-exists "$BACKUP_FILE"
 echo "[Velora] Restore complete."

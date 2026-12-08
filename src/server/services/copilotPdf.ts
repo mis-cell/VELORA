@@ -3,7 +3,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { jsPDF } from 'jspdf';
 import { autoTable } from 'jspdf-autotable';
-import { getDb } from '../db/connection.ts';
+import { query } from '../db/connection.ts';
 import type { AuthenticatedUser } from '../security/auth.ts';
 import { resolveTaxInvoiceRateBasis } from '../../shared/uomCalculations.ts';
 
@@ -62,7 +62,7 @@ function addPageFooters(doc: jsPDF, subtitle: string): void {
   }
 }
 
-function registerGeneratedFile(params: {
+async function registerGeneratedFile(params: {
   userId: string;
   companyId: string;
   millId: string;
@@ -74,7 +74,7 @@ function registerGeneratedFile(params: {
   mimeType: string;
   buffer: Buffer;
   documentNumber?: string;
-}): GeneratedFileMeta {
+}): Promise<GeneratedFileMeta> {
   const dir = getPrivateCopilotUploadDir();
   const fileId = `cf-${crypto.randomUUID()}`;
   const safeName = sanitizeFilename(params.filename);
@@ -83,25 +83,25 @@ function registerGeneratedFile(params: {
 
   fs.writeFileSync(fullPath, params.buffer);
 
-  const db = getDb();
-  db.prepare(
+  await query(
     `INSERT INTO copilot_generated_files (
       id, user_id, company_id, mill_id, module_code, file_kind, entity_type, entity_id,
-      filename, mime_type, storage_path, size_bytes
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(
-    fileId,
-    params.userId,
-    params.companyId,
-    params.millId,
-    params.moduleCode,
-    params.fileKind,
-    params.entityType,
-    params.entityId,
-    safeName,
-    params.mimeType,
-    fullPath,
-    params.buffer.byteLength
+      filename, mime_type, storage_path, size_bytes, created_at
+    ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, CURRENT_TIMESTAMP)`,
+    [
+      fileId,
+      params.userId,
+      params.companyId,
+      params.millId,
+      params.moduleCode,
+      params.fileKind,
+      params.entityType,
+      params.entityId,
+      safeName,
+      params.mimeType,
+      fullPath,
+      params.buffer.byteLength,
+    ]
   );
 
   return {
@@ -357,11 +357,12 @@ export function buildTaxInvoicePdfBuffer(
   return Buffer.from(doc.output('arraybuffer'));
 }
 
-export function saveInvoicePdfForUser(invoiceId: string, user: AuthenticatedUser): GeneratedFileMeta {
-  const db = getDb();
-  const inv = db
-    .prepare(`SELECT * FROM sales_invoices WHERE id = ? AND COALESCE(is_deleted, 0) = 0`)
-    .get(invoiceId) as Record<string, unknown> | undefined;
+export async function saveInvoicePdfForUser(invoiceId: string, user: AuthenticatedUser): Promise<GeneratedFileMeta> {
+  const invRes = await query<Record<string, unknown>>(
+    `SELECT * FROM sales_invoices WHERE id = $1 AND COALESCE(is_deleted, 0) = 0`,
+    [invoiceId]
+  );
+  const inv = invRes.rows[0];
 
   if (!inv) {
     throw new Error('Tax invoice not found or has been deleted.');
@@ -372,15 +373,17 @@ export function saveInvoicePdfForUser(invoiceId: string, user: AuthenticatedUser
     throw new Error('Access denied for this company invoice.');
   }
 
-  const company = db.prepare(`SELECT * FROM companies WHERE id = ?`).get(companyId) as Record<string, unknown> | undefined;
-  const customer = inv.customer_id
-    ? (db.prepare(`SELECT * FROM customers WHERE id = ?`).get(String(inv.customer_id)) as Record<string, unknown> | undefined)
-    : undefined;
-  const product = inv.product_id
-    ? (db.prepare(`SELECT * FROM products WHERE id = ?`).get(String(inv.product_id)) as Record<string, unknown> | undefined)
-    : undefined;
+  const [companyRes, customerRes, productRes] = await Promise.all([
+    query<Record<string, unknown>>(`SELECT * FROM companies WHERE id = $1`, [companyId]),
+    inv.customer_id
+      ? query<Record<string, unknown>>(`SELECT * FROM customers WHERE id = $1`, [String(inv.customer_id)])
+      : Promise.resolve({ rows: [] as Record<string, unknown>[] }),
+    inv.product_id
+      ? query<Record<string, unknown>>(`SELECT * FROM products WHERE id = $1`, [String(inv.product_id)])
+      : Promise.resolve({ rows: [] as Record<string, unknown>[] }),
+  ]);
 
-  const buffer = buildTaxInvoicePdfBuffer(inv, company, customer, product);
+  const buffer = buildTaxInvoicePdfBuffer(inv, companyRes.rows[0], customerRes.rows[0], productRes.rows[0]);
   const docNo = String(inv.document_number || invoiceId);
   const filename = `${sanitizeFilename(docNo)}.pdf`;
 
@@ -399,7 +402,7 @@ export function saveInvoicePdfForUser(invoiceId: string, user: AuthenticatedUser
   });
 }
 
-export function saveMisReportPdfForUser(
+export async function saveMisReportPdfForUser(
   report: {
     meta: { code: string; name: string; category: string };
     totals: Record<string, number>;
@@ -409,7 +412,7 @@ export function saveMisReportPdfForUser(
   user: AuthenticatedUser,
   companyId: string,
   millId: string
-): GeneratedFileMeta {
+): Promise<GeneratedFileMeta> {
   const doc = new jsPDF({ orientation: report.columns.length > 5 ? 'landscape' : 'portrait', unit: 'mm', format: 'a4' });
   const pageWidth = doc.internal.pageSize.getWidth();
 
@@ -470,7 +473,7 @@ export function saveMisReportPdfForUser(
   });
 }
 
-export function saveMisReportCsvForUser(
+export async function saveMisReportCsvForUser(
   report: {
     meta: { code: string; name: string };
     columns: Array<{ key: string; label: string }>;
@@ -479,7 +482,7 @@ export function saveMisReportCsvForUser(
   user: AuthenticatedUser,
   companyId: string,
   millId: string
-): GeneratedFileMeta {
+): Promise<GeneratedFileMeta> {
   const escapeCsv = (val: unknown) => {
     const str = val === null || val === undefined ? '' : String(val);
     return /[",\n\r]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;

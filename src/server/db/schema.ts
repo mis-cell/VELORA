@@ -1,6 +1,7 @@
 /**
  * Disabled in native PostgreSQL architecture (tables pre-created in 'sale').
+ * Schema creation/modification from application code is permanently disabled.
  */
 export function initializeSchema(): void {
-  // No-op: PostgreSQL tables already exist in database 'sale'.
+  // No-op: PostgreSQL tables are pre-created in database 'sale'.
 }

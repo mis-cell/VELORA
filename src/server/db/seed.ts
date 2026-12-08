@@ -1,10 +1,5 @@
 /**
- * Disabled in native PostgreSQL architecture (records pre-populated in 'sale').
+ * Production safety: automatic seeding and dummy data purge are permanently disabled.
+ * Database 'sale' must only be managed via authorized operational records.
  */
-export function seedEnterpriseDatabase(): Record<string, number> {
-  return {};
-}
-
-export function purgeDummyData(): Record<string, number> {
-  return {};
-}
+export {};
