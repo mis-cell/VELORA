@@ -171,10 +171,12 @@ function resolveServerBinding(): { port: number; host: string } {
     Number.isFinite(cliPort) && (cliPort as number) > 0
       ? (cliPort as number)
       : !isProd
-        ? 3000
+        ? envPort === 3011
+          ? 3011
+          : 3000
         : Number.isFinite(envPort) && envPort > 0
           ? envPort
-          : 3000;
+          : 3011;
 
   return { port, host: cliHost || '0.0.0.0' };
 }
