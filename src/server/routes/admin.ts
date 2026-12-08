@@ -715,7 +715,7 @@ adminRouter.get('/database/tables/:tableName/preview', requirePermission('ADMIN_
   });
 });
 
-adminRouter.post('/database/tables/:tableName/rows', requirePermission('ADMIN_DB_VIEWER', 'add'), (req: VeloraRequest, res) => {
+adminRouter.post('/database/tables/:tableName/rows', requirePermission('ADMIN_DB_VIEWER', 'add'), async (req: VeloraRequest, res) => {
   const resolved = resolveValidatedTable(String(req.params.tableName || ''));
   if (!resolved) {
     res.status(404).json({ error: 'Table not found in authorised Velora schema.' });
@@ -801,7 +801,7 @@ adminRouter.post('/database/tables/:tableName/rows', requirePermission('ADMIN_DB
   }
 
   try {
-    const resultRow = runInTransaction((tx) => {
+    const resultRow = await runInTransaction((tx) => {
       const sql =
         insertCols.length > 0
           ? `INSERT INTO "${tableName}" (${insertCols.map((c) => `"${c}"`).join(', ')}) VALUES (${insertCols.map(() => '?').join(', ')})`
@@ -860,7 +860,7 @@ adminRouter.post('/database/purge-dummy-data', requirePermission('ADMIN_DB_VIEWE
   res.json({ ok: true, totalDeleted, deleted });
 });
 
-adminRouter.delete('/database/tables/:tableName/rows', requirePermission('ADMIN_DB_VIEWER', 'delete'), (req: VeloraRequest, res) => {
+adminRouter.delete('/database/tables/:tableName/rows', requirePermission('ADMIN_DB_VIEWER', 'delete'), async (req: VeloraRequest, res) => {
   const resolved = resolveValidatedTable(String(req.params.tableName || ''));
   if (!resolved) {
     res.status(404).json({ error: 'Table not found in authorised Velora schema.' });
@@ -929,7 +929,7 @@ adminRouter.delete('/database/tables/:tableName/rows', requirePermission('ADMIN_
   const whereSql = whereClauses.join(' AND ');
 
   try {
-    const deletedRow = runInTransaction((tx) => {
+    const deletedRow = await runInTransaction((tx) => {
       const existing = tx
         .prepare(`SELECT * FROM "${tableName}" WHERE ${whereSql}`)
         .get(...whereParams) as Record<string, unknown> | undefined;

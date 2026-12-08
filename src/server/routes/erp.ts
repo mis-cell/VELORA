@@ -149,7 +149,7 @@ erpRouter.get('/dashboard/executive', requirePermission('EXEC_DASHBOARD', 'view'
 });
 
 /** Section 01: Sales Command Centre */
-erpRouter.get('/dashboard/command-centre', requirePermission('EXEC_COMMAND', 'view'), (req: VeloraRequest, res) => {
+erpRouter.get('/dashboard/command-centre', requirePermission('EXEC_COMMAND', 'view'), async (req: VeloraRequest, res) => {
   const scope = getScopeFromRequest(req);
   if (scope.forbidden) {
     res.status(403).json({ error: scope.forbidden });
@@ -158,7 +158,7 @@ erpRouter.get('/dashboard/command-centre', requirePermission('EXEC_COMMAND', 'vi
   const db = getDb();
   const cIn = scope.companyIds.map(() => '?').join(',') || "''";
 
-  const exec = computeExecutiveDashboard(scope);
+  const exec = await computeExecutiveDashboard(scope);
   const pipeline = db
     .prepare(
       `SELECT stage, COUNT(*) AS count, ROUND(SUM(expected_qty_mt), 2) AS qty_mt, ROUND(SUM(expected_value_inr), 2) AS value_inr

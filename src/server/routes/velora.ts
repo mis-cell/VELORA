@@ -1022,7 +1022,7 @@ veloraRouter.post('/tax-invoices', requirePermission('VELORA_TAX_INVOICE', 'add'
     ).run(totalInv, totalInv, customerId);
 
     syncSavedTransporter(db, dispatch);
-    syncSavedPackingMaster(db, validated.packingUnit, optStr(b.packing_name), validated.packingQty);
+    syncSavedPackingMaster(db, validated.packingUnit, optStr(b.packing_name) ?? undefined, validated.packingQty);
   });
 
   writeAuditLog({ userId: req.user!.id, username: req.user!.username, action: 'CREATE', moduleCode: 'VELORA_TAX_INVOICE', recordId: id, documentNumber: docNo, requestId: req.requestId });
@@ -1156,7 +1156,7 @@ veloraRouter.put('/tax-invoices/:id', requirePermission('VELORA_TAX_INVOICE', 'e
   if (b.dispatch_details !== undefined) {
     syncSavedTransporter(db, dispatch);
   }
-  syncSavedPackingMaster(db, validated.packingUnit, optStr(b.packing_name), validated.packingQty);
+  syncSavedPackingMaster(db, validated.packingUnit, optStr(b.packing_name) ?? undefined, validated.packingQty);
   res.json(db.prepare(`SELECT * FROM sales_invoices WHERE id = ?`).get(req.params.id));
 });
 

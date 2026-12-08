@@ -117,7 +117,7 @@ authRouter.get('/bootstrap-status', (_req, res) => {
 });
 
 /** Atomic one-time first-run Super Administrator claim (locks itself once claimed) */
-authRouter.post('/bootstrap-admin', (req: VeloraRequest, res) => {
+authRouter.post('/bootstrap-admin', async (req: VeloraRequest, res) => {
   const parsed = bootstrapSchema.safeParse(req.body);
   if (!parsed.success) {
     res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid setup input.' });
@@ -131,7 +131,7 @@ authRouter.post('/bootstrap-admin', (req: VeloraRequest, res) => {
   }
 
   try {
-    const result = runInTransaction((tx) => {
+    const result = await runInTransaction((tx) => {
       const existing = tx.prepare(`SELECT COUNT(*) AS cnt FROM users WHERE role_id = 'role-super-admin'`).get() as { cnt: number };
       if (existing.cnt > 0) {
         return { alreadyClaimed: true as const };

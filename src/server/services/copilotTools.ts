@@ -811,9 +811,9 @@ export async function handleSearchSalesOrders(
        WHERE ${where.join(' AND ')}
        ORDER BY so.order_date DESC LIMIT ?`
     )
-    .all(...params, args.limit ?? 15) as Array<Record<string, unknown>>;
+    .all(...params, args.limit ?? 15) as Array<Record<string, any>>;
 
-  const enriched = rows.map((r) => {
+  const enriched: Array<Record<string, any>> = rows.map((r) => {
     const remaining = roundDecimal(Math.max(0, Number(r.ordered_qty_mt) - Number(r.invoiced_qty_mt)), 3);
     return { ...r, remaining_qty_mt: remaining };
   });
