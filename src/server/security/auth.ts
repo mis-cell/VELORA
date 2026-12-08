@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import type { Request, Response, NextFunction } from 'express';
-import { getDb } from '../db/connection.ts';
+import { query } from '../db/connection.ts';
 import { ALL_SUBMODULES, PERMISSION_ACTIONS, type PermissionAction } from '../../shared/modules.ts';
 
 export interface AuthenticatedUser {
@@ -165,8 +165,7 @@ export function hashToken(rawToken: string): string {
  * 3. Apply role_permissions where granted = 1.
  * 4. Apply user_permissions overrides: 'allow' grants true, 'deny' revokes to false (highest precedence).
  */
-export function resolveUserPermissions(userId: string, roleId: string, roleCode: string): Record<string, Record<PermissionAction, boolean>> {
-  const db = getDb();
+export async function resolveUserPermissions(userId: string, roleId: string, roleCode: string): Promise<Record<string, Record<PermissionAction, boolean>>> {
   const map: Record<string, Record<PermissionAction, boolean>> = {};
 
   const isSuperAdmin = roleCode === 'SUPER_ADMIN';
@@ -179,11 +178,8 @@ export function resolveUserPermissions(userId: string, roleId: string, roleCode:
   }
 
   if (!isSuperAdmin) {
-    const roleRows = db
-      .prepare(`SELECT module_code, action, granted FROM role_permissions WHERE role_id = ?`)
-      .all(roleId) as Array<{ module_code: string; action: PermissionAction; granted: number }>;
-
-    for (const row of roleRows) {
+    const roleRes = await query(`SELECT module_code, action, granted FROM role_permissions WHERE role_id = ?`, [roleId]);
+    for (const row of roleRes.rows as Array<{ module_code: string; action: PermissionAction; granted: number }>) {
       if (map[row.module_code] && row.action in map[row.module_code]) {
         map[row.module_code][row.action] = row.granted === 1;
       }
@@ -191,11 +187,8 @@ export function resolveUserPermissions(userId: string, roleId: string, roleCode:
   }
 
   // Individual user overrides take precedence over role permissions
-  const userRows = db
-    .prepare(`SELECT module_code, action, effect FROM user_permissions WHERE user_id = ?`)
-    .all(userId) as Array<{ module_code: string; action: PermissionAction; effect: 'allow' | 'deny' }>;
-
-  for (const row of userRows) {
+  const userRes = await query(`SELECT module_code, action, effect FROM user_permissions WHERE user_id = ?`, [userId]);
+  for (const row of userRes.rows as Array<{ module_code: string; action: PermissionAction; effect: 'allow' | 'deny' }>) {
     if (map[row.module_code] && row.action in map[row.module_code]) {
       map[row.module_code][row.action] = row.effect === 'allow';
     }
@@ -204,31 +197,26 @@ export function resolveUserPermissions(userId: string, roleId: string, roleCode:
   return map;
 }
 
-export function getUserScopes(userId: string, isSuperAdmin: boolean): { allowedCompanyIds: string[]; allowedMillIds: string[] } {
-  const db = getDb();
+export async function getUserScopes(userId: string, isSuperAdmin: boolean): Promise<{ allowedCompanyIds: string[]; allowedMillIds: string[] }> {
   if (isSuperAdmin) {
-    const companies = db.prepare(`SELECT id FROM companies`).all() as Array<{ id: string }>;
-    const mills = db.prepare(`SELECT id FROM mills`).all() as Array<{ id: string }>;
+    const compRes = await query(`SELECT id FROM companies`);
+    const millRes = await query(`SELECT id FROM mills`);
     return {
-      allowedCompanyIds: companies.map((c) => c.id),
-      allowedMillIds: mills.map((m) => m.id),
+      allowedCompanyIds: compRes.rows.map((c: any) => c.id),
+      allowedMillIds: millRes.rows.map((m: any) => m.id),
     };
   }
 
-  const companies = db
-    .prepare(`SELECT company_id FROM user_company_access WHERE user_id = ?`)
-    .all(userId) as Array<{ company_id: string }>;
-  const mills = db
-    .prepare(`SELECT mill_id FROM user_mill_access WHERE user_id = ?`)
-    .all(userId) as Array<{ mill_id: string }>;
+  const compRes = await query(`SELECT company_id FROM user_company_access WHERE user_id = ?`, [userId]);
+  const millRes = await query(`SELECT mill_id FROM user_mill_access WHERE user_id = ?`, [userId]);
 
   return {
-    allowedCompanyIds: companies.map((c) => c.company_id),
-    allowedMillIds: mills.map((m) => m.mill_id),
+    allowedCompanyIds: compRes.rows.map((c: any) => c.company_id),
+    allowedMillIds: millRes.rows.map((m: any) => m.mill_id),
   };
 }
 
-export function writeAuditLog(params: {
+export async function writeAuditLog(params: {
   userId?: string | null;
   username?: string | null;
   action: string;
@@ -243,9 +231,8 @@ export function writeAuditLog(params: {
   requestId?: string | null;
   result?: 'SUCCESS' | 'DENIED' | 'FAILED';
   reason?: string | null;
-}): void {
+}): Promise<void> {
   try {
-    const db = getDb();
     const sanitizeObj = (val: unknown): string | null => {
       if (val === undefined || val === null) return null;
       const json = JSON.stringify(val, (key, v) => {
@@ -255,27 +242,28 @@ export function writeAuditLog(params: {
       return json.slice(0, 4000);
     };
 
-    db.prepare(
+    await query(
       `INSERT INTO audit_logs (
         id, user_id, username, action, module_code, record_id, document_number,
         company_id, mill_id, previous_value, new_value, ip_address, request_id, result, reason
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).run(
-      crypto.randomUUID(),
-      params.userId ?? null,
-      params.username ?? 'system',
-      params.action,
-      params.moduleCode,
-      params.recordId ?? null,
-      params.documentNumber ?? null,
-      params.companyId ?? null,
-      params.millId ?? null,
-      sanitizeObj(params.previousValue),
-      sanitizeObj(params.newValue),
-      params.ipAddress ?? null,
-      params.requestId ?? null,
-      params.result ?? 'SUCCESS',
-      params.reason ?? null
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        crypto.randomUUID(),
+        params.userId ?? null,
+        params.username ?? 'system',
+        params.action,
+        params.moduleCode,
+        params.recordId ?? null,
+        params.documentNumber ?? null,
+        params.companyId ?? null,
+        params.millId ?? null,
+        sanitizeObj(params.previousValue),
+        sanitizeObj(params.newValue),
+        params.ipAddress ?? null,
+        params.requestId ?? null,
+        params.result ?? 'SUCCESS',
+        params.reason ?? null
+      ]
     );
   } catch (err) {
     console.error('Audit log insert failed:', err);
@@ -289,53 +277,51 @@ export function requestIdMiddleware(req: VeloraRequest, res: Response, next: Nex
   next();
 }
 
-export function requireAuth(req: VeloraRequest, res: Response, next: NextFunction): void {
-  const authHeader = req.headers.authorization;
-  let rawToken: string | null = null;
-  let authViaCookie = false;
+export async function requireAuth(req: VeloraRequest, res: Response, next: NextFunction): Promise<void> {
+  try {
+    const authHeader = req.headers.authorization;
+    let rawToken: string | null = null;
+    let authViaCookie = false;
 
-  if (authHeader && authHeader.startsWith('Bearer ')) {
-    rawToken = authHeader.slice('Bearer '.length).trim() || null;
-  } else {
-    rawToken = readSessionCookie(req);
-    authViaCookie = Boolean(rawToken);
-  }
+    if (authHeader && authHeader.startsWith('Bearer ')) {
+      rawToken = authHeader.slice('Bearer '.length).trim() || null;
+    } else {
+      rawToken = readSessionCookie(req);
+      authViaCookie = Boolean(rawToken);
+    }
 
-  if (!rawToken) {
-    res.status(401).json({ error: 'Authentication required. Please sign in to VELORA.', code: 'AUTH_REQUIRED' });
-    return;
-  }
+    if (!rawToken) {
+      res.status(401).json({ error: 'Authentication required. Please sign in to VELORA.', code: 'AUTH_REQUIRED' });
+      return;
+    }
 
-  // CSRF check for cookie-authenticated mutating requests
-  if (authViaCookie && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method.toUpperCase())) {
-    const origin = req.headers.origin;
-    if (origin) {
-      try {
-        const originHost = new URL(origin).host.toLowerCase();
-        const expectedHost = String(req.headers['x-forwarded-host'] || req.headers.host || '')
-          .split(',')[0]
-          .trim()
-          .toLowerCase();
-        if (expectedHost && originHost !== expectedHost) {
-          res.status(403).json({ error: 'Cross-origin request rejected.' });
+    // CSRF check for cookie-authenticated mutating requests
+    if (authViaCookie && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method.toUpperCase())) {
+      const origin = req.headers.origin;
+      if (origin) {
+        try {
+          const originHost = new URL(origin).host.toLowerCase();
+          const expectedHost = String(req.headers['x-forwarded-host'] || req.headers.host || '')
+            .split(',')[0]
+            .trim()
+            .toLowerCase();
+          if (expectedHost && originHost !== expectedHost) {
+            res.status(403).json({ error: 'Cross-origin request rejected.' });
+            return;
+          }
+        } catch {
+          res.status(403).json({ error: 'Invalid request origin.' });
           return;
         }
-      } catch {
-        res.status(403).json({ error: 'Invalid request origin.' });
+      }
+      if (req.headers['x-requested-with'] !== 'XMLHttpRequest' && !origin) {
+        res.status(403).json({ error: 'Missing CSRF validation header.' });
         return;
       }
     }
-    if (req.headers['x-requested-with'] !== 'XMLHttpRequest' && !origin) {
-      res.status(403).json({ error: 'Missing CSRF validation header.' });
-      return;
-    }
-  }
 
-  const tokenHash = hashToken(rawToken);
-  const db = getDb();
-
-  const row = db
-    .prepare(
+    const tokenHash = hashToken(rawToken);
+    const sessionRes = await query(
       `SELECT
         s.id AS session_id, s.expires_at, s.revoked_at,
         u.id, u.employee_code, u.full_name, u.username, u.email, u.designation,
@@ -344,86 +330,90 @@ export function requireAuth(req: VeloraRequest, res: Response, next: NextFunctio
        FROM user_sessions s
        JOIN users u ON u.id = s.user_id
        JOIN roles r ON r.id = u.role_id
-       WHERE s.token_hash = ?`
-    )
-    .get(tokenHash) as Record<string, unknown> | undefined;
-
-  if (!row) {
-    if (authViaCookie) clearSessionCookie(req, res);
-    res.status(401).json({ error: 'Session not found or expired.', code: 'SESSION_NOT_FOUND' });
-    return;
-  }
-
-  if (row.revoked_at) {
-    if (authViaCookie) clearSessionCookie(req, res);
-    res.status(401).json({ error: 'Session has been revoked.', code: 'SESSION_REVOKED' });
-    return;
-  }
-
-  const nowMs = Date.now();
-  const currentExpiresAtMs = new Date(String(row.expires_at)).getTime();
-  if (!Number.isFinite(currentExpiresAtMs) || currentExpiresAtMs <= nowMs) {
-    if (authViaCookie) clearSessionCookie(req, res);
-    res.status(401).json({ error: 'Session expired due to inactivity. Please sign in again.', code: 'SESSION_EXPIRED' });
-    return;
-  }
-
-  if (row.status !== 'Active') {
-    res.status(403).json({ error: `Account is currently ${row.status}. Contact your administrator.` });
-    return;
-  }
-
-  if (row.account_expires_at && new Date(String(row.account_expires_at)).getTime() < nowMs) {
-    res.status(403).json({ error: 'User account has expired.' });
-    return;
-  }
-
-  const userId = String(row.id);
-  const roleId = String(row.role_id);
-  const roleCode = String(row.role_code);
-  const isSuperAdmin = roleCode === 'SUPER_ADMIN';
-  const scopes = getUserScopes(userId, isSuperAdmin);
-  const permissions = resolveUserPermissions(userId, roleId, roleCode);
-
-  const passive = isPassiveRequest(req);
-  const timeoutMs = getSessionTimeoutMs();
-  let effectiveExpiresAt = String(row.expires_at);
-  let effectiveExpiresAtMs = currentExpiresAtMs;
-
-  if (!passive) {
-    effectiveExpiresAtMs = nowMs + timeoutMs;
-    effectiveExpiresAt = new Date(effectiveExpiresAtMs).toISOString();
-    db.prepare(`UPDATE user_sessions SET last_seen_at = datetime('now'), expires_at = ? WHERE id = ?`).run(
-      effectiveExpiresAt,
-      String(row.session_id)
+       WHERE s.token_hash = ?`,
+      [tokenHash]
     );
-    if (authViaCookie) {
-      setSessionCookie(req, res, rawToken, timeoutMs);
+    const row = sessionRes.rows[0];
+
+    if (!row) {
+      if (authViaCookie) clearSessionCookie(req, res);
+      res.status(401).json({ error: 'Session not found or expired.', code: 'SESSION_NOT_FOUND' });
+      return;
     }
+
+    if (row.revoked_at) {
+      if (authViaCookie) clearSessionCookie(req, res);
+      res.status(401).json({ error: 'Session has been revoked.', code: 'SESSION_REVOKED' });
+      return;
+    }
+
+    const nowMs = Date.now();
+    const currentExpiresAtMs = new Date(String(row.expires_at)).getTime();
+    if (!Number.isFinite(currentExpiresAtMs) || currentExpiresAtMs <= nowMs) {
+      if (authViaCookie) clearSessionCookie(req, res);
+      res.status(401).json({ error: 'Session expired due to inactivity. Please sign in again.', code: 'SESSION_EXPIRED' });
+      return;
+    }
+
+    if (row.status !== 'Active') {
+      res.status(403).json({ error: `Account is currently ${row.status}. Contact your administrator.` });
+      return;
+    }
+
+    if (row.account_expires_at && new Date(String(row.account_expires_at)).getTime() < nowMs) {
+      res.status(403).json({ error: 'User account has expired.' });
+      return;
+    }
+
+    const userId = String(row.id);
+    const roleId = String(row.role_id);
+    const roleCode = String(row.role_code);
+    const isSuperAdmin = roleCode === 'SUPER_ADMIN';
+    const scopes = await getUserScopes(userId, isSuperAdmin);
+    const permissions = await resolveUserPermissions(userId, roleId, roleCode);
+
+    const passive = isPassiveRequest(req);
+    const timeoutMs = getSessionTimeoutMs();
+    let effectiveExpiresAt = String(row.expires_at);
+    let effectiveExpiresAtMs = currentExpiresAtMs;
+
+    if (!passive) {
+      effectiveExpiresAtMs = nowMs + timeoutMs;
+      effectiveExpiresAt = new Date(effectiveExpiresAtMs).toISOString();
+      await query(`UPDATE user_sessions SET last_seen_at = CURRENT_TIMESTAMP, expires_at = ? WHERE id = ?`, [
+        effectiveExpiresAt,
+        String(row.session_id),
+      ]);
+      if (authViaCookie) {
+        setSessionCookie(req, res, rawToken, timeoutMs);
+      }
+    }
+
+    req.user = {
+      id: userId,
+      employee_code: String(row.employee_code),
+      full_name: String(row.full_name),
+      username: String(row.username),
+      email: String(row.email),
+      designation: row.designation ? String(row.designation) : null,
+      role_id: roleId,
+      role_code: roleCode,
+      role_name: String(row.role_name),
+      is_admin: Number(row.is_admin) === 1,
+      default_company_id: row.default_company_id ? String(row.default_company_id) : null,
+      default_mill_id: row.default_mill_id ? String(row.default_mill_id) : null,
+      allowedCompanyIds: scopes.allowedCompanyIds,
+      allowedMillIds: scopes.allowedMillIds,
+      permissions,
+      sessionId: String(row.session_id),
+      sessionExpiresAt: effectiveExpiresAt,
+      sessionExpiresAtMs: effectiveExpiresAtMs,
+    };
+
+    next();
+  } catch (err) {
+    next(err);
   }
-
-  req.user = {
-    id: userId,
-    employee_code: String(row.employee_code),
-    full_name: String(row.full_name),
-    username: String(row.username),
-    email: String(row.email),
-    designation: row.designation ? String(row.designation) : null,
-    role_id: roleId,
-    role_code: roleCode,
-    role_name: String(row.role_name),
-    is_admin: Number(row.is_admin) === 1,
-    default_company_id: row.default_company_id ? String(row.default_company_id) : null,
-    default_mill_id: row.default_mill_id ? String(row.default_mill_id) : null,
-    allowedCompanyIds: scopes.allowedCompanyIds,
-    allowedMillIds: scopes.allowedMillIds,
-    permissions,
-    sessionId: String(row.session_id),
-    sessionExpiresAt: effectiveExpiresAt,
-    sessionExpiresAtMs: effectiveExpiresAtMs,
-  };
-
-  next();
 }
 
 export function hasPermission(user: AuthenticatedUser | undefined, moduleCode: string, action: PermissionAction): boolean {
@@ -432,13 +422,13 @@ export function hasPermission(user: AuthenticatedUser | undefined, moduleCode: s
 }
 
 export function requirePermission(moduleCode: string, action: PermissionAction) {
-  return (req: VeloraRequest, res: Response, next: NextFunction): void => {
+  return async (req: VeloraRequest, res: Response, next: NextFunction): Promise<void> => {
     if (!req.user) {
       res.status(401).json({ error: 'Authentication required.' });
       return;
     }
     if (!hasPermission(req.user, moduleCode, action)) {
-      writeAuditLog({
+      await writeAuditLog({
         userId: req.user.id,
         username: req.user.username,
         action: `DENIED_${action.toUpperCase()}`,

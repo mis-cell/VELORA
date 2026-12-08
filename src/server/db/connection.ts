@@ -123,46 +123,30 @@ export async function query<R extends pg.QueryResultRow = any>(text: string, par
   return p.query<R>(pgText, params);
 }
 
-export async function runInTransaction<T>(fn: (client: any) => T | Promise<T>): Promise<T> {
-  const p = getPool();
-  const client = await p.connect();
-  const txClient = Object.assign(client, {
-    prepare(sql: string) {
-      return getDb().prepare(sql);
-    }
-  });
-  try {
-    await txClient.query('BEGIN');
-    const result = await fn(txClient);
-    await txClient.query('COMMIT');
-    return result;
-  } catch (err) {
-    await txClient.query('ROLLBACK').catch(() => {});
-    throw err;
-  } finally {
-    txClient.release();
-  }
+export async function txQuery<R extends pg.QueryResultRow = any>(client: pg.PoolClient, text: string, params?: any[]): Promise<pg.QueryResult<R>> {
+  let paramIdx = 1;
+  const pgText = text
+    .replace(/\bdatetime\('now'\)/gi, 'CURRENT_TIMESTAMP')
+    .replace(/\bdate\('now'\)/gi, 'CURRENT_DATE')
+    .replace(/\?/g, () => `$${paramIdx++}`);
+
+  return client.query<R>(pgText, params);
 }
 
-export function getDb() {
-  return {
-    prepare(sql: string) {
-      return {
-        get(...params: any[]): any {
-          return {} as any;
-        },
-        all(...params: any[]): any {
-          return [] as any;
-        },
-        run(...params: any[]): any {
-          return { changes: 1, lastInsertRowid: '1' } as any;
-        }
-      };
-    },
-    async exec(sql: string) {
-      return query(sql);
-    }
-  };
+export async function runInTransaction<T>(fn: (client: pg.PoolClient) => Promise<T>): Promise<T> {
+  const p = getPool();
+  const client = await p.connect();
+  try {
+    await client.query('BEGIN');
+    const result = await fn(client);
+    await client.query('COMMIT');
+    return result;
+  } catch (err) {
+    await client.query('ROLLBACK').catch(() => {});
+    throw err;
+  } finally {
+    client.release();
+  }
 }
 
 export function closeDb(): void {
