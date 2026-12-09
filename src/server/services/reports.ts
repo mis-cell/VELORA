@@ -1,6 +1,7 @@
 import { query, type SqlParam } from '../db/connection.ts';
 import { roundDecimal, safePercentage } from '../../shared/formatters.ts';
 import { computeStatisticalForecasts, type ScopeFilter } from './analytics.ts';
+import { buildQualityLookupMap } from './qualityMaster.ts';
 
 export interface MisReportMeta {
   id: number;
@@ -146,20 +147,24 @@ export async function generateMisReport(reportCode: string, filter: ScopeFilter)
       ];
       const p: SqlParam[] = [...cComp.params];
       const dSql = dateCond('i.invoice_date', p, cComp.nextIdx);
+      const qualityMap = await buildQualityLookupMap();
       const res = await query<Record<string, unknown>>(
         `SELECT i.invoice_date, i.document_number, i.sale_channel, m.name AS mill_name, cu.name AS customer_name,
-                pr.name AS product_name, i.billed_qty_mt, i.taxable_value_inr,
+                i.product_id, i.quality_name, pr.name AS product_name, i.billed_qty_mt, i.taxable_value_inr,
                 (COALESCE(i.cgst_inr, 0) + COALESCE(i.sgst_inr, 0) + COALESCE(i.igst_inr, 0))::double precision AS total_tax_inr,
                 i.total_invoice_inr, i.outstanding_inr, i.status
          FROM sales_invoices i
          JOIN mills m ON m.id = i.mill_id
          JOIN customers cu ON cu.id = i.customer_id
-         JOIN products pr ON pr.id = i.product_id
+         LEFT JOIN products pr ON pr.id = i.product_id
          WHERE i.status != 'Cancelled' AND COALESCE(i.is_deleted, 0) = 0 AND ${cComp.sql} ${dSql}
          ORDER BY i.invoice_date DESC`,
         p
       );
-      rows = res.rows;
+      rows = res.rows.map((r) => ({
+        ...r,
+        product_name: r.product_name || r.quality_name || qualityMap.get(String(r.product_id || ''))?.name || '',
+      }));
       break;
     }
 
@@ -238,22 +243,24 @@ export async function generateMisReport(reportCode: string, filter: ScopeFilter)
       if (meta.code === 'R179') {
         extra = ` AND c.valid_to ~ '^\\d{4}-\\d{2}-\\d{2}' AND (substr(c.valid_to, 1, 10)::date - CURRENT_DATE) <= 60`;
       }
+      const qualityMap = await buildQualityLookupMap();
       const rawRes = await query<Record<string, unknown>>(
         `SELECT c.document_number, c.contract_date, c.valid_to, cu.name AS customer_name,
-                COALESCE(b.name, 'Direct') AS broker_name, pr.name AS product_name,
+                COALESCE(b.name, 'Direct') AS broker_name, c.product_id, c.buyer_quality, pr.name AS product_name,
                 c.net_contract_qty_mt, c.delivered_qty_mt, c.pending_qty_mt,
                 CASE WHEN c.contract_date ~ '^\\d{4}-\\d{2}-\\d{2}' THEN (CURRENT_DATE - substr(c.contract_date, 1, 10)::date)::int ELSE 0 END AS age_days,
                 c.total_value_inr, c.status
          FROM sales_contracts c
          JOIN customers cu ON cu.id = c.customer_id
          LEFT JOIN brokers b ON b.id = c.broker_id
-         JOIN products pr ON pr.id = c.product_id
+         LEFT JOIN products pr ON pr.id = c.product_id
          WHERE ${conComp.sql} ${extra}
          ORDER BY c.contract_date DESC`,
         conComp.params
       );
       rows = rawRes.rows.map((r) => ({
         ...r,
+        product_name: r.product_name || r.buyer_quality || qualityMap.get(String(r.product_id || ''))?.name || '',
         fulfilment_pct: safePercentage(Number(r.delivered_qty_mt), Number(r.net_contract_qty_mt)),
       }));
       break;
@@ -440,6 +447,7 @@ export async function generateMisReport(reportCode: string, filter: ScopeFilter)
           { key: 'sales_inr', label: 'Sales Value (INR)', type: 'currency', summable: true },
           { key: 'share_pct', label: 'Sales Share %', type: 'percent' },
         ];
+        const qualityMap = await buildQualityLookupMap();
         const sql =
           meta.code === 'R189'
             ? `SELECT g.name, g.category,
@@ -449,16 +457,26 @@ export async function generateMisReport(reportCode: string, filter: ScopeFilter)
                FROM product_grades g JOIN products p ON p.grade_id = g.id JOIN sales_invoices i ON i.product_id = p.id
                WHERE i.status != 'Cancelled' AND COALESCE(i.is_deleted, 0) = 0 AND ${cComp.sql}
                GROUP BY g.id, g.name, g.category ORDER BY sales_inr DESC`
-            : `SELECT p.name, p.category,
+            : `SELECT COALESCE(NULLIF(i.product_id, ''), p.id) AS product_id,
+                      MAX(COALESCE(NULLIF(i.quality_name, ''), p.name, '')) AS name,
+                      p.category,
                       ROUND(COALESCE(SUM(i.billed_qty_mt), 0)::numeric, 2)::double precision AS qty_mt,
                       ROUND(COALESCE(SUM(i.total_invoice_inr), 0)::numeric, 2)::double precision AS sales_inr,
                       ROUND((SUM(i.taxable_value_inr) / NULLIF(SUM(i.billed_qty_mt), 0))::numeric, 2)::double precision AS avg_rate_inr
-               FROM products p JOIN sales_invoices i ON i.product_id = p.id
+               FROM sales_invoices i LEFT JOIN products p ON p.id = i.product_id
                WHERE i.status != 'Cancelled' AND COALESCE(i.is_deleted, 0) = 0 AND ${cComp.sql}
-               GROUP BY p.id, p.name, p.category ORDER BY sales_inr DESC`;
+               GROUP BY COALESCE(NULLIF(i.product_id, ''), p.id), p.category ORDER BY sales_inr DESC`;
         const rawRes = await query<Record<string, unknown>>(sql, cComp.params);
         const totalSales = rawRes.rows.reduce((s, r) => s + Number(r.sales_inr), 0);
-        rows = rawRes.rows.map((r) => ({ ...r, share_pct: safePercentage(Number(r.sales_inr), totalSales) }));
+        rows = rawRes.rows.map((r) => {
+          const q = meta.code === 'R188' ? qualityMap.get(String(r.product_id || '')) : undefined;
+          return {
+            ...r,
+            name: r.name || q?.name || String(r.product_id || ''),
+            category: r.category || q?.category || 'Jute',
+            share_pct: safePercentage(Number(r.sales_inr), totalSales),
+          };
+        });
       }
       break;
     }
@@ -474,13 +492,17 @@ export async function generateMisReport(reportCode: string, filter: ScopeFilter)
         { key: 'source', label: 'Source', type: 'text' },
       ];
       const mrComp = inAny(filter.companyIds, 'mr.company_id', 1);
+      const qualityMap = await buildQualityLookupMap();
       const res = await query<Record<string, unknown>>(
-        `SELECT mr.rate_date, p.name AS product_name, mr.market_name, mr.previous_rate_inr, mr.rate_per_mt_inr, mr.change_pct, mr.source
-         FROM market_rates mr JOIN products p ON p.id = mr.product_id
+        `SELECT mr.rate_date, mr.product_id, p.name AS product_name, mr.market_name, mr.previous_rate_inr, mr.rate_per_mt_inr, mr.change_pct, mr.source
+         FROM market_rates mr LEFT JOIN products p ON p.id = mr.product_id
          WHERE ${mrComp.sql} ORDER BY mr.rate_date DESC`,
         mrComp.params
       );
-      rows = res.rows;
+      rows = res.rows.map((r) => ({
+        ...r,
+        product_name: r.product_name || qualityMap.get(String(r.product_id || ''))?.name || '',
+      }));
       break;
     }
 
@@ -494,15 +516,17 @@ export async function generateMisReport(reportCode: string, filter: ScopeFilter)
         { key: 'rate_per_mt', label: 'Contract Rate (INR/MT)', type: 'currency' },
         { key: 'variance_pct', label: 'Rate Variance %', type: 'percent' },
       ];
+      const qualityMap = await buildQualityLookupMap();
       const rawRes = await query<Record<string, unknown>>(
-        `SELECT c.document_number, cu.name AS customer_name, p.name AS product_name,
+        `SELECT c.document_number, cu.name AS customer_name, c.product_id, c.buyer_quality, p.name AS product_name,
                 c.net_contract_qty_mt, c.benchmark_rate_inr, c.rate_per_mt
-         FROM sales_contracts c JOIN customers cu ON cu.id = c.customer_id JOIN products p ON p.id = c.product_id
+         FROM sales_contracts c JOIN customers cu ON cu.id = c.customer_id LEFT JOIN products p ON p.id = c.product_id
          WHERE ${conComp.sql}`,
         conComp.params
       );
       rows = rawRes.rows.map((r) => ({
         ...r,
+        product_name: r.product_name || r.buyer_quality || qualityMap.get(String(r.product_id || ''))?.name || '',
         variance_pct: safePercentage(Number(r.rate_per_mt) - Number(r.benchmark_rate_inr), Number(r.benchmark_rate_inr)),
       }));
       break;
@@ -521,15 +545,17 @@ export async function generateMisReport(reportCode: string, filter: ScopeFilter)
         { key: 'status', label: 'Status', type: 'status' },
       ];
       const ppComp = inAny(filter.companyIds, 'pp.company_id', 1);
+      const qualityMap = await buildQualityLookupMap();
       const rawRes = await query<Record<string, unknown>>(
-        `SELECT pp.document_number, m.name AS mill_name, p.name AS product_name, pp.plan_type,
+        `SELECT pp.document_number, m.name AS mill_name, pp.product_id, p.name AS product_name, pp.plan_type,
                 pp.target_qty_mt, pp.actual_qty_mt, pp.atp_qty_mt, pp.status
-         FROM production_plans pp JOIN mills m ON m.id = pp.mill_id JOIN products p ON p.id = pp.product_id
+         FROM production_plans pp JOIN mills m ON m.id = pp.mill_id LEFT JOIN products p ON p.id = pp.product_id
          WHERE ${ppComp.sql}`,
         ppComp.params
       );
       rows = rawRes.rows.map((r) => ({
         ...r,
+        product_name: r.product_name || qualityMap.get(String(r.product_id || ''))?.name || '',
         achievement_pct: safePercentage(Number(r.actual_qty_mt), Number(r.target_qty_mt)),
       }));
       break;
@@ -547,14 +573,18 @@ export async function generateMisReport(reportCode: string, filter: ScopeFilter)
         { key: 'quality_status', label: 'QA Status', type: 'status' },
       ];
       const bComp = inAny(filter.companyIds, 'ib.company_id', 1);
+      const qualityMap = await buildQualityLookupMap();
       const res = await query<Record<string, unknown>>(
-        `SELECT ib.batch_number, m.name AS mill_name, p.name AS product_name,
+        `SELECT ib.batch_number, m.name AS mill_name, ib.product_id, p.name AS product_name,
                 ib.total_qty_mt, ib.reserved_qty_mt, ib.available_qty_mt, ib.bales_count, ib.quality_status
-         FROM inventory_batches ib JOIN mills m ON m.id = ib.mill_id JOIN products p ON p.id = ib.product_id
+         FROM inventory_batches ib JOIN mills m ON m.id = ib.mill_id LEFT JOIN products p ON p.id = ib.product_id
          WHERE ${bComp.sql} ORDER BY ib.manufactured_date DESC`,
         bComp.params
       );
-      rows = res.rows;
+      rows = res.rows.map((r) => ({
+        ...r,
+        product_name: r.product_name || qualityMap.get(String(r.product_id || ''))?.name || '',
+      }));
       break;
     }
 
@@ -644,15 +674,20 @@ export async function generateMisReport(reportCode: string, filter: ScopeFilter)
         { key: 'result', label: 'Result', type: 'status' },
       ];
       const qComp = inAny(filter.companyIds, 'q.company_id', 1);
+      const qualityMap = await buildQualityLookupMap();
       const extra = meta.code === 'R200' ? ' AND q.rejected_qty_mt > 0' : '';
       const rawRes = await query<Record<string, unknown>>(
-        `SELECT q.document_number, q.inspection_date, m.name AS mill_name, p.name AS product_name,
+        `SELECT q.document_number, q.inspection_date, m.name AS mill_name, q.product_id, p.name AS product_name,
                 q.inspected_qty_mt, q.accepted_qty_mt, q.rejected_qty_mt, q.result
-         FROM quality_inspections q JOIN mills m ON m.id = q.mill_id JOIN products p ON p.id = q.product_id
+         FROM quality_inspections q JOIN mills m ON m.id = q.mill_id LEFT JOIN products p ON p.id = q.product_id
          WHERE ${qComp.sql} ${extra} ORDER BY q.inspection_date DESC`,
         qComp.params
       );
-      rows = rawRes.rows.map((r) => ({ ...r, acceptance_pct: safePercentage(Number(r.accepted_qty_mt), Number(r.inspected_qty_mt)) }));
+      rows = rawRes.rows.map((r) => ({
+        ...r,
+        product_name: r.product_name || qualityMap.get(String(r.product_id || ''))?.name || '',
+        acceptance_pct: safePercentage(Number(r.accepted_qty_mt), Number(r.inspected_qty_mt)),
+      }));
       break;
     }
 
@@ -669,14 +704,18 @@ export async function generateMisReport(reportCode: string, filter: ScopeFilter)
         { key: 'status', label: 'Status', type: 'status' },
       ];
       const srComp = inAny(filter.companyIds, 'sr.company_id', 1);
+      const qualityMap = await buildQualityLookupMap();
       const res = await query<Record<string, unknown>>(
-        `SELECT sr.document_number, sr.return_date, cu.name AS customer_name, p.name AS product_name,
+        `SELECT sr.document_number, sr.return_date, cu.name AS customer_name, sr.product_id, p.name AS product_name,
                 sr.returned_qty_mt, sr.replaced_qty_mt, sr.return_value_inr, sr.reason, sr.status
-         FROM sales_returns sr JOIN customers cu ON cu.id = sr.customer_id JOIN products p ON p.id = sr.product_id
+         FROM sales_returns sr JOIN customers cu ON cu.id = sr.customer_id LEFT JOIN products p ON p.id = sr.product_id
          WHERE ${srComp.sql}`,
         srComp.params
       );
-      rows = res.rows;
+      rows = res.rows.map((r) => ({
+        ...r,
+        product_name: r.product_name || qualityMap.get(String(r.product_id || ''))?.name || '',
+      }));
       break;
     }
 
@@ -810,14 +849,18 @@ export async function generateMisReport(reportCode: string, filter: ScopeFilter)
         { key: 'status', label: 'Status', type: 'status' },
       ];
       const chComp = inAny(filter.companyIds, 'i.company_id', 2);
+      const qualityMap = await buildQualityLookupMap();
       const res = await query<Record<string, unknown>>(
-        `SELECT i.document_number, i.invoice_date, cu.name AS customer_name, p.name AS product_name,
+        `SELECT i.document_number, i.invoice_date, cu.name AS customer_name, i.product_id, i.quality_name, p.name AS product_name,
                 i.billed_qty_mt, i.currency, i.total_invoice_inr, i.outstanding_inr, i.status
-         FROM sales_invoices i JOIN customers cu ON cu.id = i.customer_id JOIN products p ON p.id = i.product_id
+         FROM sales_invoices i JOIN customers cu ON cu.id = i.customer_id LEFT JOIN products p ON p.id = i.product_id
          WHERE i.sale_channel = $1 AND i.status != 'Cancelled' AND COALESCE(i.is_deleted, 0) = 0 AND ${chComp.sql}`,
         [channel, ...chComp.params]
       );
-      rows = res.rows;
+      rows = res.rows.map((r) => ({
+        ...r,
+        product_name: r.product_name || r.quality_name || qualityMap.get(String(r.product_id || ''))?.name || '',
+      }));
       break;
     }
 

@@ -1092,6 +1092,12 @@ CREATE TABLE IF NOT EXISTS public."quality_claims" (
   "created_at" TEXT
 );
 
+-- Table: public.qulity_master (2 columns)
+CREATE TABLE IF NOT EXISTS public."qulity_master" (
+  "BUYERQUALITYID" BIGINT PRIMARY KEY,
+  "BUYERQUALITYNAME" TEXT NOT NULL
+);
+
 -- Table: public.quality_inspections (19 columns)
 CREATE TABLE IF NOT EXISTS public."quality_inspections" (
   "id" TEXT PRIMARY KEY,

@@ -33,6 +33,12 @@ import {
   writeAuditLog,
   type VeloraRequest,
 } from '../security/auth.ts';
+import {
+  buildQualityLookupMap,
+  getDefaultQualityRecord,
+  listActiveQualities,
+  resolveQualityRecord,
+} from '../services/qualityMaster.ts';
 
 export const veloraRouter = Router();
 veloraRouter.use(requireAuth);
@@ -105,7 +111,8 @@ veloraRouter.get(
     const [
       customersRes,
       brokersRes,
-      productsRes,
+      qualitiesList,
+      qualityMap,
       packagingTypesRes,
       packingMasterRes,
       allocationsRes,
@@ -131,13 +138,8 @@ veloraRouter.get(
          FROM brokers WHERE company_id = $1 ORDER BY name`,
         [COMPANY_ID]
       ),
-      query(
-        `SELECT id, code, name, category, hsn_code, gst_rate_pct, standard_rate_inr, primary_uom, secondary_uom, kg_per_secondary_unit
-         FROM products
-         WHERE company_id = $1 AND status = 'Active'
-         ORDER BY CASE WHEN code ~ '^[0-9]+$' THEN CAST(code AS INTEGER) ELSE 999999 END ASC, name ASC`,
-        [COMPANY_ID]
-      ),
+      listActiveQualities(COMPANY_ID),
+      buildQualityLookupMap(),
       query(`SELECT id, code, name, standard_bale_weight_kg, pieces_per_bale FROM packaging_types ORDER BY name`),
       query(`SELECT id, code, uom, packing, qty, sort_order, status FROM ${packingTable} WHERE status = 'Active' ORDER BY sort_order ASC, id ASC`),
       query(`SELECT * FROM sales_allocations WHERE COALESCE(is_deleted, 0) = 0 ORDER BY allocation_no DESC`),
@@ -228,16 +230,33 @@ veloraRouter.get(
       }
     }
 
+    const enrichedContracts = (contractsRes.rows as Array<Record<string, unknown>>).map((row) => {
+      const q = qualityMap.get(String(row.product_id || ''));
+      return {
+        ...row,
+        product_name: row.product_name || row.buyer_quality || q?.name || null,
+      };
+    });
+
+    const enrichedPcsos = (pcsosRes.rows as Array<Record<string, unknown>>).map((row) => {
+      const q = qualityMap.get(String(row.product_id || ''));
+      return {
+        ...row,
+        product_name: row.product_name || q?.name || null,
+      };
+    });
+
     res.json({
       customers: customersRes.rows,
       brokers: brokersRes.rows,
-      products: productsRes.rows,
+      products: qualitiesList,
+      qualities: qualitiesList,
       packaging_types: packagingTypesRes.rows,
       packing_master: packingMasterRes.rows,
       allocations: allocationsRes.rows,
-      contracts: contractsRes.rows,
+      contracts: enrichedContracts,
       proformas: proformasRes.rows,
-      pcsos: pcsosRes.rows,
+      pcsos: enrichedPcsos,
       transporters: Array.from(byName.values()).sort((a, b) => a.name.localeCompare(b.name)),
       tax_invoices: taxInvoicesRes.rows,
       iw_entries: iwEntriesRes.rows,
@@ -458,8 +477,8 @@ veloraRouter.get(
   '/contracts',
   requirePermission('VELORA_CONTRACT', 'view'),
   asyncHandler(async (_req, res) => {
-    const [rowsRes, nextNo] = await Promise.all([
-      query(
+    const [rowsRes, qualityMap, nextNo] = await Promise.all([
+      query<Record<string, unknown>>(
         `SELECT c.*, cust.name AS party_name, brk.name AS broker_name, prod.name AS product_name
          FROM sales_contracts c
          LEFT JOIN customers cust ON cust.id = c.customer_id
@@ -468,9 +487,17 @@ veloraRouter.get(
          WHERE COALESCE(c.is_deleted, 0) = 0
          ORDER BY c.contract_date ASC, c.document_number ASC`
       ),
+      buildQualityLookupMap(),
       nextSeqCode('sales_contracts', 'document_number', 'C/26-27/', 5),
     ]);
-    res.json({ rows: rowsRes.rows, nextNo });
+    const rows = rowsRes.rows.map((r) => {
+      const q = qualityMap.get(String(r.product_id || ''));
+      return {
+        ...r,
+        product_name: r.product_name || r.buyer_quality || q?.name || null,
+      };
+    });
+    res.json({ rows, nextNo });
   })
 );
 
@@ -491,19 +518,16 @@ veloraRouter.post(
       return;
     }
 
-    const prodRes = b.product_id
-      ? await query<{ id: string }>(`SELECT id FROM products WHERE id = $1`, [String(b.product_id)])
-      : await query<{ id: string }>(
-          `SELECT id FROM products WHERE status = 'Active' ORDER BY CASE WHEN code ~ '^[0-9]+$' THEN CAST(code AS INTEGER) ELSE 999999 END ASC LIMIT 1`
-        );
-    const productRow = prodRes.rows[0];
-    if (!productRow) {
-      res.status(400).json({ error: 'Please create or select an active Quality / Product before saving a Sales Contract.' });
+    const resolvedQuality =
+      (await resolveQualityRecord(b.product_id ? String(b.product_id) : null, b.buyer_quality ? String(b.buyer_quality) : null)) ||
+      (await getDefaultQualityRecord());
+    if (!resolvedQuality) {
+      res.status(400).json({ error: 'Please select an active Quality from qulity_master before saving a Sales Contract.' });
       return;
     }
 
     const customerId = customerRow.id;
-    const productId = productRow.id;
+    const productId = resolvedQuality.id;
     const qtyMt = Number(b.net_contract_qty_mt ?? b.cont_weight_mt ?? b.original_qty_mt) || 0;
     const rateMt = Number(b.rate_per_mt_actual ?? b.rate_per_mt ?? b.cont_rate) || 0;
     const contractDate = String(b.contract_date || new Date().toISOString().slice(0, 10));
@@ -665,17 +689,14 @@ veloraRouter.post(
       return;
     }
 
-    const [custRes, prodRes] = await Promise.all([
+    const [custRes, products] = await Promise.all([
       query<{ id: string; name: string; code: string }>(`SELECT id, name, code FROM customers`),
-      query<{ id: string; name: string; code: string }>(
-        `SELECT id, name, code FROM products WHERE status = 'Active' ORDER BY CASE WHEN code ~ '^[0-9]+$' THEN CAST(code AS INTEGER) ELSE 999999 END ASC`
-      ),
+      listActiveQualities(COMPANY_ID),
     ]);
 
     const customers = custRes.rows;
-    const products = prodRes.rows;
     if (!customers.length || !products.length) {
-      res.status(400).json({ error: 'Customers and active Products must exist before uploading contracts.' });
+      res.status(400).json({ error: 'Customers and active Qualities (qulity_master) must exist before uploading contracts.' });
       return;
     }
 
@@ -975,8 +996,8 @@ veloraRouter.get(
   '/tax-invoices',
   requirePermission('VELORA_TAX_INVOICE', 'view'),
   asyncHandler(async (_req, res) => {
-    const [rowsRes, lastTransportRes, nextLocalNo, nextGovernmentNo, nextExportNo] = await Promise.all([
-      query(
+    const [rowsRes, qualityMap, lastTransportRes, nextLocalNo, nextGovernmentNo, nextExportNo] = await Promise.all([
+      query<Record<string, unknown>>(
         `SELECT si.*,
                 COALESCE(NULLIF(si.quantity_unit, ''), NULLIF(si.packing_unit, ''), 'Meter') AS quantity_unit,
                 COALESCE(NULLIF(si.party_name, ''), cust.name) AS party_name,
@@ -988,6 +1009,7 @@ veloraRouter.get(
          WHERE COALESCE(si.is_deleted, 0) = 0
          ORDER BY si.invoice_date ASC, si.document_number ASC`
       ),
+      buildQualityLookupMap(),
       query<Record<string, string | null>>(
         `SELECT transporter_name, transporter_address, transporter_gstin, transport_mode, vehicle_no, destination, shipping_pin, distance_km
          FROM sales_invoices
@@ -1002,9 +1024,18 @@ veloraRouter.get(
       nextSeqCode('sales_invoices', 'document_number', 'EXP/26-27/', 4),
     ]);
 
+    const enrichedRows = rowsRes.rows.map((r) => {
+      const q = qualityMap.get(String(r.product_id || ''));
+      return {
+        ...r,
+        prod_name: r.prod_name || q?.name || r.quality_name || null,
+        quality_name: r.quality_name || q?.name || r.prod_name || null,
+      };
+    });
+
     const lastTransportRow = lastTransportRes.rows[0];
     res.json({
-      rows: rowsRes.rows,
+      rows: enrichedRows,
       nextLocalNo,
       nextGovernmentNo,
       nextExportNo,
@@ -1321,17 +1352,14 @@ veloraRouter.post(
       return;
     }
 
-    const productId =
-      (b.product_id as string) ||
-      (
-        await query<{ id: string }>(
-          `SELECT id FROM products WHERE status = 'Active' ORDER BY CASE WHEN code ~ '^[0-9]+$' THEN CAST(code AS INTEGER) ELSE 999999 END ASC LIMIT 1`
-        )
-      ).rows[0]?.id;
-    if (!productId) {
-      res.status(400).json({ error: 'Please select an active Quality / Product (F11) before creating a Tax Invoice.' });
+    const resolvedQuality =
+      (await resolveQualityRecord(b.product_id ? String(b.product_id) : null, b.quality_name ? String(b.quality_name) : null)) ||
+      (await getDefaultQualityRecord());
+    if (!resolvedQuality) {
+      res.status(400).json({ error: 'Please select an active Quality (F11) from qulity_master before creating a Tax Invoice.' });
       return;
     }
+    const productId = resolvedQuality.id;
 
     const invDate = String(b.invoice_date || new Date().toISOString().slice(0, 10));
     const partyName = b.party_name !== undefined && String(b.party_name) !== '' ? String(b.party_name) : custRow?.name || null;
@@ -1407,14 +1435,14 @@ veloraRouter.post(
 
     const staticVals: SqlParam[] = [
       id, COMPANY_ID, MILL_ID, FY_ID, docNo, invDate, invDate, saleChannel,
-      customerId, productId, String(b.hsn_code || '63051040'), netWt, Number(b.rate_value) || 0,
+      customerId, productId, String(b.hsn_code || resolvedQuality.hsn_code || '63051040'), netWt, Number(b.rate_value) || 0,
       saleChannel === 'Export' ? 'USD' : 'INR', Number(b.conversion_rate) || 1,
       matVal, discountAmt, taxable, cgst, sgst, igst, totalInv, totalInv, 'Posted', req.user!.username,
       b.is_nafed ? 1 : 0, optStr(b.lorry_pass_no), optStr(b.lorry_pass_date), optStr(b.proforma_inv_no), optStr(b.proforma_inv_date), optStr(b.our_bill),
       optStr(b.party_contract_no), optStr(b.party_contract_date), optStr(b.our_contract_no), optStr(b.our_contract_date),
       optStr(b.pcso_no), optStr(b.order_qlty), optStr(b.pcso_date), partyName, optStr(b.party_gstin), buyerStateCode,
       optStr(b.party_address), optStr(b.party_city), optStr(b.party_state), shippingPartyName, optStr(b.shipping_address),
-      optStr(b.broker_name), optStr(b.broker_gstin), optStr(b.broker_state_code), optStr(b.quality_name),
+      optStr(b.broker_name), optStr(b.broker_gstin), optStr(b.broker_state_code), optStr(b.quality_name) ?? resolvedQuality.name,
       optStr(b.packing_code), optStr(b.packing_name), validated.packingQty, validated.packingUnit, allocationNo,
       validated.noOfUnit, validated.unitName, validated.quantityMyp, validated.quantityUnit,
       netWt, validated.pShtMt, validated.grossWt, pShtVal,
@@ -1791,14 +1819,25 @@ veloraRouter.get(
   '/pcso-orders',
   requirePermission('VELORA_PCSO_ENTRY', 'view'),
   asyncHandler(async (_req, res) => {
-    const rowsRes = await query(
-      `SELECT g.*, p.name AS quality_name, p.code AS product_code
-       FROM government_orders g
-       LEFT JOIN products p ON p.id = g.product_id
-       WHERE COALESCE(g.is_deleted, 0) = 0
-       ORDER BY g.order_date DESC`
-    );
-    res.json({ rows: rowsRes.rows });
+    const [rowsRes, qualityMap] = await Promise.all([
+      query<Record<string, unknown>>(
+        `SELECT g.*, p.name AS quality_name, p.code AS product_code
+         FROM government_orders g
+         LEFT JOIN products p ON p.id = g.product_id
+         WHERE COALESCE(g.is_deleted, 0) = 0
+         ORDER BY g.order_date DESC`
+      ),
+      buildQualityLookupMap(),
+    ]);
+    const rows = rowsRes.rows.map((r) => {
+      const q = qualityMap.get(String(r.product_id || ''));
+      return {
+        ...r,
+        quality_name: r.quality_name || q?.name || null,
+        product_code: r.product_code || q?.code || null,
+      };
+    });
+    res.json({ rows });
   })
 );
 
@@ -1813,18 +1852,11 @@ veloraRouter.post(
       return;
     }
 
-    let prodRes = await query<{ id: string }>(`SELECT id FROM products WHERE id = $1 OR name = $2 LIMIT 1`, [
-      String(b.product_id || ''),
-      String(b.quality_name || ''),
-    ]);
-    if (!prodRes.rows[0]) {
-      prodRes = await query<{ id: string }>(
-        `SELECT id FROM products WHERE status = 'Active' ORDER BY CASE WHEN code ~ '^[0-9]+$' THEN CAST(code AS INTEGER) ELSE 999999 END ASC LIMIT 1`
-      );
-    }
-    const prod = prodRes.rows[0];
+    const prod =
+      (await resolveQualityRecord(b.product_id ? String(b.product_id) : null, b.quality_name ? String(b.quality_name) : null)) ||
+      (await getDefaultQualityRecord());
     if (!prod) {
-      res.status(400).json({ error: 'Please select an active Quality / Product before creating a PCSO Order.' });
+      res.status(400).json({ error: 'Please select an active Quality from qulity_master before creating a PCSO Order.' });
       return;
     }
 
@@ -2271,31 +2303,42 @@ veloraRouter.get(
       return;
     }
 
-    const invRes = await query<Record<string, unknown>>(
-      `SELECT si.id, si.document_number AS invoice_no, si.invoice_date AS inv_date,
-              COALESCE(si.quality_name, p.name) AS description, si.billed_qty_mt AS qty, 'M.Ton' AS uom,
-              si.taxable_value_inr AS taxable_value, si.cgst_inr AS cgst, si.sgst_inr AS sgst, si.igst_inr AS igst,
-              COALESCE(si.tcs_amount, 0) AS tcs, si.total_invoice_inr AS net_value,
-              CASE WHEN si.irn_status <> 'Processed' THEN si.irn_no END AS irn_no,
-              CASE WHEN si.irn_status = 'Processed' THEN 'Legacy reference — verify on portal' ELSE COALESCE(si.irn_status, 'Pending') END AS irn_status,
-              COALESCE(si.is_misc, 0) AS is_misc, c.name AS party_name
-       FROM sales_invoices si
-       LEFT JOIN products p ON p.id = si.product_id
-       LEFT JOIN customers c ON c.id = si.customer_id
-       WHERE COALESCE(si.is_deleted, 0) = 0
-       ORDER BY si.invoice_date DESC`
-    );
+    const [invRes, qualityMap] = await Promise.all([
+      query<Record<string, unknown>>(
+        `SELECT si.id, si.document_number AS invoice_no, si.invoice_date AS inv_date,
+                COALESCE(si.quality_name, p.name) AS description, si.product_id, si.billed_qty_mt AS qty, 'M.Ton' AS uom,
+                si.taxable_value_inr AS taxable_value, si.cgst_inr AS cgst, si.sgst_inr AS sgst, si.igst_inr AS igst,
+                COALESCE(si.tcs_amount, 0) AS tcs, si.total_invoice_inr AS net_value,
+                CASE WHEN si.irn_status <> 'Processed' THEN si.irn_no END AS irn_no,
+                CASE WHEN si.irn_status = 'Processed' THEN 'Legacy reference — verify on portal' ELSE COALESCE(si.irn_status, 'Pending') END AS irn_status,
+                COALESCE(si.is_misc, 0) AS is_misc, c.name AS party_name
+         FROM sales_invoices si
+         LEFT JOIN products p ON p.id = si.product_id
+         LEFT JOIN customers c ON c.id = si.customer_id
+         WHERE COALESCE(si.is_deleted, 0) = 0
+         ORDER BY si.invoice_date DESC`
+      ),
+      buildQualityLookupMap(),
+    ]);
 
-    const filtered = invRes.rows.filter((r) => {
-      if (Boolean(Number(r.is_misc)) !== (mode === 'misc')) return false;
-      const d = String(r.inv_date || '');
-      if (mode === 'invoice' && invDate && d !== invDate) return false;
-      if (mode === 'misc') {
-        if (fromDate && d < fromDate) return false;
-        if (toDate && d > toDate) return false;
-      }
-      return true;
-    });
+    const filtered = invRes.rows
+      .filter((r) => {
+        if (Boolean(Number(r.is_misc)) !== (mode === 'misc')) return false;
+        const d = String(r.inv_date || '');
+        if (mode === 'invoice' && invDate && d !== invDate) return false;
+        if (mode === 'misc') {
+          if (fromDate && d < fromDate) return false;
+          if (toDate && d > toDate) return false;
+        }
+        return true;
+      })
+      .map((r) => {
+        const q = qualityMap.get(String(r.product_id || ''));
+        return {
+          ...r,
+          description: r.description || q?.name || '',
+        };
+      });
     res.json({ rows: filtered });
   })
 );
@@ -2419,22 +2462,34 @@ veloraRouter.get(
     const rangeExpr = String(req.query.range || '').trim();
     const channel = rawType === 'Local' ? 'Domestic' : ['Domestic', 'Export', 'Government'].includes(rawType) ? rawType : 'Domestic';
 
-    const invRes = await query<Record<string, unknown>>(
-      `SELECT si.*,
-              COALESCE(NULLIF(si.quantity_unit, ''), NULLIF(si.packing_unit, ''), 'Meter') AS quantity_unit,
-              COALESCE(NULLIF(si.party_name, ''), c.name) AS party_name,
-              COALESCE(NULLIF(si.shipping_party_name, ''), NULLIF(si.party_name, ''), c.name) AS shipping_party_name,
-              c.gstin AS cust_gstin, c.address AS cust_address, c.city AS cust_city, c.state AS cust_state,
-              p.name AS prod_name, p.hsn_code AS prod_hsn
-       FROM sales_invoices si
-       LEFT JOIN customers c ON c.id = si.customer_id
-       LEFT JOIN products p ON p.id = si.product_id
-       WHERE COALESCE(si.is_deleted, 0) = 0 AND si.sale_channel = $1
-       ORDER BY si.invoice_date ASC, si.document_number ASC`,
-      [channel]
-    );
+    const [invRes, qualityMap] = await Promise.all([
+      query<Record<string, unknown>>(
+        `SELECT si.*,
+                COALESCE(NULLIF(si.quantity_unit, ''), NULLIF(si.packing_unit, ''), 'Meter') AS quantity_unit,
+                COALESCE(NULLIF(si.party_name, ''), c.name) AS party_name,
+                COALESCE(NULLIF(si.shipping_party_name, ''), NULLIF(si.party_name, ''), c.name) AS shipping_party_name,
+                c.gstin AS cust_gstin, c.address AS cust_address, c.city AS cust_city, c.state AS cust_state,
+                p.name AS prod_name, p.hsn_code AS prod_hsn
+         FROM sales_invoices si
+         LEFT JOIN customers c ON c.id = si.customer_id
+         LEFT JOIN products p ON p.id = si.product_id
+         WHERE COALESCE(si.is_deleted, 0) = 0 AND si.sale_channel = $1
+         ORDER BY si.invoice_date ASC, si.document_number ASC`,
+        [channel]
+      ),
+      buildQualityLookupMap(),
+    ]);
 
-    const selected = parseInvoiceRangeExpression(rangeExpr, invRes.rows);
+    const enrichedPrintRows = invRes.rows.map((inv) => {
+      const q = qualityMap.get(String(inv.product_id || ''));
+      return {
+        ...inv,
+        prod_name: inv.prod_name || q?.name || inv.quality_name || null,
+        prod_hsn: inv.prod_hsn || q?.hsn_code || inv.hsn_code || '63051040',
+      };
+    });
+
+    const selected = parseInvoiceRangeExpression(rangeExpr, enrichedPrintRows);
     const txtLines = selected.map((inv) => {
       const div = '='.repeat(86);
       const packingUnit = String(inv.packing_unit || 'Meter');

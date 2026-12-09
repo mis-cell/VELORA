@@ -24,6 +24,12 @@ import {
   computeStatisticalForecasts,
 } from '../services/analytics.ts';
 import { ALL_50_MIS_REPORTS, generateMisReport } from '../services/reports.ts';
+import {
+  buildQualityLookupMap,
+  listActiveQualities,
+  resolveQualityRecord,
+  searchQualities,
+} from '../services/qualityMaster.ts';
 
 export const erpRouter = Router();
 erpRouter.use(requireAuth);
@@ -103,12 +109,7 @@ erpRouter.get(
           )
         : Promise.resolve({ rows: [] }),
       cIds.length
-        ? query(
-            `SELECT id, company_id, code, name, category, hsn_code, gst_rate_pct, standard_rate_inr, secondary_uom, kg_per_secondary_unit
-             FROM products WHERE company_id = ANY($1::text[]) AND status = 'Active'
-             ORDER BY CASE WHEN code ~ '^[0-9]+$' THEN CAST(code AS INTEGER) ELSE 999999 END ASC, name ASC`,
-            [cIds]
-          )
+        ? listActiveQualities(cIds[0]).then((rows) => ({ rows }))
         : Promise.resolve({ rows: [] }),
       query(`SELECT id, code, name, category FROM product_grades ORDER BY name`),
       query(`SELECT id, code, name, category FROM product_specifications ORDER BY name`),
@@ -252,11 +253,11 @@ erpRouter.get(
       return;
     }
 
-    const [pcsosRes, pdlscRes] = await Promise.all([
+    const [pcsosRes, pdlscRes, qualityMap] = await Promise.all([
       query<Record<string, unknown>>(
         `SELECT g.*, p.name AS product_name, p.code AS product_code, c.document_number AS contract_no
          FROM government_orders g
-         JOIN products p ON p.id = g.product_id
+         LEFT JOIN products p ON p.id = g.product_id
          LEFT JOIN sales_contracts c ON c.id = g.contract_id
          WHERE g.company_id = ANY($1::text[]) AND COALESCE(g.is_deleted, 0) = 0
          ORDER BY g.order_date DESC`,
@@ -271,9 +272,17 @@ erpRouter.get(
          ORDER BY pc.loading_date DESC`,
         [scope.companyIds]
       ),
+      buildQualityLookupMap(),
     ]);
 
-    const pcsos = pcsosRes.rows;
+    const pcsos: Array<Record<string, unknown>> = pcsosRes.rows.map((r) => {
+      const q = qualityMap.get(String(r.product_id || ''));
+      return {
+        ...r,
+        product_name: r.product_name || r.quality_name || q?.name || '',
+        product_code: r.product_code || q?.code || String(r.product_id || ''),
+      };
+    });
     const pdlscList = pdlscRes.rows;
 
     const totalAllocatedBales = pcsos.reduce((s, r) => s + Number(r.allocated_bales || 0), 0);
@@ -331,7 +340,7 @@ erpRouter.get(
       return;
     }
 
-    const [exec, pipelineRes, overdueContractsRes, pendingApprovalsRes, recentDispatchesRes] = await Promise.all([
+    const [exec, pipelineRes, overdueContractsRes, pendingApprovalsRes, recentDispatchesRes, qualityMap] = await Promise.all([
       computeExecutiveDashboard(scope),
       scope.companyIds.length
         ? query(
@@ -343,12 +352,12 @@ erpRouter.get(
           )
         : Promise.resolve({ rows: [] }),
       scope.companyIds.length
-        ? query(
-            `SELECT c.id, c.document_number, cu.name AS customer_name, p.name AS product_name,
+        ? query<Record<string, unknown>>(
+            `SELECT c.id, c.document_number, cu.name AS customer_name, c.product_id, c.buyer_quality, p.name AS product_name,
                     c.pending_qty_mt, c.valid_to, c.status
              FROM sales_contracts c
              JOIN customers cu ON cu.id = c.customer_id
-             JOIN products p ON p.id = c.product_id
+             LEFT JOIN products p ON p.id = c.product_id
              WHERE c.pending_qty_mt > 0 AND c.valid_to < TO_CHAR(CURRENT_DATE, 'YYYY-MM-DD') AND c.company_id = ANY($1::text[])`,
             [scope.companyIds]
           )
@@ -368,13 +377,17 @@ erpRouter.get(
             [scope.companyIds]
           )
         : Promise.resolve({ rows: [] }),
+      buildQualityLookupMap(),
     ]);
 
     res.json({
       refreshedAt: exec.refreshedAt,
       kpis: exec.kpis,
       pipeline: pipelineRes.rows,
-      overdueContracts: overdueContractsRes.rows,
+      overdueContracts: overdueContractsRes.rows.map((r) => ({
+        ...r,
+        product_name: r.product_name || r.buyer_quality || qualityMap.get(String(r.product_id || ''))?.name || '',
+      })),
       pendingApprovals: pendingApprovalsRes.rows,
       recentDispatches: recentDispatchesRes.rows,
     });
@@ -482,10 +495,9 @@ erpRouter.post(
     const exportPremium = Math.max(0, Number(req.body?.quality_premium_inr) || 0);
     const channel = String(req.body?.channel || 'Domestic');
 
-    const productRes = await query<Record<string, unknown>>(`SELECT * FROM products WHERE id = $1`, [productId]);
-    const product = productRes.rows[0];
+    const product = await resolveQualityRecord(productId);
     if (!product) {
-      res.status(404).json({ error: 'Select a valid jute product.' });
+      res.status(404).json({ error: 'Select a valid jute quality / product.' });
       return;
     }
 
@@ -550,7 +562,7 @@ erpRouter.get(
       return;
     }
 
-    const categories = ['Jute Yarn', 'Hessian', 'Sacking', 'Raw Jute', 'Jute Waste & By-Product'];
+    const categories = ['Jute Yarn', 'Hessian', 'Sacking', 'Raw Jute', 'Jute Waste & By-Product', 'Diversified Jute'];
     if (!scope.companyIds.length) {
       res.json({
         categories: categories.map((cat) => ({
@@ -568,57 +580,104 @@ erpRouter.get(
       return;
     }
 
-    const summary = await Promise.all(
-      categories.map(async (cat) => {
-        const [productsRes, salesRes, stockRes, openContractsRes] = await Promise.all([
-          query(
-            `SELECT p.*, g.name AS grade_name, s.gsm, s.yarn_count, s.ply, s.width_inch, s.length_inch, s.standard_weight_g
-             FROM products p
-             LEFT JOIN product_grades g ON g.id = p.grade_id
-             LEFT JOIN product_specifications s ON s.id = p.spec_id
-             WHERE p.category = $1 AND p.status = 'Active' AND p.company_id = ANY($2::text[])`,
-            [cat, scope.companyIds]
-          ),
-          query<{ qty_mt: number; value_inr: number }>(
-            `SELECT COALESCE(SUM(i.billed_qty_mt), 0)::double precision AS qty_mt,
-                    COALESCE(SUM(i.total_invoice_inr), 0)::double precision AS value_inr
-             FROM sales_invoices i JOIN products p ON p.id = i.product_id
-             WHERE p.category = $1 AND i.status != 'Cancelled' AND COALESCE(i.is_deleted, 0) = 0 AND i.company_id = ANY($2::text[])`,
-            [cat, scope.companyIds]
-          ),
-          query<{ avail_mt: number; res_mt: number; bales: number }>(
-            `SELECT COALESCE(SUM(ib.available_qty_mt), 0)::double precision AS avail_mt,
-                    COALESCE(SUM(ib.reserved_qty_mt), 0)::double precision AS res_mt,
-                    COALESCE(SUM(ib.bales_count), 0)::int AS bales
-             FROM inventory_batches ib JOIN products p ON p.id = ib.product_id
-             WHERE p.category = $1 AND ib.company_id = ANY($2::text[])`,
-            [cat, scope.companyIds]
-          ),
-          query<{ pending_mt: number }>(
-            `SELECT COALESCE(SUM(c.pending_qty_mt), 0)::double precision AS pending_mt
-             FROM sales_contracts c JOIN products p ON p.id = c.product_id
-             WHERE p.category = $1 AND c.status NOT IN ('Cancelled','Closed','Completed') AND c.company_id = ANY($2::text[])`,
-            [cat, scope.companyIds]
-          ),
-        ]);
+    const [allQualities, prodRowsRes, invRowsRes, stockRowsRes, conRowsRes] = await Promise.all([
+      listActiveQualities(scope.companyIds[0]),
+      query<Record<string, unknown>>(
+        `SELECT p.*, g.name AS grade_name, s.gsm, s.yarn_count, s.ply, s.width_inch, s.length_inch, s.standard_weight_g
+         FROM products p
+         LEFT JOIN product_grades g ON g.id = p.grade_id
+         LEFT JOIN product_specifications s ON s.id = p.spec_id
+         WHERE p.status = 'Active' AND p.company_id = ANY($1::text[])`,
+        [scope.companyIds]
+      ),
+      query<{ product_id: string | null; qty_mt: number; value_inr: number }>(
+        `SELECT i.product_id,
+                COALESCE(SUM(i.billed_qty_mt), 0)::double precision AS qty_mt,
+                COALESCE(SUM(i.total_invoice_inr), 0)::double precision AS value_inr
+         FROM sales_invoices i
+         WHERE i.status != 'Cancelled' AND COALESCE(i.is_deleted, 0) = 0 AND i.company_id = ANY($1::text[])
+         GROUP BY i.product_id`,
+        [scope.companyIds]
+      ),
+      query<{ product_id: string | null; avail_mt: number; res_mt: number; bales: number }>(
+        `SELECT ib.product_id,
+                COALESCE(SUM(ib.available_qty_mt), 0)::double precision AS avail_mt,
+                COALESCE(SUM(ib.reserved_qty_mt), 0)::double precision AS res_mt,
+                COALESCE(SUM(ib.bales_count), 0)::int AS bales
+         FROM inventory_batches ib
+         WHERE ib.company_id = ANY($1::text[])
+         GROUP BY ib.product_id`,
+        [scope.companyIds]
+      ),
+      query<{ product_id: string | null; pending_mt: number }>(
+        `SELECT c.product_id,
+                COALESCE(SUM(c.pending_qty_mt), 0)::double precision AS pending_mt
+         FROM sales_contracts c
+         WHERE c.status NOT IN ('Cancelled','Closed','Completed') AND c.company_id = ANY($1::text[])
+         GROUP BY c.product_id`,
+        [scope.companyIds]
+      ),
+    ]);
 
-        const sales = salesRes.rows[0] || { qty_mt: 0, value_inr: 0 };
-        const stock = stockRes.rows[0] || { avail_mt: 0, res_mt: 0, bales: 0 };
-        const openContracts = openContractsRes.rows[0] || { pending_mt: 0 };
+    const prodDetailById = new Map<string, Record<string, unknown>>();
+    for (const pr of prodRowsRes.rows) {
+      prodDetailById.set(String(pr.id || ''), pr);
+    }
 
-        return {
-          category: cat,
-          skuCount: productsRes.rows.length,
-          billedQtyMt: roundDecimal(sales.qty_mt),
-          billedValueInr: roundDecimal(sales.value_inr),
-          availableStockMt: roundDecimal(stock.avail_mt),
-          reservedStockMt: roundDecimal(stock.res_mt),
-          balesInStock: Number(stock.bales),
-          pendingContractMt: roundDecimal(openContracts.pending_mt),
-          products: productsRes.rows,
-        };
-      })
-    );
+    const catByProductKey = new Map<string, string>();
+    for (const q of allQualities) {
+      catByProductKey.set(q.id, q.category);
+      catByProductKey.set(q.code, q.category);
+      catByProductKey.set(`bq-${q.code}`, q.category);
+    }
+
+    const summary = categories.map((cat) => {
+      const catProducts = allQualities
+        .filter((q) => q.category === cat)
+        .map((q) => {
+          const extra = prodDetailById.get(q.id);
+          return extra ? { ...q, ...extra } : q;
+        });
+
+      let billedQtyMt = 0;
+      let billedValueInr = 0;
+      for (const r of invRowsRes.rows) {
+        if (catByProductKey.get(String(r.product_id || '')) === cat) {
+          billedQtyMt += Number(r.qty_mt || 0);
+          billedValueInr += Number(r.value_inr || 0);
+        }
+      }
+
+      let availableStockMt = 0;
+      let reservedStockMt = 0;
+      let balesInStock = 0;
+      for (const r of stockRowsRes.rows) {
+        if (catByProductKey.get(String(r.product_id || '')) === cat) {
+          availableStockMt += Number(r.avail_mt || 0);
+          reservedStockMt += Number(r.res_mt || 0);
+          balesInStock += Number(r.bales || 0);
+        }
+      }
+
+      let pendingContractMt = 0;
+      for (const r of conRowsRes.rows) {
+        if (catByProductKey.get(String(r.product_id || '')) === cat) {
+          pendingContractMt += Number(r.pending_mt || 0);
+        }
+      }
+
+      return {
+        category: cat,
+        skuCount: catProducts.length,
+        billedQtyMt: roundDecimal(billedQtyMt),
+        billedValueInr: roundDecimal(billedValueInr),
+        availableStockMt: roundDecimal(availableStockMt),
+        reservedStockMt: roundDecimal(reservedStockMt),
+        balesInStock,
+        pendingContractMt: roundDecimal(pendingContractMt),
+        products: catProducts,
+      };
+    });
 
     res.json({ categories: summary });
   })
@@ -764,7 +823,7 @@ erpRouter.get(
 
     const contractRes = await query<Record<string, unknown>>(
       `SELECT c.*, cu.name AS customer_name, p.name AS product_name
-       FROM sales_contracts c JOIN customers cu ON cu.id = c.customer_id JOIN products p ON p.id = c.product_id
+       FROM sales_contracts c JOIN customers cu ON cu.id = c.customer_id LEFT JOIN products p ON p.id = c.product_id
        WHERE c.id = $1`,
       [contractId]
     );
@@ -922,7 +981,15 @@ erpRouter.get(
       });
     }
 
-    res.json({ contractNumber: contract.document_number, customerName: contract.customer_name, productName: contract.product_name, nodes });
+    const resolvedQual = !contract.product_name
+      ? await resolveQualityRecord(
+          contract.product_id ? String(contract.product_id) : null,
+          contract.buyer_quality ? String(contract.buyer_quality) : null
+        )
+      : null;
+    const productName = contract.product_name || contract.buyer_quality || resolvedQual?.name || '';
+
+    res.json({ contractNumber: contract.document_number, customerName: contract.customer_name, productName, nodes });
   })
 );
 
@@ -961,11 +1028,10 @@ erpRouter.get(
       for (const row of r.rows) results.push({ type: 'Sales Invoice', id: String(row.id), title: String(row.document_number), subtitle: `${row.status} · ₹${Number(row.total_invoice_inr).toLocaleString('en-IN')}`, route: '/finance/invoices' });
     }
     if (hasPermission(req.user, 'MASTER_PRODUCTS', 'view')) {
-      const r = await query<Record<string, string>>(
-        `SELECT id, code, name, category FROM products WHERE company_id = ANY($1::text[]) AND status = 'Active' AND (lower(name) LIKE $2 OR lower(code) LIKE $2) LIMIT 5`,
-        [cIds, like]
-      );
-      for (const row of r.rows) results.push({ type: 'Product', id: row.id, title: `${row.code} · ${row.name}`, subtitle: row.category, route: '/master/products' });
+      const matchedQualities = await searchQualities(q, 5);
+      for (const row of matchedQualities) {
+        results.push({ type: 'Quality', id: row.id, title: `${row.code} · ${row.name}`, subtitle: row.category, route: '/master/products' });
+      }
     }
     if (hasPermission(req.user, 'BALE_REGISTER', 'view')) {
       const r = await query<Record<string, string>>(
@@ -1306,7 +1372,24 @@ erpRouter.get(
         : 'ctid DESC';
 
     const quotedTable = quoteIdentifier(cfg.table);
-    const rowsRes = await query(`SELECT * FROM ${quotedTable} WHERE ${where.join(' AND ')} ORDER BY ${orderBy} LIMIT 500`, params);
+    const rowsRes = await query<Record<string, unknown>>(`SELECT * FROM ${quotedTable} WHERE ${where.join(' AND ')} ORDER BY ${orderBy} LIMIT 500`, params);
+    if (cfg.key === 'products' && (!req.query.status || req.query.status === 'ALL' || req.query.status === 'Active')) {
+      const existingIds = new Set(rowsRes.rows.map((r) => String(r.id || '')));
+      const existingCodes = new Set(rowsRes.rows.map((r) => String(r.code || '').toLowerCase()));
+      const qualityRows = await listActiveQualities(scope.companyIds[0]);
+      const merged = [
+        ...qualityRows
+          .filter((q) => !existingIds.has(q.id) && !existingCodes.has(q.code.toLowerCase()))
+          .map((q) => ({
+            ...q,
+            company_id: scope.companyIds[0] || 'comp-bjcl',
+            status: 'Active',
+          })),
+        ...rowsRes.rows,
+      ];
+      res.json({ rows: merged, total: merged.length });
+      return;
+    }
     res.json({ rows: rowsRes.rows, total: rowsRes.rows.length });
   })
 );
@@ -1493,12 +1576,11 @@ erpRouter.post(
             `SELECT state, segment FROM customers WHERE id = $1`,
             [String(payload.customer_id)]
           );
-          const prodRes = await tx.query<{ gst_rate_pct: number; hsn_code: string }>(
-            `SELECT gst_rate_pct, hsn_code FROM products WHERE id = $1`,
-            [String(payload.product_id)]
+          const prod = await resolveQualityRecord(
+            payload.product_id ? String(payload.product_id) : null,
+            payload.quality_name ? String(payload.quality_name) : null
           );
           const cust = custRes.rows[0];
-          const prod = prodRes.rows[0];
 
           const gstPct = payload.sale_channel === 'Export' || cust?.segment === 'Export' ? 0 : Number(prod?.gst_rate_pct ?? 5);
           const totalTax = roundDecimal((taxable * gstPct) / 100, 2);
@@ -1612,10 +1694,7 @@ erpRouter.post(
           if (gross <= tare) throw new Error('Gross weight must exceed tare weight.');
           const net = roundDecimal(gross - tare, 2);
           const avgG = roundDecimal((net * 1000) / bags, 2);
-          const prodRes = await tx.query<{ code: string }>(`SELECT code FROM products WHERE id = $1`, [
-            String(payload.product_id || ''),
-          ]);
-          const prod = prodRes.rows[0];
+          const prod = await resolveQualityRecord(String(payload.product_id || ''));
           payload.net_weight_kg = net;
           payload.avg_bag_weight_g = avgG;
           payload.barcode_qr = payload.barcode_qr || `BJL|${String(payload.document_number)}|${prod?.code || 'JUTE'}|${bags}`;

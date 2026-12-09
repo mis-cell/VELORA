@@ -15,8 +15,6 @@ import http from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 process.env.NODE_ENV = 'test';
-delete process.env.GEMINI_API_KEY;
-delete process.env.GOOGLE_API_KEY;
 
 import { createVeloraApp } from '../server.ts';
 import {
@@ -222,7 +220,6 @@ async function run() {
         { method: 'GET', path: '/dashboard/executive' },
         { method: 'GET', path: '/velora/tax-invoices' },
         { method: 'GET', path: '/admin/database/tables' },
-        { method: 'GET', path: '/copilot/conversations' },
       ];
       for (const ep of endpoints) {
         const res = await fetch(`${baseUrl}${ep.path}`, {

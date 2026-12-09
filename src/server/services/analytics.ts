@@ -1,5 +1,6 @@
 import { query, type SqlParam } from '../db/connection.ts';
 import { roundDecimal, safePercentage } from '../../shared/formatters.ts';
+import { buildQualityLookupMap } from './qualityMaster.ts';
 
 export interface ScopeFilter {
   companyIds: string[];
@@ -93,6 +94,7 @@ export async function computeExecutiveDashboard(filter: ScopeFilter) {
     brokerPerformanceRes,
     productPerformanceRes,
     pendingApprovalsRes,
+    qualityMap,
   ] = await Promise.all([
     query<Record<string, number>>(
       `SELECT
@@ -187,14 +189,18 @@ export async function computeExecutiveDashboard(filter: ScopeFilter) {
        ORDER BY contract_value_inr DESC`,
       conScope.params
     ),
-    query(
+    query<Record<string, unknown>>(
       `SELECT
-        p.id, p.code, p.name, p.category,
+        COALESCE(NULLIF(i.product_id, ''), p.id, 'UNKNOWN') AS id,
+        COALESCE(p.code, NULLIF(i.product_id, ''), 'NA') AS code,
+        MAX(COALESCE(NULLIF(i.quality_name, ''), p.name, '')) AS name,
+        COALESCE(p.category, 'Jute') AS category,
         ROUND(COALESCE(SUM(i.billed_qty_mt), 0)::numeric, 2)::double precision AS qty_mt,
         ROUND(COALESCE(SUM(i.total_invoice_inr), 0)::numeric, 2)::double precision AS sales_inr
-       FROM products p
-       JOIN sales_invoices i ON i.product_id = p.id AND i.status != 'Cancelled' AND COALESCE(i.is_deleted, 0) = 0 AND ${invScope.whereSql}
-       GROUP BY p.id, p.code, p.name, p.category
+       FROM sales_invoices i
+       LEFT JOIN products p ON p.id = i.product_id
+       WHERE i.status != 'Cancelled' AND COALESCE(i.is_deleted, 0) = 0 AND ${invScope.whereSql}
+       GROUP BY COALESCE(NULLIF(i.product_id, ''), p.id, 'UNKNOWN'), COALESCE(p.code, NULLIF(i.product_id, ''), 'NA'), COALESCE(p.category, 'Jute')
        ORDER BY sales_inr DESC`,
       invScope.params
     ),
@@ -203,6 +209,7 @@ export async function computeExecutiveDashboard(filter: ScopeFilter) {
        WHERE status = 'Pending Approval' AND ${pendingCompScope.clause}`,
       pendingCompScope.params
     ),
+    buildQualityLookupMap(),
   ]);
 
   const invAgg = invAggRes.rows[0] || {};
@@ -247,7 +254,15 @@ export async function computeExecutiveDashboard(filter: ScopeFilter) {
     millPerformance: millPerformanceRes.rows,
     customerPerformance: customerPerformanceRes.rows,
     brokerPerformance: brokerPerformanceRes.rows,
-    productPerformance: productPerformanceRes.rows,
+    productPerformance: productPerformanceRes.rows.map((r) => {
+      const q = qualityMap.get(String(r.id || '')) || qualityMap.get(String(r.code || ''));
+      return {
+        ...r,
+        code: q?.code || r.code,
+        name: r.name || q?.name || String(r.id || 'Jute Quality'),
+        category: q?.category || r.category || 'Jute',
+      };
+    }),
   };
 }
 
@@ -294,6 +309,7 @@ export async function compute50PercentageAnalytics(filter: ScopeFilter): Promise
     advRes,
     wbRes,
     topCustContractRes,
+    qualityMap,
   ] = await Promise.all([
     query<Record<string, number>>(
       `SELECT
@@ -409,11 +425,13 @@ export async function compute50PercentageAnalytics(filter: ScopeFilter): Promise
        GROUP BY m.id, m.name ORDER BY val DESC LIMIT 1`,
       invScope.params
     ),
-    query<{ name: string; val: number }>(
-      `SELECT p.name, COALESCE(SUM(i.total_invoice_inr), 0)::double precision AS val
-       FROM products p JOIN sales_invoices i ON i.product_id = p.id
+    query<{ product_id: string | null; name: string; val: number }>(
+      `SELECT COALESCE(NULLIF(i.product_id, ''), p.id) AS product_id,
+              MAX(COALESCE(NULLIF(i.quality_name, ''), p.name, '')) AS name,
+              COALESCE(SUM(i.total_invoice_inr), 0)::double precision AS val
+       FROM sales_invoices i LEFT JOIN products p ON p.id = i.product_id
        WHERE i.status != 'Cancelled' AND COALESCE(i.is_deleted, 0) = 0 AND ${invScope.whereSql}
-       GROUP BY p.id, p.name ORDER BY val DESC LIMIT 1`,
+       GROUP BY COALESCE(NULLIF(i.product_id, ''), p.id) ORDER BY val DESC LIMIT 1`,
       invScope.params
     ),
     query<{ name: string; val: number }>(
@@ -491,6 +509,7 @@ export async function compute50PercentageAnalytics(filter: ScopeFilter): Promise
        GROUP BY cu.id, cu.name ORDER BY net DESC LIMIT 1`,
       cScopeAlias.params
     ),
+    buildQualityLookupMap(),
   ]);
 
   const con = conRes.rows[0] || {};
@@ -504,7 +523,13 @@ export async function compute50PercentageAnalytics(filter: ScopeFilter): Promise
   const cust = custRes.rows[0] || {};
   const topCustomer = topCustomerRes.rows[0];
   const topMill = topMillRes.rows[0];
-  const topProduct = topProductRes.rows[0];
+  const rawTopProduct = topProductRes.rows[0];
+  const topProduct = rawTopProduct
+    ? {
+        ...rawTopProduct,
+        name: rawTopProduct.name || qualityMap.get(String(rawTopProduct.product_id || ''))?.name || 'Top SKU',
+      }
+    : undefined;
   const topGrade = topGradeRes.rows[0];
   const brkComm = brkCommRes.rows[0] || { comm: 0 };
   const ret = retRes.rows[0] || {};
@@ -597,7 +622,7 @@ export async function computeStatisticalForecasts(filter: ScopeFilter) {
   const compOnly = buildAnyClause(filter.companyIds, 'c.company_id', 1);
   const custComp = buildAnyClause(filter.companyIds, 'cu.company_id', 1);
 
-  const [historyRes, contractRisksRes, paymentRisksRes] = await Promise.all([
+  const [historyRes, contractRisksRes, paymentRisksRes, qualityMap] = await Promise.all([
     query<{ period: string; qty_mt: number; sales_inr: number; collected_inr: number }>(
       `SELECT
         substr(i.invoice_date, 1, 7) AS period,
@@ -612,12 +637,12 @@ export async function computeStatisticalForecasts(filter: ScopeFilter) {
     ),
     query<Record<string, unknown>>(
       `SELECT
-        c.document_number, cu.name AS customer_name, p.name AS product_name,
+        c.document_number, cu.name AS customer_name, c.product_id, c.buyer_quality, p.name AS product_name,
         c.pending_qty_mt, c.net_contract_qty_mt, c.valid_to, c.status,
         CASE WHEN c.valid_to ~ '^\\d{4}-\\d{2}-\\d{2}' THEN (substr(c.valid_to, 1, 10)::date - CURRENT_DATE)::int ELSE 0 END AS days_to_expiry
        FROM sales_contracts c
        JOIN customers cu ON cu.id = c.customer_id
-       JOIN products p ON p.id = c.product_id
+       LEFT JOIN products p ON p.id = c.product_id
        WHERE c.pending_qty_mt > 0 AND c.status NOT IN ('Cancelled','Closed','Completed') AND ${compOnly.clause}
        ORDER BY days_to_expiry ASC`,
       compOnly.params
@@ -634,6 +659,7 @@ export async function computeStatisticalForecasts(filter: ScopeFilter) {
        ORDER BY overdue_inr DESC`,
       custComp.params
     ),
+    buildQualityLookupMap(),
   ]);
 
   const history = historyRes.rows;
@@ -704,7 +730,8 @@ export async function computeStatisticalForecasts(filter: ScopeFilter) {
       const days = Number(r.days_to_expiry ?? 0);
       const pendingRatio = Number(r.net_contract_qty_mt) > 0 ? Number(r.pending_qty_mt) / Number(r.net_contract_qty_mt) : 0;
       const riskLevel = days < 0 ? 'Critical' : days <= 20 && pendingRatio > 0.2 ? 'High' : days <= 40 ? 'Medium' : 'Low';
-      return { ...r, riskLevel };
+      const product_name = r.product_name || r.buyer_quality || qualityMap.get(String(r.product_id || ''))?.name || '';
+      return { ...r, product_name, riskLevel };
     }),
     paymentRisks: paymentRisksRes.rows.map((r) => {
       const utilPct = safePercentage(Number(r.credit_exposure_inr), Number(r.credit_limit_inr)) ?? 0;

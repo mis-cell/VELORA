@@ -557,7 +557,7 @@ export function SalesAllocationPage({ onNavigate }: VeloraPageProps) {
                             product_id: String(r.id),
                             buyer_quality: String(r.name),
                             buyer_description: String(r.name),
-                            basic_price: Number(r.standard_rate_inr || 0),
+                            basic_price: Number(r.standard_rate_inr || 0) > 0 ? Number(r.standard_rate_inr) : prev.basic_price,
                           })
                         ),
                     })
@@ -1334,10 +1334,31 @@ export function SalesContractPage({ onNavigate }: VeloraPageProps) {
               </FieldRow>
 
               <FieldRow label="Buyer's Quality" className="lg:col-span-6">
-                <input
-                  className={inputCls}
+                <F11TriggerInput
                   value={form.buyer_quality}
-                  onChange={(e) => setForm({ ...form, buyer_quality: e.target.value })}
+                  onChange={(v) => setForm({ ...form, buyer_quality: v })}
+                  placeholder="Select Jute Quality via F11..."
+                  onOpenLookup={() =>
+                    setLookupModal({
+                      title: 'Jute Quality / Product Master',
+                      rows: (lookups?.products || []) as Array<Record<string, unknown>>,
+                      columns: [
+                        { key: 'code', label: 'Quality ID' },
+                        { key: 'name', label: 'Quality Name' },
+                        { key: 'category', label: 'Group' },
+                        { key: 'hsn_code', label: 'HSN' },
+                      ],
+                      onSelect: (r) =>
+                        setForm((prev) => ({
+                          ...prev,
+                          product_id: String(r.id),
+                          buyer_quality: String(r.name),
+                          cont_rate: Number(r.standard_rate_inr || 0) > 0 ? Number(r.standard_rate_inr) : prev.cont_rate,
+                          rate_per_mt_actual:
+                            Number(r.standard_rate_inr || 0) > 0 ? Number(r.standard_rate_inr) : prev.rate_per_mt_actual,
+                        })),
+                    })
+                  }
                 />
               </FieldRow>
 
@@ -3699,7 +3720,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                               product_id: String(r.id),
                               quality_name: String(r.name),
                               hsn_code: String(r.hsn_code || '63051040'),
-                              rate_value: Number(r.standard_rate_inr || 0),
+                              rate_value: Number(r.standard_rate_inr || 0) > 0 ? Number(r.standard_rate_inr) : p.rate_value,
                             })
                           );
                         },

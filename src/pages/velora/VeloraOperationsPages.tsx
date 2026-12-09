@@ -724,12 +724,13 @@ export function PcsoOrderEntryPage() {
                       ],
                       onSelect: (r) => {
                         setIsDirty(true);
-                        setForm({
-                          ...form,
+                        setForm((prev) => ({
+                          ...prev,
                           product_id: String(r.id),
                           quality_name: String(r.name),
-                          rate_per_mt_inr: Number(r.standard_rate_inr || 0),
-                        });
+                          rate_per_mt_inr:
+                            Number(r.standard_rate_inr || 0) > 0 ? Number(r.standard_rate_inr) : prev.rate_per_mt_inr,
+                        }));
                       },
                     })
                   }

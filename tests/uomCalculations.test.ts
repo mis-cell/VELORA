@@ -9,7 +9,6 @@ import {
   resolveTaxInvoiceRateBasis,
   tryConvertUomQuantity,
 } from '../src/shared/uomCalculations.ts';
-import { formatGeminiFallbackReason } from '../src/server/services/copilotErrorFormatter.ts';
 
 let passed = 0;
 function test(name: string, fn: () => void) {
@@ -173,38 +172,6 @@ test('Rate basis normalization handles case and variant inputs', () => {
   assert.equal(normalizeRateBasis('weight-wise'), 'Weight');
   assert.equal(normalizeRateBasis(''), 'Auto');
   assert.equal(normalizeRateBasis(undefined), 'Auto');
-});
-
-
-
-test('Copilot fallback formatter turns nested Google RPC SERVICE_DISABLED JSON into concise text', () => {
-  const nestedErr = new Error(
-    JSON.stringify({
-      error: {
-        message: JSON.stringify({
-          error: {
-            code: 403,
-            message: 'Agent Platform API has not been used in project 723990091547 before or it is disabled.',
-            status: 'PERMISSION_DENIED',
-            details: [
-              {
-                '@type': 'type.googleapis.com/google.rpc.ErrorInfo',
-                reason: 'SERVICE_DISABLED',
-                metadata: { consumer: 'projects/723990091547', service: 'aiplatform.googleapis.com' },
-              },
-            ],
-          },
-        }),
-      },
-    })
-  );
-  const msg = formatGeminiFallbackReason(nestedErr);
-  assert.equal(
-    msg,
-    'Vertex AI / Agent Platform API is disabled on GCP project 723990091547; enable it in Google Cloud or set an AI Studio GEMINI_API_KEY in .env'
-  );
-  assert.equal(msg.includes('{'), false);
-  assert.equal(formatGeminiFallbackReason(new Error('TIMEOUT')), 'live AI request timed out');
 });
 
 console.log(`\nAll ${passed} UOM & Rate Basis tests passed!`);

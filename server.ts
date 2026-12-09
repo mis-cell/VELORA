@@ -11,7 +11,6 @@ import { authRouter } from './src/server/routes/auth.ts';
 import { adminRouter } from './src/server/routes/admin.ts';
 import { erpRouter } from './src/server/routes/erp.ts';
 import { veloraRouter } from './src/server/routes/velora.ts';
-import { copilotRouter } from './src/server/routes/copilot.ts';
 
 export function createVeloraApp() {
   const app = express();
@@ -118,7 +117,6 @@ export function createVeloraApp() {
   app.use('/api/v1/auth', authRouter);
   app.use('/api/v1/admin', adminRouter);
   app.use('/api/v1/velora', veloraRouter);
-  app.use('/api/v1/copilot', copilotRouter);
   app.use('/api/v1', erpRouter);
 
   // Unmatched API endpoints always return structured JSON 404 (never fall through to SPA HTML)
