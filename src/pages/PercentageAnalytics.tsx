@@ -179,13 +179,13 @@ export function PercentageAnalytics() {
           ))}
         </div>
         <div className="relative w-full sm:w-64">
-          <Search className="w-3.5 h-3.5 text-[var(--velora-ink-muted)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-3.5 h-3.5 text-[var(--velora-ink-secondary)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             placeholder="Filter KPIs by name, # or formula..."
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="velora-input pl-8"
+            className="velora-input pl-9"
           />
         </div>
       </div>

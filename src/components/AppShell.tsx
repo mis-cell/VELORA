@@ -376,13 +376,13 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
         {isSidebarExpanded && (
           <div className="px-3 py-2.5 border-b border-[#F3E7EC] dark:border-[#252134] shrink-0">
             <div className="relative">
-              <Search className="w-3.5 h-3.5 text-[#8E7E94] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-3.5 h-3.5 text-[var(--velora-ink-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={menuFilter}
                 onChange={(e) => setMenuFilter(e.target.value)}
                 placeholder="Filter modules..."
-                className="w-full pl-8 pr-7 py-1.5 rounded-lg border border-[#E7D8DF] dark:border-[#322C45] bg-[#FDF7F8] dark:bg-[#13111B] text-xs text-[#1F1926] dark:text-white placeholder:text-[#8E7E94] focus:outline-none focus:border-[#E6324B]"
+                className="w-full pl-9 pr-7 py-1.5 rounded-lg border border-[#E7D8DF] dark:border-[#322C45] bg-[#FDF7F8] dark:bg-[#13111B] text-xs text-[#1F1926] dark:text-white placeholder:text-[#8E7E94] focus:outline-none focus:border-[#E6324B]"
               />
               {menuFilter && (
                 <button

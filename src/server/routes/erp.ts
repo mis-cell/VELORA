@@ -30,12 +30,16 @@ import {
   resolveQualityRecord,
   searchQualities,
 } from '../services/qualityMaster.ts';
+import {
+  listActivePackingMaster,
+  mapPackingMasterToPackagingTypes,
+} from '../services/packingMaster.ts';
 
 export const erpRouter = Router();
 erpRouter.use(requireAuth);
 
 function nextDocumentNumber(prefix: string): string {
-  const randomSeq = String(Math.floor(100000 + Math.random() * 899999));
+  const randomSeq = String(crypto.randomInt(100000, 1000000));
   return `${prefix}/26-27/${randomSeq}`;
 }
 
@@ -85,6 +89,7 @@ erpRouter.get(
       deliveryOrdersRes,
       balesRes,
       currenciesRes,
+      packingMasterRows,
     ] = await Promise.all([
       cIds.length
         ? query(`SELECT id, code, name, state FROM companies WHERE id = ANY($1::text[]) ORDER BY name`, [cIds])
@@ -190,6 +195,7 @@ erpRouter.get(
           )
         : Promise.resolve({ rows: [] }),
       query(`SELECT * FROM currencies ORDER BY code`),
+      listActivePackingMaster(true),
     ]);
 
     res.json({
@@ -206,6 +212,8 @@ erpRouter.get(
       units_of_measure: uomsRes.rows,
       payment_terms: paymentTermsRes.rows,
       commercial_terms: commercialTermsRes.rows,
+      packaging_types: mapPackingMasterToPackagingTypes(packingMasterRows),
+      packing_master: packingMasterRows,
       sales_contracts: contractsRes.rows,
       sales_orders: ordersRes.rows,
       inventory_batches: batchesRes.rows,
@@ -1356,12 +1364,11 @@ erpRouter.get(
       where.push(`status = $${idx++}`);
       params.push(String(req.query.status));
     }
-    if (cfg.table === 'government_orders') {
-      where.push(`COALESCE(is_deleted, 0) = 0`);
-    }
-
     const cols = await getTableColumnNames(cfg.table);
     const colSet = new Set(cols);
+    if (colSet.has('is_deleted')) {
+      where.push(`COALESCE(is_deleted, 0) = 0`);
+    }
     const orderBy =
       cfg.key === 'unit_master' || cfg.key === 'units_of_measure'
         ? 'sort_order ASC, name ASC'
@@ -1385,6 +1392,19 @@ erpRouter.get(
             company_id: scope.companyIds[0] || 'comp-bjcl',
             status: 'Active',
           })),
+        ...rowsRes.rows,
+      ];
+      res.json({ rows: merged, total: merged.length });
+      return;
+    }
+    if (cfg.key === 'packaging_types' && (!req.query.status || req.query.status === 'ALL' || req.query.status === 'Active')) {
+      const existingIds = new Set(rowsRes.rows.map((r) => String(r.id || '')));
+      const existingNames = new Set(rowsRes.rows.map((r) => String(r.name || '').trim().toLowerCase()));
+      const packingRows = mapPackingMasterToPackagingTypes(await listActivePackingMaster(false));
+      const merged = [
+        ...packingRows.filter(
+          (p) => !existingIds.has(String(p.id || '')) && !existingNames.has(String(p.name || '').trim().toLowerCase())
+        ),
         ...rowsRes.rows,
       ];
       res.json({ rows: merged, total: merged.length });

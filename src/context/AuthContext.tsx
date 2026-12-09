@@ -230,7 +230,9 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const getServerNowMs = useCallback(() => Date.now() + clockOffsetMsRef.current, []);
 
   const notify = useCallback((type: ToastMessage['type'], message: string) => {
-    const id = `${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
+    const id = typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+      ? crypto.randomUUID()
+      : `${Date.now()}-${Math.trunc(performance.now() * 1000)}`;
     setToasts((prev) => [...prev.slice(-4), { id, type, message }]);
     setTimeout(() => {
       setToasts((prev) => prev.filter((t) => t.id !== id));

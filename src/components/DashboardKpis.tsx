@@ -26,20 +26,20 @@ interface DashboardKpisProps {
 
 const KPI_CARD_THEMES = [
   {
-    card: 'border-[#E6324B]/25 bg-[var(--velora-surface)]',
-    iconBox: 'bg-[var(--velora-rose-tint)] text-[var(--velora-coral)] border border-[#E6324B]/20',
+    card: 'border-[#E6324B]/38 bg-[var(--velora-surface)]',
+    iconBox: 'bg-[var(--velora-rose-tint)] text-[var(--velora-coral)] border border-[#E6324B]/30',
   },
   {
-    card: 'border-[#167FA8]/25 bg-[var(--velora-surface)]',
-    iconBox: 'bg-[var(--velora-cyan-tint)] text-[var(--velora-ocean)] border border-[#167FA8]/20',
+    card: 'border-[#167FA8]/38 bg-[var(--velora-surface)]',
+    iconBox: 'bg-[var(--velora-cyan-tint)] text-[var(--velora-ocean)] border border-[#167FA8]/30',
   },
   {
-    card: 'border-[#ED356D]/25 bg-[var(--velora-surface)]',
-    iconBox: 'bg-[#FFF0F6] dark:bg-[#2B1726] text-[var(--velora-rose)] border border-[#ED356D]/20',
+    card: 'border-[#ED356D]/38 bg-[var(--velora-surface)]',
+    iconBox: 'bg-[#FFF0F6] dark:bg-[#2B1726] text-[var(--velora-rose)] border border-[#ED356D]/30',
   },
   {
-    card: 'border-[#967FAE]/30 bg-[var(--velora-surface)]',
-    iconBox: 'bg-[var(--velora-lavender-tint)] text-[var(--velora-lavender)] border border-[#967FAE]/25',
+    card: 'border-[#967FAE]/42 bg-[var(--velora-surface)]',
+    iconBox: 'bg-[var(--velora-lavender-tint)] text-[var(--velora-lavender)] border border-[#967FAE]/35',
   },
 ];
 
@@ -66,14 +66,14 @@ export function DashboardKpis({
               className={`p-3 rounded-lg border shadow-2xs flex items-center justify-between gap-2.5 ${t.card}`}
             >
               <div className="min-w-0">
-                <div className="text-[10.5px] font-semibold text-[var(--velora-ink-muted)] uppercase tracking-wider truncate">
+                <div className="text-[11px] font-bold text-[var(--velora-ink-secondary)] uppercase tracking-wider truncate">
                   {c.label}
                 </div>
                 <div className="mt-0.5 text-base font-bold font-mono text-[var(--velora-ink-strong)] tabular-nums truncate">
                   {c.value}
                 </div>
                 {(c.subtext || c.sublabel) && (
-                  <div className="text-[10px] text-[var(--velora-ink-muted)] mt-0.5 truncate">
+                  <div className="text-[10.5px] font-medium text-[var(--velora-ink-secondary)] mt-0.5 truncate">
                     {c.subtext || c.sublabel}
                   </div>
                 )}
@@ -148,14 +148,14 @@ export function DashboardKpis({
             className={`p-3 rounded-lg border shadow-2xs flex items-center justify-between gap-2.5 ${t.card}`}
           >
             <div className="min-w-0">
-              <div className="text-[10.5px] font-semibold text-[var(--velora-ink-muted)] uppercase tracking-wider truncate">
+              <div className="text-[11px] font-bold text-[var(--velora-ink-secondary)] uppercase tracking-wider truncate">
                 {c.label}
               </div>
               <div className="mt-0.5 text-base font-bold font-mono text-[var(--velora-ink-strong)] tabular-nums truncate">
                 {c.value}
               </div>
               {c.sublabel && (
-                <div className="text-[10px] text-[var(--velora-ink-muted)] mt-0.5 truncate">
+                <div className="text-[10.5px] font-medium text-[var(--velora-ink-secondary)] mt-0.5 truncate">
                   {c.sublabel}
                 </div>
               )}

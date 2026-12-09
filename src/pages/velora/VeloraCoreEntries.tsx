@@ -578,8 +578,8 @@ export function SalesAllocationPage({ onNavigate }: VeloraPageProps) {
                       columns: [
                         { key: 'code', label: 'Packing Code' },
                         { key: 'name', label: 'Packing Description' },
-                        { key: 'standard_bale_weight_kg', label: 'Std Wt (Kg)' },
-                        { key: 'pieces_per_bale', label: 'Pcs/Bale' },
+                        { key: 'uom', label: 'UOM' },
+                        { key: 'qty', label: 'Qty / Bale' },
                       ],
                       onSelect: (r) =>
                         setForm((prev) =>
@@ -587,8 +587,8 @@ export function SalesAllocationPage({ onNavigate }: VeloraPageProps) {
                             ...prev,
                             packing_id: String(r.id),
                             packing_code: String(r.code),
-                            packing_name: String(r.name),
-                            mill_packing: String(r.name),
+                            packing_name: String(r.packing || r.name),
+                            mill_packing: String(r.packing || r.name),
                           })
                         ),
                     })
@@ -1374,10 +1374,11 @@ export function SalesContractPage({ onNavigate }: VeloraPageProps) {
                       columns: [
                         { key: 'code', label: 'Code' },
                         { key: 'name', label: 'Packing Name' },
-                        { key: 'standard_bale_weight_kg', label: 'Kg/Bale' },
+                        { key: 'uom', label: 'UOM' },
+                        { key: 'qty', label: 'Qty / Bale' },
                       ],
                       onSelect: (r) =>
-                        setForm({ ...form, packing_code: String(r.code), packing_name: String(r.name) }),
+                        setForm({ ...form, packing_code: String(r.code), packing_name: String(r.packing || r.name) }),
                     })
                   }
                 />
@@ -2265,8 +2266,10 @@ export function ProformaInvoicePage({ onNavigate }: VeloraPageProps) {
                         columns: [
                           { key: 'code', label: 'Code' },
                           { key: 'name', label: 'Packing Name' },
+                          { key: 'uom', label: 'UOM' },
+                          { key: 'qty', label: 'Qty / Bale' },
                         ],
-                        onSelect: (r) => setForm({ ...form, packing_code: String(r.code), packing_name: String(r.name) }),
+                        onSelect: (r) => setForm({ ...form, packing_code: String(r.code), packing_name: String(r.packing || r.name) }),
                       })
                     }
                   />

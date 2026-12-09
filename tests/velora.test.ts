@@ -40,6 +40,11 @@ import {
   computeExecutiveDashboard,
   computeStatisticalForecasts,
 } from '../src/server/services/analytics.ts';
+import {
+  createPackingMasterEntry,
+  listActivePackingMaster,
+  mapPackingMasterToPackagingTypes,
+} from '../src/server/services/packingMaster.ts';
 import { ALL_50_MIS_REPORTS, generateMisReport } from '../src/server/services/reports.ts';
 import { formatINR, formatPercentage, roundDecimal, safePercentage, sanitizeCsvCell } from '../src/shared/formatters.ts';
 import { REQUIREMENTS_250 } from '../src/shared/traceability.ts';
@@ -219,6 +224,10 @@ async function run() {
         { method: 'POST', path: '/auth/login', body: { identifier: 'Admin', password: 'Admin@1234' } },
         { method: 'GET', path: '/dashboard/executive' },
         { method: 'GET', path: '/velora/tax-invoices' },
+        { method: 'GET', path: '/velora/lookups' },
+        { method: 'GET', path: '/velora/packing-master' },
+        { method: 'GET', path: '/erp/lookups' },
+        { method: 'GET', path: '/erp/entities/MASTER_PACKAGING' },
         { method: 'GET', path: '/admin/database/tables' },
       ];
       for (const ep of endpoints) {
@@ -236,7 +245,48 @@ async function run() {
     }
   });
 
-  // 5. Redacted Database Preview Protection
+  // 5. Packing Master Adapter Mapping & Fail-Closed Disconnected Behavior
+  await test('Packing Master adapter maps PostgreSQL UOM/PACKING/QTY entries and fails closed when disconnected', async () => {
+    const mapped = mapPackingMasterToPackagingTypes([
+      {
+        id: 'pm-1',
+        code: 'PM-01',
+        uom: 'Pcs',
+        packing: '500 Pcs / Bale',
+        qty: 500,
+        sort_order: 1,
+        status: 'Active',
+        source: 'Packing_Master',
+      },
+      {
+        id: 'pm-2',
+        code: 'PM-02',
+        uom: 'Mtr',
+        packing: '1000 Mtr / Roll',
+        qty: 1000,
+        sort_order: 2,
+        status: 'Active',
+        source: 'Packing_Master',
+      },
+    ]);
+    assert.equal(mapped.length, 2);
+    assert.equal(mapped[0].name, '500 Pcs / Bale');
+    assert.equal(mapped[0].packing, '500 Pcs / Bale');
+    assert.equal(mapped[0].uom, 'Pcs');
+    assert.equal(mapped[0].qty, 500);
+    assert.equal(mapped[0].pieces_per_bale, 500);
+    assert.equal(mapped[1].uom, 'Mtr');
+    assert.equal(mapped[1].qty, 1000);
+
+    await closeDb();
+    assert.deepEqual(await listActivePackingMaster(), []);
+    await assert.rejects(
+      () => createPackingMasterEntry({ uom: 'Pcs', packing: '400 Pcs / Bale', qty: 400 }),
+      /Packing_Master table is not available/
+    );
+  });
+
+  // 6. Redacted Database Preview Protection
   await test('Database row redaction masks password hashes, salts, tokens and MFA secrets', () => {
     const redacted = redactRow({
       username: 'admin',
@@ -254,7 +304,7 @@ async function run() {
     assert.equal(redacted.mfa_secret, '[REDACTED]');
   });
 
-  // 6. 250-Requirement Traceability Matrix Completeness
+  // 7. 250-Requirement Traceability Matrix Completeness
   await test('250-Requirement Traceability Matrix maps all 250 requirements sequentially', () => {
     assert.equal(REQUIREMENTS_250.length, 250);
     assert.equal(REQUIREMENTS_250[0].id, 1);

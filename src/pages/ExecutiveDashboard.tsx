@@ -88,8 +88,8 @@ export function ExecutiveDashboard({ onNavigate }: { onNavigate: (route: string)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedCompanyId, selectedMillId]);
 
-  const axisColor = theme === 'dark' ? '#9D93B0' : '#646E85';
-  const gridColor = theme === 'dark' ? '#312B44' : '#E7D5DF';
+  const axisColor = theme === 'dark' ? '#C2B8D6' : '#3B465E';
+  const gridColor = theme === 'dark' ? '#3B3352' : '#DFCAD6';
   const tooltipBg = theme === 'dark' ? '#191625' : '#FFFFFF';
 
   if (loading && !data) {
@@ -149,8 +149,8 @@ export function ExecutiveDashboard({ onNavigate }: { onNavigate: (route: string)
       {/* Page Header */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-xl font-bold text-[var(--velora-ink)] tracking-tight">Executive Sales Dashboard</h1>
-          <p className="text-xs text-[var(--velora-ink-muted)] mt-0.5">
+          <h1 className="text-xl font-extrabold text-[var(--velora-ink-strong)] tracking-tight">Executive Sales Dashboard</h1>
+          <p className="text-xs font-medium text-[var(--velora-ink-secondary)] mt-0.5">
             Bally Jute Company Limited · Live SQL commercial metrics · Last refreshed {formatDateIN(data.refreshedAt, true)}
           </p>
         </div>
@@ -198,13 +198,13 @@ export function ExecutiveDashboard({ onNavigate }: { onNavigate: (route: string)
             key={item.label}
             type="button"
             onClick={() => onNavigate(item.route)}
-            className="text-left p-4 rounded-lg bg-[var(--velora-surface)] border border-[var(--velora-border)] hover:border-[var(--velora-coral)]/60 transition-colors group"
+            className="text-left p-4 rounded-lg bg-[var(--velora-surface)] border border-[var(--velora-border-strong)] hover:border-[var(--velora-coral)] transition-colors shadow-2xs group"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--velora-ink-muted)]">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--velora-ink-secondary)]">
                 {item.label}
               </span>
-              <ArrowUpRight className="w-4 h-4 text-[var(--velora-ink-muted)] group-hover:text-[var(--velora-coral)] transition-colors shrink-0" />
+              <ArrowUpRight className="w-4 h-4 text-[var(--velora-ink-secondary)] group-hover:text-[var(--velora-coral)] transition-colors shrink-0" />
             </div>
             <div
               className={`mt-1.5 text-2xl font-bold font-mono tabular-nums tracking-tight ${
@@ -214,12 +214,12 @@ export function ExecutiveDashboard({ onNavigate }: { onNavigate: (route: string)
                   ? 'text-[var(--velora-ocean)]'
                   : item.tone === 'good'
                   ? 'text-[var(--velora-coral)]'
-                  : 'text-[var(--velora-ink)]'
+                  : 'text-[var(--velora-ink-strong)]'
               }`}
             >
               {item.value}
             </div>
-            <div className="mt-1 text-xs text-[var(--velora-ink-muted)]">{item.sub}</div>
+            <div className="mt-1 text-xs font-medium text-[var(--velora-ink-secondary)]">{item.sub}</div>
           </button>
         ))}
       </div>
@@ -364,11 +364,11 @@ export function ExecutiveDashboard({ onNavigate }: { onNavigate: (route: string)
             <div className="overflow-x-auto">
               <table className="w-full text-xs">
                 <thead>
-                  <tr className="border-b border-[var(--velora-border)] text-[11px] uppercase text-[var(--velora-ink-muted)]">
-                    <th className="py-2 text-left font-semibold">SKU / Product</th>
-                    <th className="py-2 text-left font-semibold">Category</th>
-                    <th className="py-2 text-right font-semibold">Billed MT</th>
-                    <th className="py-2 text-right font-semibold">Sales Value</th>
+                  <tr className="border-b border-[var(--velora-border-strong)] text-[11px] uppercase text-[var(--velora-ink-secondary)]">
+                    <th className="py-2 text-left font-bold">SKU / Product</th>
+                    <th className="py-2 text-left font-bold">Category</th>
+                    <th className="py-2 text-right font-bold">Billed MT</th>
+                    <th className="py-2 text-right font-bold">Sales Value</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--velora-border)]/60">
@@ -412,11 +412,11 @@ export function ExecutiveDashboard({ onNavigate }: { onNavigate: (route: string)
             <div className="overflow-x-auto">
               <table className="w-full text-xs">
                 <thead>
-                  <tr className="border-b border-[var(--velora-border)] text-[11px] uppercase text-[var(--velora-ink-muted)]">
-                    <th className="py-2 text-left font-semibold">Customer</th>
-                    <th className="py-2 text-left font-semibold">Channel</th>
-                    <th className="py-2 text-right font-semibold">Billed</th>
-                    <th className="py-2 text-right font-semibold">Outstanding</th>
+                  <tr className="border-b border-[var(--velora-border-strong)] text-[11px] uppercase text-[var(--velora-ink-secondary)]">
+                    <th className="py-2 text-left font-bold">Customer</th>
+                    <th className="py-2 text-left font-bold">Channel</th>
+                    <th className="py-2 text-right font-bold">Billed</th>
+                    <th className="py-2 text-right font-bold">Outstanding</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--velora-border)]/60">
@@ -460,11 +460,11 @@ export function ExecutiveDashboard({ onNavigate }: { onNavigate: (route: string)
             <div className="overflow-x-auto">
               <table className="w-full text-xs">
                 <thead>
-                  <tr className="border-b border-[var(--velora-border)] text-[11px] uppercase text-[var(--velora-ink-muted)]">
-                    <th className="py-2 text-left font-semibold">Broker Firm</th>
-                    <th className="py-2 text-right font-semibold">Booked MT</th>
-                    <th className="py-2 text-right font-semibold">Delivered MT</th>
-                    <th className="py-2 text-right font-semibold">Contract Value</th>
+                  <tr className="border-b border-[var(--velora-border-strong)] text-[11px] uppercase text-[var(--velora-ink-secondary)]">
+                    <th className="py-2 text-left font-bold">Broker Firm</th>
+                    <th className="py-2 text-right font-bold">Booked MT</th>
+                    <th className="py-2 text-right font-bold">Delivered MT</th>
+                    <th className="py-2 text-right font-bold">Contract Value</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--velora-border)]/60">

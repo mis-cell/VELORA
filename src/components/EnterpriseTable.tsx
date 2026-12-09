@@ -261,7 +261,7 @@ export function EnterpriseTable({
       <div className="p-3 border-b border-[var(--velora-border)] flex flex-wrap items-center justify-between gap-2.5 no-print">
         <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[240px]">
           <div className="relative flex-1 max-w-xs min-w-[180px]">
-            <Search className="w-3.5 h-3.5 text-[var(--velora-ink-muted)] absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-3.5 h-3.5 text-[var(--velora-ink-secondary)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               placeholder="Search table..."
@@ -270,7 +270,7 @@ export function EnterpriseTable({
                 setSearch(e.target.value);
                 setPage(1);
               }}
-              className="velora-input pl-8"
+              className="velora-input pl-9"
             />
           </div>
 
@@ -395,12 +395,12 @@ export function EnterpriseTable({
       <div className="overflow-x-auto">
         <table className="w-full text-left border-collapse">
           <thead>
-            <tr className="bg-[var(--velora-surface-tint)] border-b border-[var(--velora-border)]">
+            <tr className="bg-[var(--velora-surface-tint)] border-b border-[var(--velora-border-strong)]">
               {visibleCols.map((col) => (
                 <th
                   key={col.key}
                   onClick={() => toggleSort(col.key)}
-                  className={`px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--velora-ink-muted)] cursor-pointer select-none whitespace-nowrap ${
+                  className={`px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-[var(--velora-ink-secondary)] cursor-pointer select-none whitespace-nowrap ${
                     col.type === 'number' || col.type === 'currency' || col.align === 'right' ? 'text-right' : 'text-left'
                   }`}
                 >
@@ -411,7 +411,7 @@ export function EnterpriseTable({
                 </th>
               ))}
               {rowActions && (
-                <th className="px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--velora-ink-muted)] text-right whitespace-nowrap no-print">
+                <th className="px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-[var(--velora-ink-secondary)] text-right whitespace-nowrap no-print">
                   Actions
                 </th>
               )}

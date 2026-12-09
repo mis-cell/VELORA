@@ -61,9 +61,9 @@ export function ERPFormSection({
           )}
           {icon && <span className="shrink-0 opacity-90">{icon}</span>}
           <div className="min-w-0 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <h3 className="text-[13px] font-bold tracking-tight truncate">{title}</h3>
+            <h3 className="text-[13.5px] font-extrabold tracking-tight truncate">{title}</h3>
             {subtitle && (
-              <span className="text-[11px] font-normal text-[var(--velora-ink-muted)] truncate">
+              <span className="text-[11.5px] font-medium text-[var(--velora-ink-secondary)] opacity-90 truncate">
                 {subtitle}
               </span>
             )}
@@ -102,7 +102,7 @@ export function ERPSectionNav({
       aria-label="Form sections"
       className="sticky top-0 z-10 -mx-1 px-2 py-1.5 rounded-md border border-[var(--velora-border)] bg-[var(--velora-surface)]/95 backdrop-blur-sm flex items-center gap-1.5 overflow-x-auto nav-scroll-clean shadow-2xs"
     >
-      <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[var(--velora-ink-muted)] px-1 shrink-0">
+      <span className="text-[10.5px] font-mono font-bold uppercase tracking-wider text-[var(--velora-ink-secondary)] px-1 shrink-0">
         Sections
       </span>
       {items.map((item) => {
@@ -153,7 +153,7 @@ export function ERPFinancialSummary({
   return (
     <div className="velora-summary-card">
       <div className="flex flex-wrap items-center justify-between gap-2 pb-2 mb-2 border-b border-[var(--velora-border)]">
-        <span className="text-xs font-bold uppercase tracking-wider text-[var(--velora-ink)]">
+        <span className="text-xs font-extrabold uppercase tracking-wider text-[var(--velora-ink-strong)]">
           {title}
         </span>
         {rightActions}
@@ -162,9 +162,9 @@ export function ERPFinancialSummary({
         {rows.map((r) => (
           <div
             key={r.label}
-            className="px-2.5 py-1.5 rounded border border-[var(--velora-border)] bg-[var(--velora-surface)]/90"
+            className="px-2.5 py-1.5 rounded border border-[var(--velora-border-strong)] bg-[var(--velora-surface)]/95"
           >
-            <div className="text-[10px] font-semibold text-[var(--velora-ink-muted)] truncate">
+            <div className="text-[10.5px] font-bold text-[var(--velora-ink-secondary)] truncate">
               {r.label}
             </div>
             <div
@@ -175,15 +175,15 @@ export function ERPFinancialSummary({
                   ? 'text-[var(--velora-ocean)]'
                   : r.emphasis === 'muted'
                   ? 'text-[var(--velora-ink-secondary)]'
-                  : 'text-[var(--velora-ink)]'
+                  : 'text-[var(--velora-ink-strong)]'
               }`}
             >
               {r.value}
             </div>
           </div>
         ))}
-        <div className="px-2.5 py-1.5 rounded border border-[#E6324B]/40 bg-gradient-to-r from-[#FFF0F3] to-[#EAF9FC] dark:from-[#2C1826] dark:to-[#132A35] col-span-2 sm:col-span-1">
-          <div className="text-[10px] font-bold uppercase tracking-wider text-[#C81E45] dark:text-[#FF94A4]">
+        <div className="px-2.5 py-1.5 rounded border border-[#E6324B]/45 bg-gradient-to-r from-[#FFF0F3] to-[#EAF9FC] dark:from-[#2C1826] dark:to-[#132A35] col-span-2 sm:col-span-1">
+          <div className="text-[10.5px] font-bold uppercase tracking-wider text-[#B6183D] dark:text-[#FFA3B3]">
             {totalLabel}
           </div>
           <div className="text-sm font-mono font-extrabold tabular-nums text-[var(--velora-ink-strong)] mt-0.5">
@@ -192,7 +192,7 @@ export function ERPFinancialSummary({
         </div>
       </div>
       {footnote && (
-        <div className="mt-2 text-[11px] text-[var(--velora-ink-muted)]">{footnote}</div>
+        <div className="mt-2 text-[11px] font-medium text-[var(--velora-ink-secondary)]">{footnote}</div>
       )}
     </div>
   );

@@ -622,7 +622,9 @@ function getEntities(st: StaticState, key: string): Row[] {
 }
 
 function nextDoc(prefix: string): string {
-  const n = Math.floor(100000 + Math.random() * 899999);
+  const buf = new Uint32Array(1);
+  crypto.getRandomValues(buf);
+  const n = 100000 + (buf[0] % 900000);
   return `${prefix}/26-27/${n}`;
 }
 

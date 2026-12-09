@@ -234,19 +234,19 @@ export function F11LookupModal({ open, title, rows, columns, onSelect, onClose }
     >
       <div className="w-full max-w-3xl bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[82vh]">
         <div className="h-[3px] w-full feather-accent-bar shrink-0" />
-        <div className="px-4 py-2.5 border-b border-[var(--velora-border)] bg-gradient-to-r from-[var(--velora-rose-tint)] via-[var(--velora-surface)] to-[var(--velora-cyan-tint)] flex items-center justify-between gap-3">
+        <div className="px-4 py-2.5 border-b border-[var(--velora-border-strong)] bg-gradient-to-r from-[var(--velora-rose-tint)] via-[var(--velora-surface)] to-[var(--velora-cyan-tint)] flex items-center justify-between gap-3">
           <div>
-            <h3 className="text-sm font-bold text-[var(--velora-ink-strong)]">
+            <h3 className="text-sm font-extrabold text-[var(--velora-ink-strong)]">
               F11 Master Lookup — {title}
             </h3>
-            <p className="text-[11px] text-[var(--velora-ink-muted)]">
+            <p className="text-[11px] font-medium text-[var(--velora-ink-secondary)]">
               Use ↑ / ↓ arrow keys to highlight, then press Enter or click any row to populate form fields.
             </p>
           </div>
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded-md text-[var(--velora-ink-muted)] hover:text-[var(--velora-coral)] hover:bg-[var(--velora-rose-tint)]"
+            className="p-1.5 rounded-md text-[var(--velora-ink-secondary)] hover:text-[var(--velora-coral)] hover:bg-[var(--velora-rose-tint)]"
             aria-label="Close lookup"
           >
             <X className="w-4 h-4" />
@@ -255,7 +255,7 @@ export function F11LookupModal({ open, title, rows, columns, onSelect, onClose }
 
         <div className="px-4 py-2 border-b border-[var(--velora-border)] bg-[var(--velora-surface-alt)]">
           <div className="relative">
-            <Search className="w-3.5 h-3.5 text-[var(--velora-coral)] absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <Search className="w-3.5 h-3.5 text-[var(--velora-coral)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               ref={searchInputRef}
               type="text"
@@ -263,17 +263,17 @@ export function F11LookupModal({ open, title, rows, columns, onSelect, onClose }
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={`Search ${title}... (↑/↓ move, Enter selects)`}
-              className="velora-input pl-8"
+              className="velora-input pl-9"
             />
           </div>
         </div>
 
         <div className="flex-1 overflow-auto">
           <table className="w-full text-xs text-left">
-            <thead className="sticky top-0 z-10 bg-[var(--velora-surface-tint)] border-b border-[var(--velora-border)] text-[var(--velora-ink-secondary)]">
+            <thead className="sticky top-0 z-10 bg-[var(--velora-surface-tint)] border-b border-[var(--velora-border-strong)] text-[var(--velora-ink-strong)]">
               <tr>
                 {columns.map((c) => (
-                  <th key={c.key} className="px-3 py-2 font-semibold whitespace-nowrap">
+                  <th key={c.key} className="px-3 py-2 font-bold whitespace-nowrap">
                     {c.label}
                   </th>
                 ))}

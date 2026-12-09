@@ -20,7 +20,6 @@ import {
 import {
   query,
   quoteIdentifier,
-  resolveQuotedTable,
   runInTransaction,
   type SqlParam,
 } from '../db/connection.ts';
@@ -39,6 +38,12 @@ import {
   listActiveQualities,
   resolveQualityRecord,
 } from '../services/qualityMaster.ts';
+import {
+  createPackingMasterEntry,
+  listActivePackingMaster,
+  mapPackingMasterToPackagingTypes,
+  syncSavedPackingMaster,
+} from '../services/packingMaster.ts';
 
 export const veloraRouter = Router();
 veloraRouter.use(requireAuth);
@@ -46,6 +51,27 @@ veloraRouter.use(requireAuth);
 const COMPANY_ID = 'comp-bjcl';
 const MILL_ID = 'mill-bally';
 const FY_ID = 'fy-2627';
+
+function getAllowedCompanyIds(req: VeloraRequest): string[] {
+  const cIds = req.user?.allowedCompanyIds?.filter(Boolean) || [];
+  return cIds.length > 0 ? cIds : [COMPANY_ID];
+}
+
+function getWriteCompanyId(req: VeloraRequest): string {
+  const allowed = getAllowedCompanyIds(req);
+  if (req.user?.default_company_id && allowed.includes(req.user.default_company_id)) {
+    return req.user.default_company_id;
+  }
+  return allowed[0] || COMPANY_ID;
+}
+
+function getWriteMillId(req: VeloraRequest): string {
+  const allowed = req.user?.allowedMillIds?.filter(Boolean) || [];
+  if (req.user?.default_mill_id && allowed.includes(req.user.default_mill_id)) {
+    return req.user.default_mill_id;
+  }
+  return allowed[0] || MILL_ID;
+}
 
 async function nextSeqCode(
   table: string,
@@ -105,8 +131,9 @@ function parseInvoiceRangeExpression(expr: string, allInvoices: Array<Record<str
 // =========================================================================
 veloraRouter.get(
   '/lookups',
-  asyncHandler(async (_req: VeloraRequest, res) => {
-    const packingTable = resolveQuotedTable('Packing_Master');
+  asyncHandler(async (req: VeloraRequest, res) => {
+    const cIds = getAllowedCompanyIds(req);
+    const primaryCompanyId = getWriteCompanyId(req);
 
     const [
       customersRes,
@@ -114,7 +141,7 @@ veloraRouter.get(
       qualitiesList,
       qualityMap,
       packagingTypesRes,
-      packingMasterRes,
+      packingMasterRows,
       allocationsRes,
       contractsRes,
       proformasRes,
@@ -130,34 +157,36 @@ veloraRouter.get(
       query(
         `SELECT id, code, name, segment, gstin, gst_state_code, city, state, address, tds_tcs_flag, is_above_50l, cumulative_sale_inr,
                 COALESCE(NULLIF(rate_basis, ''), 'Auto') AS rate_basis
-         FROM customers WHERE company_id = $1 ORDER BY name`,
-        [COMPANY_ID]
+         FROM customers WHERE company_id = ANY($1::text[]) ORDER BY name`,
+        [cIds]
       ),
       query(
         `SELECT id, code, name, gstin, substr(COALESCE(gstin, '19'), 1, 2) AS state_code, commission_basis, commission_rate
-         FROM brokers WHERE company_id = $1 ORDER BY name`,
-        [COMPANY_ID]
+         FROM brokers WHERE company_id = ANY($1::text[]) ORDER BY name`,
+        [cIds]
       ),
-      listActiveQualities(COMPANY_ID),
+      listActiveQualities(primaryCompanyId),
       buildQualityLookupMap(),
       query(`SELECT id, code, name, standard_bale_weight_kg, pieces_per_bale FROM packaging_types ORDER BY name`),
-      query(`SELECT id, code, uom, packing, qty, sort_order, status FROM ${packingTable} WHERE status = 'Active' ORDER BY sort_order ASC, id ASC`),
-      query(`SELECT * FROM sales_allocations WHERE COALESCE(is_deleted, 0) = 0 ORDER BY allocation_no DESC`),
+      listActivePackingMaster(true),
+      query(`SELECT * FROM sales_allocations WHERE company_id = ANY($1::text[]) AND COALESCE(is_deleted, 0) = 0 ORDER BY allocation_no DESC`, [cIds]),
       query(
         `SELECT c.*, cust.name AS customer_name, brk.name AS broker_name, prod.name AS product_name
          FROM sales_contracts c
          LEFT JOIN customers cust ON cust.id = c.customer_id
          LEFT JOIN brokers brk ON brk.id = c.broker_id
          LEFT JOIN products prod ON prod.id = c.product_id
-         WHERE COALESCE(c.is_deleted, 0) = 0 ORDER BY c.contract_date DESC`
+         WHERE c.company_id = ANY($1::text[]) AND COALESCE(c.is_deleted, 0) = 0 ORDER BY c.contract_date DESC`,
+        [cIds]
       ),
-      query(`SELECT * FROM proforma_invoices WHERE COALESCE(is_deleted, 0) = 0 ORDER BY prof_inv_no DESC`),
+      query(`SELECT * FROM proforma_invoices WHERE company_id = ANY($1::text[]) AND COALESCE(is_deleted, 0) = 0 ORDER BY prof_inv_no DESC`, [cIds]),
       query(
         `SELECT g.*, p.name AS product_name
          FROM government_orders g
          LEFT JOIN products p ON p.id = g.product_id
-         WHERE COALESCE(g.is_deleted, 0) = 0
-         ORDER BY g.order_date DESC`
+         WHERE g.company_id = ANY($1::text[]) AND COALESCE(g.is_deleted, 0) = 0
+         ORDER BY g.order_date DESC`,
+        [cIds]
       ),
       query<{
         id: string;
@@ -170,9 +199,9 @@ veloraRouter.get(
       }>(
         `SELECT id, code, name, gstin, address, contact_person, phone
          FROM transporters
-         WHERE company_id = $1 AND status = 'Active'
+         WHERE company_id = ANY($1::text[]) AND status = 'Active'
          ORDER BY name ASC`,
-        [COMPANY_ID]
+        [cIds]
       ),
       query<{
         transporter_name: string | null;
@@ -181,18 +210,20 @@ veloraRouter.get(
       }>(
         `SELECT transporter_name, transporter_address, transporter_gstin
          FROM sales_invoices
-         WHERE COALESCE(is_deleted, 0) = 0 AND NULLIF(TRIM(COALESCE(transporter_name, '')), '') IS NOT NULL
-         ORDER BY COALESCE(last_mod_date, created_at) DESC, id DESC`
+         WHERE company_id = ANY($1::text[]) AND COALESCE(is_deleted, 0) = 0 AND NULLIF(TRIM(COALESCE(transporter_name, '')), '') IS NOT NULL
+         ORDER BY COALESCE(last_mod_date, created_at) DESC, id DESC`,
+        [cIds]
       ),
       query(
         `SELECT si.*, COALESCE(NULLIF(si.party_name, ''), cust.name) AS party_name
          FROM sales_invoices si
          LEFT JOIN customers cust ON cust.id = si.customer_id
-         WHERE COALESCE(si.is_deleted, 0) = 0
-         ORDER BY si.invoice_date DESC`
+         WHERE si.company_id = ANY($1::text[]) AND COALESCE(si.is_deleted, 0) = 0
+         ORDER BY si.invoice_date DESC`,
+        [cIds]
       ),
-      query(`SELECT * FROM iw_entries ORDER BY inv_date DESC`),
-      query(`SELECT * FROM export_arn_entries ORDER BY effective_date DESC`),
+      query(`SELECT * FROM iw_entries WHERE company_id = ANY($1::text[]) ORDER BY inv_date DESC`, [cIds]),
+      query(`SELECT * FROM export_arn_entries WHERE company_id = ANY($1::text[]) ORDER BY effective_date DESC`, [cIds]),
       query(`SELECT id, code, name, unit_type, category, base_factor_kg, sort_order, status FROM unit_master ORDER BY sort_order ASC, name ASC`),
       query(`SELECT id, code, name, unit_type, category, base_factor_kg, sort_order, status FROM units_of_measure ORDER BY sort_order ASC, name ASC`),
     ]);
@@ -246,13 +277,22 @@ veloraRouter.get(
       };
     });
 
+    const mergedPackagingTypes: Array<Record<string, unknown>> = [...packagingTypesRes.rows];
+    const existingPackagingNames = new Set(mergedPackagingTypes.map((r) => String(r.name || '').trim().toLowerCase()));
+    for (const pmRow of mapPackingMasterToPackagingTypes(packingMasterRows)) {
+      const n = String(pmRow.name || '').trim().toLowerCase();
+      if (!n || existingPackagingNames.has(n)) continue;
+      existingPackagingNames.add(n);
+      mergedPackagingTypes.push(pmRow);
+    }
+
     res.json({
       customers: customersRes.rows,
       brokers: brokersRes.rows,
       products: qualitiesList,
       qualities: qualitiesList,
-      packaging_types: packagingTypesRes.rows,
-      packing_master: packingMasterRes.rows,
+      packaging_types: mergedPackagingTypes,
+      packing_master: packingMasterRows,
       allocations: allocationsRes.rows,
       contracts: enrichedContracts,
       proformas: proformasRes.rows,
@@ -271,11 +311,8 @@ veloraRouter.get(
   '/packing-master',
   requirePermission('VELORA_TAX_INVOICE', 'view'),
   asyncHandler(async (_req, res) => {
-    const packingTable = resolveQuotedTable('Packing_Master');
-    const rowsRes = await query(
-      `SELECT id, code, uom, packing, qty, sort_order, status FROM ${packingTable} WHERE status = 'Active' ORDER BY sort_order ASC, id ASC`
-    );
-    res.json({ rows: rowsRes.rows });
+    const rows = await listActivePackingMaster(true);
+    res.json({ rows });
   })
 );
 
@@ -283,7 +320,6 @@ veloraRouter.post(
   '/packing-master',
   requirePermission('VELORA_TAX_INVOICE', 'add'),
   asyncHandler(async (req: VeloraRequest, res) => {
-    const packingTable = resolveQuotedTable('Packing_Master');
     const b = (req.body || {}) as Record<string, unknown>;
     const uom = String(b.uom || '').trim();
     const packing = String(b.packing || '').trim();
@@ -292,24 +328,18 @@ veloraRouter.post(
       res.status(400).json({ error: 'UOM, PACKING, and non-negative QTY are required.' });
       return;
     }
-    const existingRes = await query(
-      `SELECT * FROM ${packingTable} WHERE LOWER(TRIM(uom)) = LOWER($1) AND LOWER(TRIM(packing)) = LOWER($2) AND qty = $3 LIMIT 1`,
-      [uom, packing, qty]
-    );
-    if (existingRes.rows[0]) {
-      res.json(existingRes.rows[0]);
-      return;
-    }
-    const id = `pm-${crypto.randomUUID().slice(0, 8)}`;
-    const countRes = await query<{ max_sort: number }>(`SELECT COALESCE(MAX(sort_order), 0)::int AS max_sort FROM ${packingTable}`);
-    const nextSort = Number(countRes.rows[0]?.max_sort || 0) + 1;
-    const code = `PM-${String(nextSort).padStart(2, '0')}`;
-    const insRes = await query(
-      `INSERT INTO ${packingTable} (id, code, uom, packing, qty, sort_order, status)
-       VALUES ($1, $2, $3, $4, $5, $6, 'Active') RETURNING *`,
-      [id, code, uom, packing, qty, nextSort]
-    );
-    res.status(201).json(insRes.rows[0]);
+    const saved = await createPackingMasterEntry({ uom, packing, qty });
+    await writeAuditLog({
+      userId: req.user!.id,
+      username: req.user!.username,
+      action: 'CREATE',
+      moduleCode: 'VELORA_TAX_INVOICE',
+      recordId: saved.id,
+      newValue: saved,
+      ipAddress: req.ip,
+      requestId: req.requestId,
+    });
+    res.status(201).json(saved);
   })
 );
 
@@ -319,9 +349,10 @@ veloraRouter.post(
 veloraRouter.get(
   '/allocations',
   requirePermission('VELORA_ALLOCATION', 'view'),
-  asyncHandler(async (_req, res) => {
+  asyncHandler(async (req: VeloraRequest, res) => {
+    const cIds = getAllowedCompanyIds(req);
     const [rowsRes, nextNo] = await Promise.all([
-      query(`SELECT * FROM sales_allocations WHERE COALESCE(is_deleted, 0) = 0 ORDER BY allocation_no ASC`),
+      query(`SELECT * FROM sales_allocations WHERE company_id = ANY($1::text[]) AND COALESCE(is_deleted, 0) = 0 ORDER BY allocation_no ASC`, [cIds]),
       nextSeqCode('sales_allocations', 'allocation_no', 'G/26-27/', 5),
     ]);
     res.json({ rows: rowsRes.rows, nextNo });
@@ -333,6 +364,8 @@ veloraRouter.post(
   requirePermission('VELORA_ALLOCATION', 'add'),
   asyncHandler(async (req: VeloraRequest, res) => {
     const b = req.body || {};
+    const companyId = getWriteCompanyId(req);
+    const millId = getWriteMillId(req);
     const allocationNo = String(b.allocation_no || '').trim() || (await nextSeqCode('sales_allocations', 'allocation_no', 'G/26-27/', 5));
     const id = `alloc-${crypto.randomUUID().slice(0, 8)}`;
 
@@ -347,8 +380,8 @@ veloraRouter.post(
       RETURNING *`,
       [
         id,
-        COMPANY_ID,
-        MILL_ID,
+        companyId,
+        millId,
         allocationNo,
         String(b.allocation_date || new Date().toISOString().slice(0, 10)),
         String(b.sale_type || 'Local'),
@@ -391,6 +424,7 @@ veloraRouter.post(
       moduleCode: 'VELORA_ALLOCATION',
       recordId: id,
       documentNumber: allocationNo,
+      companyId,
       requestId: req.requestId,
     });
     res.status(201).json(insRes.rows[0]);
@@ -401,8 +435,9 @@ veloraRouter.put(
   '/allocations/:id',
   requirePermission('VELORA_ALLOCATION', 'edit'),
   asyncHandler(async (req: VeloraRequest, res) => {
+    const cIds = getAllowedCompanyIds(req);
     const b = req.body || {};
-    const updRes = await query(
+    const updRes = await query<Record<string, unknown>>(
       `UPDATE sales_allocations SET
         allocation_date = $1, sale_type = $2, broker_id = $3, broker_name = $4, customer_id = $5, buyer_name = $6,
         product_id = $7, buyer_quality = $8, packing_not_decided = $9, packing_code = $10, packing_name = $11,
@@ -410,7 +445,7 @@ veloraRouter.put(
         manual_entry = $17, converted_qty = $18, converted_uom = $19, weight_mt = $20, basic_price = $21, basic_price_uom = $22,
         actual_price = $23, per_100_uom = $24, rate_per_mt = $25, remarks = $26, due_date = $27, delete_reason = $28,
         authorised_by_ho = $29, updated_at = CURRENT_TIMESTAMP
-       WHERE id = $30
+       WHERE id = $30 AND company_id = ANY($31::text[]) AND COALESCE(is_deleted, 0) = 0
        RETURNING *`,
       [
         String(b.allocation_date || new Date().toISOString().slice(0, 10)),
@@ -443,13 +478,26 @@ veloraRouter.put(
         b.delete_reason || null,
         b.authorised_by_ho ? 1 : 0,
         req.params.id,
+        cIds,
       ]
     );
     if (!updRes.rowCount) {
-      res.status(404).json({ error: 'Sales Allocation not found.' });
+      res.status(404).json({ error: 'Sales Allocation not found in your authorised scope.' });
       return;
     }
-    res.json(updRes.rows[0]);
+    const updated = updRes.rows[0];
+    await writeAuditLog({
+      userId: req.user!.id,
+      username: req.user!.username,
+      action: 'UPDATE',
+      moduleCode: 'VELORA_ALLOCATION',
+      recordId: req.params.id,
+      documentNumber: updated?.allocation_no ? String(updated.allocation_no) : undefined,
+      companyId: updated?.company_id ? String(updated.company_id) : undefined,
+      ipAddress: req.ip,
+      requestId: req.requestId,
+    });
+    res.json(updated);
   })
 );
 
@@ -457,15 +505,30 @@ veloraRouter.delete(
   '/allocations/:id',
   requirePermission('VELORA_ALLOCATION', 'delete'),
   asyncHandler(async (req: VeloraRequest, res) => {
-    const reason = String((req.body && req.body.delete_reason) || 'Deleted via Sales Allocation Entry');
-    const delRes = await query(
-      `UPDATE sales_allocations SET is_deleted = 1, delete_reason = $1, status = 'Deleted', updated_at = CURRENT_TIMESTAMP WHERE id = $2`,
-      [reason, req.params.id]
+    const cIds = getAllowedCompanyIds(req);
+    const reason = String((req.body && req.body.delete_reason) || 'Deleted via Sales Allocation Entry').slice(0, 200);
+    const delRes = await query<{ id: string; allocation_no: string; company_id: string }>(
+      `UPDATE sales_allocations SET is_deleted = 1, delete_reason = $1, status = 'Deleted', updated_at = CURRENT_TIMESTAMP
+       WHERE id = $2 AND company_id = ANY($3::text[]) AND COALESCE(is_deleted, 0) = 0
+       RETURNING id, allocation_no, company_id`,
+      [reason, req.params.id, cIds]
     );
     if (!delRes.rowCount) {
-      res.status(404).json({ error: 'Sales Allocation not found.' });
+      res.status(404).json({ error: 'Sales Allocation not found in your authorised scope.' });
       return;
     }
+    await writeAuditLog({
+      userId: req.user!.id,
+      username: req.user!.username,
+      action: 'DELETE',
+      moduleCode: 'VELORA_ALLOCATION',
+      recordId: req.params.id,
+      documentNumber: delRes.rows[0]?.allocation_no,
+      companyId: delRes.rows[0]?.company_id,
+      reason,
+      ipAddress: req.ip,
+      requestId: req.requestId,
+    });
     res.json({ ok: true });
   })
 );
@@ -476,7 +539,8 @@ veloraRouter.delete(
 veloraRouter.get(
   '/contracts',
   requirePermission('VELORA_CONTRACT', 'view'),
-  asyncHandler(async (_req, res) => {
+  asyncHandler(async (req: VeloraRequest, res) => {
+    const cIds = getAllowedCompanyIds(req);
     const [rowsRes, qualityMap, nextNo] = await Promise.all([
       query<Record<string, unknown>>(
         `SELECT c.*, cust.name AS party_name, brk.name AS broker_name, prod.name AS product_name
@@ -484,8 +548,9 @@ veloraRouter.get(
          LEFT JOIN customers cust ON cust.id = c.customer_id
          LEFT JOIN brokers brk ON brk.id = c.broker_id
          LEFT JOIN products prod ON prod.id = c.product_id
-         WHERE COALESCE(c.is_deleted, 0) = 0
-         ORDER BY c.contract_date ASC, c.document_number ASC`
+         WHERE c.company_id = ANY($1::text[]) AND COALESCE(c.is_deleted, 0) = 0
+         ORDER BY c.contract_date ASC, c.document_number ASC`,
+        [cIds]
       ),
       buildQualityLookupMap(),
       nextSeqCode('sales_contracts', 'document_number', 'C/26-27/', 5),
@@ -506,15 +571,18 @@ veloraRouter.post(
   requirePermission('VELORA_CONTRACT', 'add'),
   asyncHandler(async (req: VeloraRequest, res) => {
     const b = req.body || {};
+    const cIds = getAllowedCompanyIds(req);
+    const companyId = getWriteCompanyId(req);
+    const millId = getWriteMillId(req);
     const docNo = String(b.document_number || '').trim() || (await nextSeqCode('sales_contracts', 'document_number', 'C/26-27/', 5));
     const id = `con-${crypto.randomUUID().slice(0, 8)}`;
 
     const custRes = b.customer_id
-      ? await query<{ id: string }>(`SELECT id FROM customers WHERE id = $1`, [String(b.customer_id)])
-      : await query<{ id: string }>(`SELECT id FROM customers LIMIT 1`);
+      ? await query<{ id: string }>(`SELECT id FROM customers WHERE id = $1 AND company_id = ANY($2::text[])`, [String(b.customer_id), cIds])
+      : await query<{ id: string }>(`SELECT id FROM customers WHERE company_id = ANY($1::text[]) LIMIT 1`, [cIds]);
     const customerRow = custRes.rows[0];
     if (!customerRow) {
-      res.status(400).json({ error: 'Please create or select a Customer before saving a Sales Contract.' });
+      res.status(400).json({ error: 'Please create or select an authorised Customer before saving a Sales Contract.' });
       return;
     }
 
@@ -547,8 +615,8 @@ veloraRouter.post(
       RETURNING *`,
       [
         id,
-        COMPANY_ID,
-        MILL_ID,
+        companyId,
+        millId,
         FY_ID,
         docNo,
         b.party_contract_no || docNo,
@@ -595,6 +663,7 @@ veloraRouter.post(
       moduleCode: 'VELORA_CONTRACT',
       recordId: id,
       documentNumber: docNo,
+      companyId,
       requestId: req.requestId,
     });
     res.status(201).json(insRes.rows[0]);
@@ -605,13 +674,14 @@ veloraRouter.put(
   '/contracts/:id',
   requirePermission('VELORA_CONTRACT', 'edit'),
   asyncHandler(async (req: VeloraRequest, res) => {
+    const cIds = getAllowedCompanyIds(req);
     const b = req.body || {};
     const qtyMt = Number(b.net_contract_qty_mt ?? b.cont_weight_mt ?? b.original_qty_mt) || 0;
     const rateMt = Number(b.rate_per_mt_actual ?? b.rate_per_mt ?? b.cont_rate) || 0;
     const saleType = String(b.contract_type || 'Local');
     const mappedType = saleType === 'Local' ? 'Domestic' : ['Domestic', 'Export', 'Government'].includes(saleType) ? saleType : 'Domestic';
 
-    const updRes = await query(
+    const updRes = await query<Record<string, unknown>>(
       `UPDATE sales_contracts SET
         contract_date = $1, customer_id = COALESCE($2, customer_id), broker_id = $3, contract_type = $4,
         product_id = COALESCE($5, product_id), original_qty_mt = $6, net_contract_qty_mt = $7,
@@ -620,7 +690,7 @@ veloraRouter.put(
         allocation_qty = $15, allocation_uom = $16, meters = $17, basic_price = $18, basic_uom = $19, actual_rate = $20, actual_uom = $21,
         packing_code = $22, packing_name = $23, cont_weight_mt = $24, cont_rate = $25, rate_per_mt_actual = $26,
         delete_reason = $27, authorised_by_ho = $28, updated_at = CURRENT_TIMESTAMP
-       WHERE id = $29
+       WHERE id = $29 AND company_id = ANY($30::text[]) AND COALESCE(is_deleted, 0) = 0
        RETURNING *`,
       [
         String(b.contract_date || new Date().toISOString().slice(0, 10)),
@@ -652,13 +722,26 @@ veloraRouter.put(
         b.delete_reason || null,
         b.authorised_by_ho ? 1 : 0,
         req.params.id,
+        cIds,
       ]
     );
     if (!updRes.rowCount) {
-      res.status(404).json({ error: 'Sales Contract not found.' });
+      res.status(404).json({ error: 'Sales Contract not found in your authorised scope.' });
       return;
     }
-    res.json(updRes.rows[0]);
+    const updated = updRes.rows[0];
+    await writeAuditLog({
+      userId: req.user!.id,
+      username: req.user!.username,
+      action: 'UPDATE',
+      moduleCode: 'VELORA_CONTRACT',
+      recordId: req.params.id,
+      documentNumber: updated?.document_number ? String(updated.document_number) : undefined,
+      companyId: updated?.company_id ? String(updated.company_id) : undefined,
+      ipAddress: req.ip,
+      requestId: req.requestId,
+    });
+    res.json(updated);
   })
 );
 
@@ -666,15 +749,30 @@ veloraRouter.delete(
   '/contracts/:id',
   requirePermission('VELORA_CONTRACT', 'delete'),
   asyncHandler(async (req: VeloraRequest, res) => {
-    const reason = String((req.body && req.body.delete_reason) || 'Deleted via Sales Contract Entry');
-    const delRes = await query(
-      `UPDATE sales_contracts SET is_deleted = 1, delete_reason = $1, status = 'Cancelled', updated_at = CURRENT_TIMESTAMP WHERE id = $2`,
-      [reason, req.params.id]
+    const cIds = getAllowedCompanyIds(req);
+    const reason = String((req.body && req.body.delete_reason) || 'Deleted via Sales Contract Entry').slice(0, 200);
+    const delRes = await query<{ id: string; document_number: string; company_id: string }>(
+      `UPDATE sales_contracts SET is_deleted = 1, delete_reason = $1, status = 'Cancelled', updated_at = CURRENT_TIMESTAMP
+       WHERE id = $2 AND company_id = ANY($3::text[]) AND COALESCE(is_deleted, 0) = 0
+       RETURNING id, document_number, company_id`,
+      [reason, req.params.id, cIds]
     );
     if (!delRes.rowCount) {
-      res.status(404).json({ error: 'Sales Contract not found.' });
+      res.status(404).json({ error: 'Sales Contract not found in your authorised scope.' });
       return;
     }
+    await writeAuditLog({
+      userId: req.user!.id,
+      username: req.user!.username,
+      action: 'DELETE',
+      moduleCode: 'VELORA_CONTRACT',
+      recordId: req.params.id,
+      documentNumber: delRes.rows[0]?.document_number,
+      companyId: delRes.rows[0]?.company_id,
+      reason,
+      ipAddress: req.ip,
+      requestId: req.requestId,
+    });
     res.json({ ok: true });
   })
 );
@@ -784,9 +882,10 @@ veloraRouter.post(
 veloraRouter.get(
   '/proformas',
   requirePermission('VELORA_PROFORMA', 'view'),
-  asyncHandler(async (_req, res) => {
+  asyncHandler(async (req: VeloraRequest, res) => {
+    const cIds = getAllowedCompanyIds(req);
     const [rowsRes, nextNo] = await Promise.all([
-      query(`SELECT * FROM proforma_invoices WHERE COALESCE(is_deleted, 0) = 0 ORDER BY prof_inv_no ASC`),
+      query(`SELECT * FROM proforma_invoices WHERE company_id = ANY($1::text[]) AND COALESCE(is_deleted, 0) = 0 ORDER BY prof_inv_no ASC`, [cIds]),
       nextSeqCode('proforma_invoices', 'prof_inv_no', 'H/26-27/', 5),
     ]);
     res.json({ rows: rowsRes.rows, nextNo });
@@ -798,6 +897,8 @@ veloraRouter.post(
   requirePermission('VELORA_PROFORMA', 'add'),
   asyncHandler(async (req: VeloraRequest, res) => {
     const b = req.body || {};
+    const companyId = getWriteCompanyId(req);
+    const millId = getWriteMillId(req);
     const profNo = String(b.prof_inv_no || '').trim() || (await nextSeqCode('proforma_invoices', 'prof_inv_no', 'H/26-27/', 5));
     const id = `prof-${crypto.randomUUID().slice(0, 8)}`;
 
@@ -816,8 +917,8 @@ veloraRouter.post(
       RETURNING *`,
       [
         id,
-        COMPANY_ID,
-        MILL_ID,
+        companyId,
+        millId,
         profNo,
         String(b.prof_inv_date || new Date().toISOString().slice(0, 10)),
         String(b.sale_type || 'Local'),
@@ -884,6 +985,7 @@ veloraRouter.post(
       moduleCode: 'VELORA_PROFORMA',
       recordId: id,
       documentNumber: profNo,
+      companyId,
       requestId: req.requestId,
     });
     res.status(201).json(insRes.rows[0]);
@@ -894,8 +996,9 @@ veloraRouter.put(
   '/proformas/:id',
   requirePermission('VELORA_PROFORMA', 'edit'),
   asyncHandler(async (req: VeloraRequest, res) => {
+    const cIds = getAllowedCompanyIds(req);
     const b = req.body || {};
-    const updRes = await query(
+    const updRes = await query<Record<string, unknown>>(
       `UPDATE proforma_invoices SET
         prof_inv_date = $1, sale_type = $2, sdo_no = $3, pdo_no = $4, pdo_date = $5,
         our_contract_no = $6, contract_date = $7, allocation_no = $8, allocation_date = $9,
@@ -906,7 +1009,7 @@ veloraRouter.put(
         gst_percent = $35, cgst_rate = $36, cgst_amount = $37, sgst_rate = $38, sgst_amount = $39, igst_rate = $40, igst_amount = $41,
         additional_tax = $42, lorry_hire = $43, fob_value = $44, bank_charges = $45, discount = $46, net_amount = $47,
         manual_do = $48, remarks = $49, delete_reason = $50, authorised_by_ho = $51, details = COALESCE($52, details), updated_at = CURRENT_TIMESTAMP
-       WHERE id = $53
+       WHERE id = $53 AND company_id = ANY($54::text[]) AND COALESCE(is_deleted, 0) = 0
        RETURNING *`,
       [
         String(b.prof_inv_date || new Date().toISOString().slice(0, 10)),
@@ -962,13 +1065,26 @@ veloraRouter.put(
         b.authorised_by_ho ? 1 : 0,
         b.details === undefined ? null : JSON.stringify(readProformaDetails(b.details)),
         req.params.id,
+        cIds,
       ]
     );
     if (!updRes.rowCount) {
-      res.status(404).json({ error: 'Proforma Invoice not found.' });
+      res.status(404).json({ error: 'Proforma Invoice not found in your authorised scope.' });
       return;
     }
-    res.json(updRes.rows[0]);
+    const updated = updRes.rows[0];
+    await writeAuditLog({
+      userId: req.user!.id,
+      username: req.user!.username,
+      action: 'UPDATE',
+      moduleCode: 'VELORA_PROFORMA',
+      recordId: req.params.id,
+      documentNumber: updated?.prof_inv_no ? String(updated.prof_inv_no) : undefined,
+      companyId: updated?.company_id ? String(updated.company_id) : undefined,
+      ipAddress: req.ip,
+      requestId: req.requestId,
+    });
+    res.json(updated);
   })
 );
 
@@ -976,15 +1092,30 @@ veloraRouter.delete(
   '/proformas/:id',
   requirePermission('VELORA_PROFORMA', 'delete'),
   asyncHandler(async (req: VeloraRequest, res) => {
-    const reason = String((req.body && req.body.delete_reason) || 'Deleted via Proforma Invoice');
-    const delRes = await query(
-      `UPDATE proforma_invoices SET is_deleted = 1, delete_reason = $1, status = 'Deleted', updated_at = CURRENT_TIMESTAMP WHERE id = $2`,
-      [reason, req.params.id]
+    const cIds = getAllowedCompanyIds(req);
+    const reason = String((req.body && req.body.delete_reason) || 'Deleted via Proforma Invoice').slice(0, 200);
+    const delRes = await query<{ id: string; prof_inv_no: string; company_id: string }>(
+      `UPDATE proforma_invoices SET is_deleted = 1, delete_reason = $1, status = 'Deleted', updated_at = CURRENT_TIMESTAMP
+       WHERE id = $2 AND company_id = ANY($3::text[]) AND COALESCE(is_deleted, 0) = 0
+       RETURNING id, prof_inv_no, company_id`,
+      [reason, req.params.id, cIds]
     );
     if (!delRes.rowCount) {
-      res.status(404).json({ error: 'Proforma Invoice not found.' });
+      res.status(404).json({ error: 'Proforma Invoice not found in your authorised scope.' });
       return;
     }
+    await writeAuditLog({
+      userId: req.user!.id,
+      username: req.user!.username,
+      action: 'DELETE',
+      moduleCode: 'VELORA_PROFORMA',
+      recordId: req.params.id,
+      documentNumber: delRes.rows[0]?.prof_inv_no,
+      companyId: delRes.rows[0]?.company_id,
+      reason,
+      ipAddress: req.ip,
+      requestId: req.requestId,
+    });
     res.json({ ok: true });
   })
 );
@@ -995,7 +1126,8 @@ veloraRouter.delete(
 veloraRouter.get(
   '/tax-invoices',
   requirePermission('VELORA_TAX_INVOICE', 'view'),
-  asyncHandler(async (_req, res) => {
+  asyncHandler(async (req: VeloraRequest, res) => {
+    const cIds = getAllowedCompanyIds(req);
     const [rowsRes, qualityMap, lastTransportRes, nextLocalNo, nextGovernmentNo, nextExportNo] = await Promise.all([
       query<Record<string, unknown>>(
         `SELECT si.*,
@@ -1006,18 +1138,21 @@ veloraRouter.get(
          FROM sales_invoices si
          LEFT JOIN customers cust ON cust.id = si.customer_id
          LEFT JOIN products prod ON prod.id = si.product_id
-         WHERE COALESCE(si.is_deleted, 0) = 0
-         ORDER BY si.invoice_date ASC, si.document_number ASC`
+         WHERE si.company_id = ANY($1::text[]) AND COALESCE(si.is_deleted, 0) = 0
+         ORDER BY si.invoice_date ASC, si.document_number ASC`,
+        [cIds]
       ),
       buildQualityLookupMap(),
       query<Record<string, string | null>>(
         `SELECT transporter_name, transporter_address, transporter_gstin, transport_mode, vehicle_no, destination, shipping_pin, distance_km
          FROM sales_invoices
-         WHERE COALESCE(is_deleted, 0) = 0
+         WHERE company_id = ANY($1::text[])
+           AND COALESCE(is_deleted, 0) = 0
            AND (NULLIF(TRIM(COALESCE(transporter_name, '')), '') IS NOT NULL
                 OR NULLIF(TRIM(COALESCE(transporter_address, '')), '') IS NOT NULL)
          ORDER BY COALESCE(last_mod_date, created_at) DESC, id DESC
-         LIMIT 1`
+         LIMIT 1`,
+        [cIds]
       ),
       nextSeqCode('sales_invoices', 'document_number', 'GH/26-27/', 4),
       nextSeqCode('sales_invoices', 'document_number', 'JC/26-27/', 4),
@@ -1055,42 +1190,9 @@ veloraRouter.get(
   })
 );
 
-async function syncSavedPackingMaster(
-  client: pg.PoolClient,
-  rawUom: string | undefined,
-  rawPacking: string | undefined,
-  qty: number
-): Promise<void> {
-  const packingTable = resolveQuotedTable('Packing_Master');
-  const packing = String(rawPacking || '').trim();
-  if (!packing || !Number.isFinite(qty) || qty <= 0) return;
-  const u = String(rawUom || '').trim();
-  const uomShort = u.toLowerCase().startsWith('met')
-    ? 'Mtr'
-    : u.toLowerCase().startsWith('pie') || u.toLowerCase() === 'pcs'
-    ? 'Pcs'
-    : u.toLowerCase().startsWith('yar')
-    ? 'Yds'
-    : u || 'Mtr';
-
-  const existsRes = await client.query<{ id: string }>(
-    `SELECT id FROM ${packingTable} WHERE LOWER(TRIM(packing)) = LOWER($1) AND qty = $2 LIMIT 1`,
-    [packing, qty]
-  );
-  if (existsRes.rows[0]) return;
-
-  const countRes = await client.query<{ max_sort: number }>(
-    `SELECT COALESCE(MAX(sort_order), 0)::int AS max_sort FROM ${packingTable}`
-  );
-  const nextSort = Number(countRes.rows[0]?.max_sort || 0) + 1;
-  await client.query(
-    `INSERT INTO ${packingTable} (id, code, uom, packing, qty, sort_order, status) VALUES ($1, $2, $3, $4, $5, $6, 'Active')`,
-    [`pm-${crypto.randomUUID().slice(0, 8)}`, `PM-${String(nextSort).padStart(2, '0')}`, uomShort, packing, qty, nextSort]
-  );
-}
-
 async function syncSavedTransporter(
   client: pg.PoolClient,
+  companyId: string,
   dispatch: Record<string, string | undefined>
 ): Promise<void> {
   const name = String(dispatch.transporter_name || '').trim();
@@ -1100,7 +1202,7 @@ async function syncSavedTransporter(
 
   const existingRes = await client.query<{ id: string; address: string | null; gstin: string | null }>(
     `SELECT id, address, gstin FROM transporters WHERE company_id = $1 AND LOWER(TRIM(name)) = LOWER($2) LIMIT 1`,
-    [COMPANY_ID, name]
+    [companyId, name]
   );
   const existing = existingRes.rows[0];
 
@@ -1128,7 +1230,7 @@ async function syncSavedTransporter(
   await client.query(
     `INSERT INTO transporters (id, company_id, code, name, gstin, address, status, created_at)
      VALUES ($1, $2, $3, $4, $5, $6, 'Active', CURRENT_TIMESTAMP)`,
-    [id, COMPANY_ID, nextCode, name, gstin || null, address || null]
+    [id, companyId, nextCode, name, gstin || null, address || null]
   );
 }
 
@@ -1320,6 +1422,9 @@ veloraRouter.post(
   requirePermission('VELORA_TAX_INVOICE', 'add'),
   asyncHandler(async (req: VeloraRequest, res) => {
     const b = (req.body || {}) as Record<string, unknown>;
+    const cIds = getAllowedCompanyIds(req);
+    const companyId = getWriteCompanyId(req);
+    const millId = getWriteMillId(req);
     const dispatch = readInvoiceDispatchDetails(b.dispatch_details);
     const rawSaleType = String(b.sale_channel || 'Local');
     const saleChannel = rawSaleType === 'Local' ? 'Domestic' : ['Domestic', 'Export', 'Government'].includes(rawSaleType) ? rawSaleType : 'Domestic';
@@ -1336,19 +1441,19 @@ veloraRouter.post(
 
     const customerId =
       (b.customer_id as string) ||
-      (await query<{ id: string }>(`SELECT id FROM customers LIMIT 1`)).rows[0]?.id;
+      (await query<{ id: string }>(`SELECT id FROM customers WHERE company_id = ANY($1::text[]) LIMIT 1`, [cIds])).rows[0]?.id;
     if (!customerId) {
       res.status(400).json({ error: 'Please select a Customer (F11) or add a Customer in Customer Master before creating a Tax Invoice.' });
       return;
     }
 
     const custRes = await query<{ id: string; name: string; gst_state_code: string | null; rate_basis: string | null }>(
-      `SELECT id, name, gst_state_code, rate_basis FROM customers WHERE id = $1`,
-      [customerId]
+      `SELECT id, name, gst_state_code, rate_basis FROM customers WHERE id = $1 AND company_id = ANY($2::text[])`,
+      [customerId, cIds]
     );
     const custRow = custRes.rows[0];
     if (!custRow) {
-      res.status(400).json({ error: 'Selected Customer was not found in Customer Master.' });
+      res.status(400).json({ error: 'Selected Customer was not found in your authorised Customer Master.' });
       return;
     }
 
@@ -1434,7 +1539,7 @@ veloraRouter.post(
     ];
 
     const staticVals: SqlParam[] = [
-      id, COMPANY_ID, MILL_ID, FY_ID, docNo, invDate, invDate, saleChannel,
+      id, companyId, millId, FY_ID, docNo, invDate, invDate, saleChannel,
       customerId, productId, String(b.hsn_code || resolvedQuality.hsn_code || '63051040'), netWt, Number(b.rate_value) || 0,
       saleChannel === 'Export' ? 'USD' : 'INR', Number(b.conversion_rate) || 1,
       matVal, discountAmt, taxable, cgst, sgst, igst, totalInv, totalInv, 'Posted', req.user!.username,
@@ -1470,7 +1575,7 @@ veloraRouter.post(
         [totalInv, totalInv, customerId]
       );
 
-      await syncSavedTransporter(tx, dispatch);
+      await syncSavedTransporter(tx, companyId, dispatch);
       await syncSavedPackingMaster(tx, validated.packingUnit, optStr(b.packing_name) ?? undefined, validated.packingQty);
       return insRes.rows[0];
     });
@@ -1482,6 +1587,7 @@ veloraRouter.post(
       moduleCode: 'VELORA_TAX_INVOICE',
       recordId: id,
       documentNumber: docNo,
+      companyId,
       requestId: req.requestId,
     });
     res.status(201).json(created);
@@ -1492,8 +1598,11 @@ veloraRouter.put(
   '/tax-invoices/:id',
   requirePermission('VELORA_TAX_INVOICE', 'edit'),
   asyncHandler(async (req: VeloraRequest, res) => {
+    const cIds = getAllowedCompanyIds(req);
     const existingRes = await query<{
       id: string;
+      company_id: string;
+      document_number: string;
       sale_channel: string;
       customer_id: string;
       party_name: string | null;
@@ -1503,13 +1612,22 @@ veloraRouter.put(
       quantity_unit: string | null;
       rate_basis: string | null;
       rate_uom: string | null;
+      total_invoice_inr: number | null;
+      paid_amount_inr: number | null;
+      status: string | null;
     }>(
-      `SELECT id, sale_channel, customer_id, party_name, allocation_no, packing_unit, unit_name, quantity_unit, rate_basis, rate_uom FROM sales_invoices WHERE id = $1`,
-      [req.params.id]
+      `SELECT id, company_id, document_number, sale_channel, customer_id, party_name, allocation_no, packing_unit, unit_name, quantity_unit, rate_basis, rate_uom, total_invoice_inr, paid_amount_inr, status
+       FROM sales_invoices
+       WHERE id = $1 AND company_id = ANY($2::text[]) AND COALESCE(is_deleted, 0) = 0`,
+      [req.params.id, cIds]
     );
     const existing = existingRes.rows[0];
     if (!existing) {
-      res.status(404).json({ error: 'Tax Invoice not found.' });
+      res.status(404).json({ error: 'Tax Invoice not found in your authorised scope.' });
+      return;
+    }
+    if (existing.status === 'Cancelled' || existing.status === 'Paid') {
+      res.status(400).json({ error: `Invoices with status "${existing.status}" cannot be modified.` });
       return;
     }
 
@@ -1525,11 +1643,16 @@ veloraRouter.put(
     }
 
     const targetCustomerId = (b.customer_id as string) || existing.customer_id;
-    const custRes = await query<{ name: string; rate_basis: string | null }>(
-      `SELECT name, rate_basis FROM customers WHERE id = $1`,
-      [targetCustomerId]
+    const custRes = await query<{ id: string; name: string; rate_basis: string | null }>(
+      `SELECT id, name, rate_basis FROM customers WHERE id = $1 AND company_id = ANY($2::text[])`,
+      [targetCustomerId, cIds]
     );
     const custRow = custRes.rows[0];
+    if (!custRow) {
+      res.status(400).json({ error: 'Selected Customer was not found in your authorised Customer Master.' });
+      return;
+    }
+
     const partyName =
       b.party_name !== undefined && String(b.party_name) !== ''
         ? String(b.party_name)
@@ -1592,6 +1715,8 @@ veloraRouter.put(
     const igst = Number(b.igst_inr) || 0;
     const tcs = Number(b.tcs_amount) || 0;
     const totalInv = Number(b.total_invoice_inr) || roundDecimal(taxable + cgst + sgst + igst + tcs, 2);
+    const prevTotalInv = Number(existing.total_invoice_inr || 0);
+    const nextOutstanding = roundDecimal(Math.max(0, totalInv - Number(existing.paid_amount_inr || 0)), 2);
 
     const assignments: Array<[string, SqlParam]> = [
       ['sale_channel', saleChannel],
@@ -1661,6 +1786,7 @@ veloraRouter.put(
       ['igst_inr', igst],
       ['tcs_amount', tcs],
       ['total_invoice_inr', totalInv],
+      ['outstanding_inr', nextOutstanding],
       ['last_mod_date', `${invDate} ${new Date().toTimeString().slice(0, 5)}`],
     ];
 
@@ -1674,15 +1800,61 @@ veloraRouter.put(
     }
 
     const setClause = assignments.map(([col], i) => `${col} = $${i + 1}`).join(', ');
-    const vals: SqlParam[] = [...assignments.map(([, v]) => v), req.params.id];
+    const vals: SqlParam[] = [...assignments.map(([, v]) => v), req.params.id, cIds];
 
     const updated = await runInTransaction(async (tx) => {
-      const updRes = await tx.query(`UPDATE sales_invoices SET ${setClause} WHERE id = $${vals.length} RETURNING *`, vals);
+      const updRes = await tx.query(
+        `UPDATE sales_invoices SET ${setClause} WHERE id = $${vals.length - 1} AND company_id = ANY($${vals.length}::text[]) RETURNING *`,
+        vals
+      );
+      if (targetCustomerId !== existing.customer_id) {
+        if (prevTotalInv > 0) {
+          await tx.query(
+            `UPDATE customers
+             SET cumulative_sale_inr = GREATEST(0, COALESCE(cumulative_sale_inr, 0) - $1),
+                 is_above_50l = CASE WHEN GREATEST(0, COALESCE(cumulative_sale_inr, 0) - $1) >= 5000000 THEN 1 ELSE 0 END
+             WHERE id = $2`,
+            [prevTotalInv, existing.customer_id]
+          );
+        }
+        await tx.query(
+          `UPDATE customers
+           SET cumulative_sale_inr = COALESCE(cumulative_sale_inr, 0) + $1,
+               is_above_50l = CASE WHEN (COALESCE(cumulative_sale_inr, 0) + $1) >= 5000000 THEN 1 ELSE is_above_50l END
+           WHERE id = $2`,
+          [totalInv, targetCustomerId]
+        );
+      } else {
+        const delta = roundDecimal(totalInv - prevTotalInv, 2);
+        if (delta !== 0) {
+          await tx.query(
+            `UPDATE customers
+             SET cumulative_sale_inr = GREATEST(0, COALESCE(cumulative_sale_inr, 0) + $1),
+                 is_above_50l = CASE WHEN GREATEST(0, COALESCE(cumulative_sale_inr, 0) + $1) >= 5000000 THEN 1 ELSE 0 END
+             WHERE id = $2`,
+            [delta, targetCustomerId]
+          );
+        }
+      }
       if (b.dispatch_details !== undefined) {
-        await syncSavedTransporter(tx, dispatch);
+        await syncSavedTransporter(tx, existing.company_id || COMPANY_ID, dispatch);
       }
       await syncSavedPackingMaster(tx, validated.packingUnit, optStr(b.packing_name) ?? undefined, validated.packingQty);
       return updRes.rows[0];
+    });
+
+    await writeAuditLog({
+      userId: req.user!.id,
+      username: req.user!.username,
+      action: 'UPDATE',
+      moduleCode: 'VELORA_TAX_INVOICE',
+      recordId: req.params.id,
+      documentNumber: existing.document_number,
+      companyId: existing.company_id,
+      previousValue: { total_invoice_inr: prevTotalInv, customer_id: existing.customer_id },
+      newValue: { total_invoice_inr: totalInv, customer_id: targetCustomerId },
+      ipAddress: req.ip,
+      requestId: req.requestId,
     });
 
     res.json(updated);
@@ -1693,21 +1865,35 @@ veloraRouter.delete(
   '/tax-invoices/:id',
   requirePermission('VELORA_TAX_INVOICE', 'delete'),
   asyncHandler(async (req: VeloraRequest, res) => {
-    const invRes = await query<{ id: string; document_number: string }>(
-      `SELECT id, document_number FROM sales_invoices WHERE id = $1 AND COALESCE(is_deleted, 0) = 0`,
-      [req.params.id]
+    const cIds = getAllowedCompanyIds(req);
+    const invRes = await query<{ id: string; company_id: string; document_number: string; customer_id: string; total_invoice_inr: number | null }>(
+      `SELECT id, company_id, document_number, customer_id, total_invoice_inr
+       FROM sales_invoices
+       WHERE id = $1 AND company_id = ANY($2::text[]) AND COALESCE(is_deleted, 0) = 0`,
+      [req.params.id, cIds]
     );
     const inv = invRes.rows[0];
     if (!inv) {
-      res.status(404).json({ error: 'Tax Invoice not found.' });
+      res.status(404).json({ error: 'Tax Invoice not found in your authorised scope.' });
       return;
     }
     const rawReason = String(req.body?.remarks || req.body?.delete_reason || '').trim();
     const reason = (rawReason || 'Deleted via Tax Invoice Entry').slice(0, 200);
-    await query(
-      `UPDATE sales_invoices SET is_deleted = 1, delete_reason = $1, status = 'Cancelled', last_mod_date = CURRENT_TIMESTAMP WHERE id = $2`,
-      [reason, req.params.id]
-    );
+    await runInTransaction(async (tx) => {
+      await tx.query(
+        `UPDATE sales_invoices SET is_deleted = 1, delete_reason = $1, status = 'Cancelled', last_mod_date = CURRENT_TIMESTAMP WHERE id = $2`,
+        [reason, req.params.id]
+      );
+      if (inv.customer_id && Number(inv.total_invoice_inr || 0) > 0) {
+        await tx.query(
+          `UPDATE customers
+           SET cumulative_sale_inr = GREATEST(0, COALESCE(cumulative_sale_inr, 0) - $1),
+               is_above_50l = CASE WHEN GREATEST(0, COALESCE(cumulative_sale_inr, 0) - $1) >= 5000000 THEN 1 ELSE 0 END
+           WHERE id = $2`,
+          [Number(inv.total_invoice_inr), inv.customer_id]
+        );
+      }
+    });
     await writeAuditLog({
       userId: req.user!.id,
       username: req.user!.username,
@@ -1715,7 +1901,9 @@ veloraRouter.delete(
       moduleCode: 'VELORA_TAX_INVOICE',
       recordId: req.params.id,
       documentNumber: inv.document_number,
+      companyId: inv.company_id,
       reason,
+      ipAddress: req.ip,
       requestId: req.requestId,
     });
     res.json({ ok: true });
@@ -1726,6 +1914,7 @@ veloraRouter.post(
   '/tax-invoices/:id/delete',
   requirePermission('VELORA_INV_DELETE', 'delete'),
   asyncHandler(async (req: VeloraRequest, res) => {
+    const cIds = getAllowedCompanyIds(req);
     const remarks = String(req.body?.remarks || '').trim();
     if (!remarks) {
       res.status(400).json({ error: 'Delete remarks (max 200 characters) are mandatory.' });
@@ -1735,18 +1924,32 @@ veloraRouter.post(
       res.status(400).json({ error: 'Remarks must not exceed 200 characters.' });
       return;
     }
-    const invRes = await query<{ document_number: string }>(`SELECT document_number FROM sales_invoices WHERE id = $1`, [
-      req.params.id,
-    ]);
+    const invRes = await query<{ id: string; company_id: string; document_number: string; customer_id: string; total_invoice_inr: number | null }>(
+      `SELECT id, company_id, document_number, customer_id, total_invoice_inr
+       FROM sales_invoices
+       WHERE id = $1 AND company_id = ANY($2::text[]) AND COALESCE(is_deleted, 0) = 0`,
+      [req.params.id, cIds]
+    );
     const inv = invRes.rows[0];
     if (!inv) {
-      res.status(404).json({ error: 'Tax Invoice not found.' });
+      res.status(404).json({ error: 'Tax Invoice not found in your authorised scope.' });
       return;
     }
-    await query(
-      `UPDATE sales_invoices SET is_deleted = 1, delete_reason = $1, status = 'Cancelled', last_mod_date = CURRENT_TIMESTAMP WHERE id = $2`,
-      [remarks, req.params.id]
-    );
+    await runInTransaction(async (tx) => {
+      await tx.query(
+        `UPDATE sales_invoices SET is_deleted = 1, delete_reason = $1, status = 'Cancelled', last_mod_date = CURRENT_TIMESTAMP WHERE id = $2`,
+        [remarks, req.params.id]
+      );
+      if (inv.customer_id && Number(inv.total_invoice_inr || 0) > 0) {
+        await tx.query(
+          `UPDATE customers
+           SET cumulative_sale_inr = GREATEST(0, COALESCE(cumulative_sale_inr, 0) - $1),
+               is_above_50l = CASE WHEN GREATEST(0, COALESCE(cumulative_sale_inr, 0) - $1) >= 5000000 THEN 1 ELSE 0 END
+           WHERE id = $2`,
+          [Number(inv.total_invoice_inr), inv.customer_id]
+        );
+      }
+    });
     await writeAuditLog({
       userId: req.user!.id,
       username: req.user!.username,
@@ -1754,7 +1957,9 @@ veloraRouter.post(
       moduleCode: 'VELORA_INV_DELETE',
       recordId: req.params.id,
       documentNumber: inv.document_number,
+      companyId: inv.company_id,
       reason: remarks,
+      ipAddress: req.ip,
       requestId: req.requestId,
     });
     res.json({ ok: true });
@@ -1765,13 +1970,15 @@ veloraRouter.post(
 veloraRouter.get(
   '/waybills',
   requirePermission('VELORA_WAYBILL', 'view'),
-  asyncHandler(async (req, res) => {
+  asyncHandler(async (req: VeloraRequest, res) => {
+    const cIds = getAllowedCompanyIds(req);
     const q = String(req.query.q || '').trim().toLowerCase();
     const rowsRes = await query<{ id: string; taxinvoice_no: string; taxinvoice_date: string; waybill_no: string | null }>(
       `SELECT id, document_number AS taxinvoice_no, invoice_date AS taxinvoice_date, waybill_no
        FROM sales_invoices
-       WHERE COALESCE(is_deleted, 0) = 0
-       ORDER BY invoice_date DESC, document_number ASC`
+       WHERE company_id = ANY($1::text[]) AND COALESCE(is_deleted, 0) = 0
+       ORDER BY invoice_date DESC, document_number ASC`,
+      [cIds]
     );
 
     const filtered = q
@@ -1785,18 +1992,21 @@ veloraRouter.post(
   '/waybills',
   requirePermission('VELORA_WAYBILL', 'edit'),
   asyncHandler(async (req: VeloraRequest, res) => {
+    const cIds = getAllowedCompanyIds(req);
     const taxInvNo = String(req.body?.taxinvoice_no || '').trim();
     const waybillNo = String(req.body?.waybill_no || '').trim();
     if (!taxInvNo || !/^\d{12}$/.test(waybillNo)) {
       res.status(400).json({ error: 'Enter a Tax Invoice No and a 12-digit e-Way Bill number.' });
       return;
     }
-    const result = await query(
-      `UPDATE sales_invoices SET waybill_no = $1, eway_bill_status = 'Recorded' WHERE document_number = $2 AND COALESCE(is_deleted, 0) = 0`,
-      [waybillNo, taxInvNo]
+    const result = await query<{ id: string; company_id: string }>(
+      `UPDATE sales_invoices SET waybill_no = $1, eway_bill_status = 'Recorded'
+       WHERE document_number = $2 AND company_id = ANY($3::text[]) AND COALESCE(is_deleted, 0) = 0
+       RETURNING id, company_id`,
+      [waybillNo, taxInvNo, cIds]
     );
     if (!result.rowCount) {
-      res.status(404).json({ error: `Tax Invoice "${taxInvNo}" not found.` });
+      res.status(404).json({ error: `Tax Invoice "${taxInvNo}" not found in your authorised scope.` });
       return;
     }
     await writeAuditLog({
@@ -1804,8 +2014,11 @@ veloraRouter.post(
       username: req.user!.username,
       action: 'UPDATE',
       moduleCode: 'VELORA_WAYBILL',
+      recordId: result.rows[0]?.id,
       documentNumber: taxInvNo,
+      companyId: result.rows[0]?.company_id,
       newValue: waybillNo,
+      ipAddress: req.ip,
       requestId: req.requestId,
     });
     res.json({ ok: true, taxinvoice_no: taxInvNo, waybill_no: waybillNo });
@@ -1818,14 +2031,16 @@ veloraRouter.post(
 veloraRouter.get(
   '/pcso-orders',
   requirePermission('VELORA_PCSO_ENTRY', 'view'),
-  asyncHandler(async (_req, res) => {
+  asyncHandler(async (req: VeloraRequest, res) => {
+    const cIds = getAllowedCompanyIds(req);
     const [rowsRes, qualityMap] = await Promise.all([
       query<Record<string, unknown>>(
         `SELECT g.*, p.name AS quality_name, p.code AS product_code
          FROM government_orders g
          LEFT JOIN products p ON p.id = g.product_id
-         WHERE COALESCE(g.is_deleted, 0) = 0
-         ORDER BY g.order_date DESC`
+         WHERE g.company_id = ANY($1::text[]) AND COALESCE(g.is_deleted, 0) = 0
+         ORDER BY g.order_date DESC`,
+        [cIds]
       ),
       buildQualityLookupMap(),
     ]);
@@ -1846,6 +2061,8 @@ veloraRouter.post(
   requirePermission('VELORA_PCSO_ENTRY', 'add'),
   asyncHandler(async (req: VeloraRequest, res) => {
     const b = req.body || {};
+    const companyId = getWriteCompanyId(req);
+    const millId = getWriteMillId(req);
     const pcsoNo = String(b.jco_indent_number || '').trim();
     if (!pcsoNo) {
       res.status(400).json({ error: 'PCSO No is required.' });
@@ -1876,8 +2093,8 @@ veloraRouter.post(
       RETURNING *`,
       [
         id,
-        COMPANY_ID,
-        MILL_ID,
+        companyId,
+        millId,
         docNo,
         pcsoNo,
         String(b.order_date || '2026-12-01').slice(0, 7),
@@ -1901,6 +2118,17 @@ veloraRouter.post(
         b.colour_code || null,
       ]
     );
+    await writeAuditLog({
+      userId: req.user!.id,
+      username: req.user!.username,
+      action: 'CREATE',
+      moduleCode: 'VELORA_PCSO_ENTRY',
+      recordId: id,
+      documentNumber: pcsoNo || docNo,
+      companyId,
+      ipAddress: req.ip,
+      requestId: req.requestId,
+    });
     res.status(201).json(insRes.rows[0]);
   })
 );
@@ -1909,17 +2137,18 @@ veloraRouter.put(
   '/pcso-orders/:id',
   requirePermission('VELORA_PCSO_ENTRY', 'edit'),
   asyncHandler(async (req: VeloraRequest, res) => {
+    const cIds = getAllowedCompanyIds(req);
     const b = req.body || {};
     const qtyBales = Number(b.allocated_bales ?? b.quantity) || 0;
     const qtyMt = roundDecimal((qtyBales * 290) / 1000, 2);
     const price = Number(b.rate_per_mt_inr ?? b.price) || 0;
 
-    const updRes = await query(
+    const updRes = await query<Record<string, unknown>>(
       `UPDATE government_orders SET
         jco_indent_number = $1, order_date = $2, allocated_bales = $3, ordered_qty_mt = $4, pending_qty_mt = $5,
         rate_per_mt_inr = $6, total_value_inr = $7, quality_type = $8, indentor = $9, jute_linkage = $10,
         agency_name = $11, delivery_mode = $12, delivery_deadline = $13, extension_date = $14, mill_name = $15, colour_code = $16
-       WHERE id = $17
+       WHERE id = $17 AND company_id = ANY($18::text[]) AND COALESCE(is_deleted, 0) = 0
        RETURNING *`,
       [
         String(b.jco_indent_number || ''),
@@ -1939,13 +2168,26 @@ veloraRouter.put(
         String(b.mill_name || 'BALLY JUTE COMPANY LTD.'),
         b.colour_code || null,
         req.params.id,
+        cIds,
       ]
     );
     if (!updRes.rowCount) {
-      res.status(404).json({ error: 'PCSO Order not found.' });
+      res.status(404).json({ error: 'PCSO Order not found in your authorised scope.' });
       return;
     }
-    res.json(updRes.rows[0]);
+    const updated = updRes.rows[0];
+    await writeAuditLog({
+      userId: req.user!.id,
+      username: req.user!.username,
+      action: 'UPDATE',
+      moduleCode: 'VELORA_PCSO_ENTRY',
+      recordId: req.params.id,
+      documentNumber: String(updated?.jco_indent_number || updated?.document_number || ''),
+      companyId: updated?.company_id ? String(updated.company_id) : undefined,
+      ipAddress: req.ip,
+      requestId: req.requestId,
+    });
+    res.json(updated);
   })
 );
 
@@ -1953,13 +2195,16 @@ veloraRouter.delete(
   '/pcso-orders/:id',
   requirePermission('VELORA_PCSO_ENTRY', 'delete'),
   asyncHandler(async (req: VeloraRequest, res) => {
-    const existingRes = await query<{ id: string; document_number: string; jco_indent_number: string }>(
-      `SELECT id, document_number, jco_indent_number FROM government_orders WHERE id = $1 AND COALESCE(is_deleted, 0) = 0`,
-      [req.params.id]
+    const cIds = getAllowedCompanyIds(req);
+    const existingRes = await query<{ id: string; company_id: string; document_number: string; jco_indent_number: string }>(
+      `SELECT id, company_id, document_number, jco_indent_number
+       FROM government_orders
+       WHERE id = $1 AND company_id = ANY($2::text[]) AND COALESCE(is_deleted, 0) = 0`,
+      [req.params.id, cIds]
     );
     const existing = existingRes.rows[0];
     if (!existing) {
-      res.status(404).json({ error: 'PCSO Order not found.' });
+      res.status(404).json({ error: 'PCSO Order not found in your authorised scope.' });
       return;
     }
     const reason = String(req.body?.delete_reason || 'Deleted via PCSO Order Entry').trim().slice(0, 200);
@@ -1974,7 +2219,9 @@ veloraRouter.delete(
       moduleCode: 'VELORA_PCSO_ENTRY',
       recordId: req.params.id,
       documentNumber: existing.jco_indent_number || existing.document_number,
+      companyId: existing.company_id,
       reason,
+      ipAddress: req.ip,
       requestId: req.requestId,
     });
     res.json({ ok: true });
@@ -1987,13 +2234,17 @@ veloraRouter.delete(
 veloraRouter.get(
   '/iw-entries',
   requirePermission('VELORA_IW_ENTRY', 'view'),
-  asyncHandler(async (req, res) => {
+  asyncHandler(async (req: VeloraRequest, res) => {
+    const cIds = getAllowedCompanyIds(req);
     const fromDate = String(req.query.fromDate || '').trim();
     const toDate = String(req.query.toDate || '').trim();
     const iwNo = String(req.query.iwNo || '').trim().toLowerCase();
     const invNo = String(req.query.invNo || '').trim().toLowerCase();
 
-    const rowsRes = await query<Record<string, unknown>>(`SELECT * FROM iw_entries ORDER BY inv_date DESC, inv_no ASC`);
+    const rowsRes = await query<Record<string, unknown>>(
+      `SELECT * FROM iw_entries WHERE company_id = ANY($1::text[]) ORDER BY inv_date DESC, inv_no ASC`,
+      [cIds]
+    );
     const filtered = rowsRes.rows.filter((r) => {
       const d = String(r.inv_date || '');
       if (fromDate && d < fromDate) return false;
@@ -2010,6 +2261,7 @@ veloraRouter.post(
   '/iw-entries/batch',
   requirePermission('VELORA_IW_ENTRY', 'edit'),
   asyncHandler(async (req: VeloraRequest, res) => {
+    const cIds = getAllowedCompanyIds(req);
     const rows = Array.isArray(req.body?.rows) ? (req.body.rows as Array<Record<string, unknown>>) : [];
     let updatedCount = 0;
     await runInTransaction(async (tx) => {
@@ -2019,7 +2271,7 @@ veloraRouter.post(
             iw_tax_inv1 = $1, iw_tax_date = $2, iw_value = $3,
             container_inv_no = $4, container_inv_date = $5, container_value = $6, cont_reverse = $7,
             updated_at = CURRENT_TIMESTAMP
-           WHERE id = $8`,
+           WHERE id = $8 AND company_id = ANY($9::text[])`,
           [
             String(r.iw_tax_inv1 || ''),
             String(r.iw_tax_date || ''),
@@ -2029,10 +2281,21 @@ veloraRouter.post(
             Number(r.container_value) || 0,
             Number(r.cont_reverse) || 0,
             String(r.id),
+            cIds,
           ]
         );
         updatedCount += upd.rowCount || 0;
       }
+    });
+    await writeAuditLog({
+      userId: req.user!.id,
+      username: req.user!.username,
+      action: 'BATCH_UPDATE',
+      moduleCode: 'VELORA_IW_ENTRY',
+      newValue: { updatedCount },
+      companyId: getWriteCompanyId(req),
+      ipAddress: req.ip,
+      requestId: req.requestId,
     });
     res.json({ ok: true, updated: updatedCount });
   })
@@ -2044,8 +2307,12 @@ veloraRouter.post(
 veloraRouter.get(
   '/freight-entries',
   requirePermission('VELORA_FREIGHT', 'view'),
-  asyncHandler(async (_req, res) => {
-    const rowsRes = await query<Record<string, unknown>>(`SELECT * FROM freight_entries ORDER BY created_at DESC`);
+  asyncHandler(async (req: VeloraRequest, res) => {
+    const cIds = getAllowedCompanyIds(req);
+    const rowsRes = await query<Record<string, unknown>>(
+      `SELECT * FROM freight_entries WHERE company_id = ANY($1::text[]) ORDER BY created_at DESC`,
+      [cIds]
+    );
     res.json({
       rows: rowsRes.rows.map((r) => ({ ...r, lines: JSON.parse(String(r.lines_json || '[]')) })),
     });
@@ -2057,8 +2324,19 @@ veloraRouter.post(
   requirePermission('VELORA_FREIGHT', 'add'),
   asyncHandler(async (req: VeloraRequest, res) => {
     const b = req.body || {};
-    const id = b.id || `frt-${crypto.randomUUID().slice(0, 8)}`;
+    const cIds = getAllowedCompanyIds(req);
+    const companyId = getWriteCompanyId(req);
+    const requestedId = b.id ? String(b.id) : '';
+    const id = requestedId || `frt-${crypto.randomUUID().slice(0, 8)}`;
     const lines = Array.isArray(b.lines) ? b.lines : [];
+
+    if (requestedId) {
+      const existing = await query<{ company_id: string }>(`SELECT company_id FROM freight_entries WHERE id = $1`, [requestedId]);
+      if (existing.rows[0] && !cIds.includes(String(existing.rows[0].company_id))) {
+        res.status(403).json({ error: 'Unauthorised company scope for Freight entry.' });
+        return;
+      }
+    }
 
     await query(
       `INSERT INTO freight_entries (
@@ -2078,7 +2356,7 @@ veloraRouter.post(
         updated_at = CURRENT_TIMESTAMP`,
       [
         id,
-        COMPANY_ID,
+        companyId,
         String(b.iw_no || ''),
         String(b.iw_tax_invoice_no || ''),
         String(b.iw_tax_invoice_date || new Date().toISOString().slice(0, 10)),
@@ -2090,6 +2368,17 @@ veloraRouter.post(
         JSON.stringify(lines),
       ]
     );
+    await writeAuditLog({
+      userId: req.user!.id,
+      username: req.user!.username,
+      action: requestedId ? 'UPDATE' : 'CREATE',
+      moduleCode: 'VELORA_FREIGHT',
+      recordId: id,
+      documentNumber: String(b.iw_tax_invoice_no || b.iw_no || ''),
+      companyId,
+      ipAddress: req.ip,
+      requestId: req.requestId,
+    });
     res.status(201).json({ ok: true, id });
   })
 );
@@ -2100,10 +2389,14 @@ veloraRouter.post(
 veloraRouter.get(
   '/jc-tds',
   requirePermission('VELORA_JC_TDS', 'view'),
-  asyncHandler(async (req, res) => {
+  asyncHandler(async (req: VeloraRequest, res) => {
+    const cIds = getAllowedCompanyIds(req);
     const year = req.query.year ? Number(req.query.year) : null;
     const month = req.query.month ? Number(req.query.month) : null;
-    const rowsRes = await query<Record<string, unknown>>(`SELECT * FROM jc_tds_entries ORDER BY tds_year DESC, tds_month DESC`);
+    const rowsRes = await query<Record<string, unknown>>(
+      `SELECT * FROM jc_tds_entries WHERE company_id = ANY($1::text[]) ORDER BY tds_year DESC, tds_month DESC`,
+      [cIds]
+    );
     const filtered = rowsRes.rows.filter((r) => (!year || Number(r.tds_year) === year) && (!month || Number(r.tds_month) === month));
     res.json({ rows: filtered });
   })
@@ -2114,11 +2407,22 @@ veloraRouter.post(
   requirePermission('VELORA_JC_TDS', 'add'),
   asyncHandler(async (req: VeloraRequest, res) => {
     const b = req.body || {};
-    const id = b.id || `jctds-${crypto.randomUUID().slice(0, 8)}`;
+    const cIds = getAllowedCompanyIds(req);
+    const companyId = getWriteCompanyId(req);
+    const requestedId = b.id ? String(b.id) : '';
+    const id = requestedId || `jctds-${crypto.randomUUID().slice(0, 8)}`;
     const cgst = Number(b.tds_cgst) || 0;
     const sgst = Number(b.tds_sgst) || 0;
     const igst = Number(b.tds_igst) || 0;
     const total = Number(b.total_amount) || roundDecimal(cgst + sgst + igst, 2);
+
+    if (requestedId) {
+      const existing = await query<{ company_id: string }>(`SELECT company_id FROM jc_tds_entries WHERE id = $1`, [requestedId]);
+      if (existing.rows[0] && !cIds.includes(String(existing.rows[0].company_id))) {
+        res.status(403).json({ error: 'Unauthorised company scope for JC TDS entry.' });
+        return;
+      }
+    }
 
     const insRes = await query(
       `INSERT INTO jc_tds_entries (
@@ -2141,7 +2445,7 @@ veloraRouter.post(
       RETURNING *`,
       [
         id,
-        COMPANY_ID,
+        companyId,
         String(b.group_name || ''),
         String(b.group_code || ''),
         String(b.gstn_no || ''),
@@ -2155,6 +2459,16 @@ veloraRouter.post(
         total,
       ]
     );
+    await writeAuditLog({
+      userId: req.user!.id,
+      username: req.user!.username,
+      action: requestedId ? 'UPDATE' : 'CREATE',
+      moduleCode: 'VELORA_JC_TDS',
+      recordId: id,
+      companyId,
+      ipAddress: req.ip,
+      requestId: req.requestId,
+    });
     res.status(201).json(insRes.rows[0]);
   })
 );
@@ -2165,8 +2479,9 @@ veloraRouter.post(
 veloraRouter.get(
   '/export-arns',
   requirePermission('VELORA_EXPORT_ARN', 'view'),
-  asyncHandler(async (_req, res) => {
-    const rowsRes = await query(`SELECT * FROM export_arn_entries ORDER BY effective_date DESC`);
+  asyncHandler(async (req: VeloraRequest, res) => {
+    const cIds = getAllowedCompanyIds(req);
+    const rowsRes = await query(`SELECT * FROM export_arn_entries WHERE company_id = ANY($1::text[]) ORDER BY effective_date DESC`, [cIds]);
     res.json({ rows: rowsRes.rows });
   })
 );
@@ -2176,13 +2491,23 @@ veloraRouter.post(
   requirePermission('VELORA_EXPORT_ARN', 'add'),
   asyncHandler(async (req: VeloraRequest, res) => {
     const b = req.body || {};
+    const cIds = getAllowedCompanyIds(req);
+    const companyId = getWriteCompanyId(req);
     const arnNo = String(b.arn_no || '').trim().toUpperCase();
     const effDate = String(b.effective_date || '').trim();
     if (!arnNo || !effDate) {
       res.status(400).json({ error: 'ARN No and Effective Date are required.' });
       return;
     }
-    const id = b.id || `arn-${crypto.randomUUID().slice(0, 8)}`;
+    const requestedId = b.id ? String(b.id) : '';
+    const id = requestedId || `arn-${crypto.randomUUID().slice(0, 8)}`;
+    if (requestedId) {
+      const existing = await query<{ company_id: string }>(`SELECT company_id FROM export_arn_entries WHERE id = $1`, [requestedId]);
+      if (existing.rows[0] && !cIds.includes(String(existing.rows[0].company_id))) {
+        res.status(403).json({ error: 'Unauthorised company scope for ARN entry.' });
+        return;
+      }
+    }
     const insRes = await query(
       `INSERT INTO export_arn_entries (id, company_id, arn_no, effective_date, status, created_at, updated_at)
        VALUES ($1, $2, $3, $4, 'Active', CURRENT_TIMESTAMP, CURRENT_TIMESTAMP)
@@ -2192,8 +2517,19 @@ veloraRouter.post(
          status = 'Active',
          updated_at = CURRENT_TIMESTAMP
        RETURNING *`,
-      [id, COMPANY_ID, arnNo, effDate]
+      [id, companyId, arnNo, effDate]
     );
+    await writeAuditLog({
+      userId: req.user!.id,
+      username: req.user!.username,
+      action: requestedId ? 'UPDATE' : 'CREATE',
+      moduleCode: 'VELORA_EXPORT_ARN',
+      recordId: id,
+      documentNumber: arnNo,
+      companyId,
+      ipAddress: req.ip,
+      requestId: req.requestId,
+    });
     res.status(201).json(insRes.rows[0]);
   })
 );
@@ -2204,8 +2540,9 @@ veloraRouter.post(
 veloraRouter.get(
   '/pack-stock',
   requirePermission('VELORA_PACK_STOCK', 'view'),
-  asyncHandler(async (_req, res) => {
-    const rowsRes = await query(`SELECT * FROM pack_stock_entries ORDER BY stock_date DESC`);
+  asyncHandler(async (req: VeloraRequest, res) => {
+    const cIds = getAllowedCompanyIds(req);
+    const rowsRes = await query(`SELECT * FROM pack_stock_entries WHERE company_id = ANY($1::text[]) ORDER BY stock_date DESC`, [cIds]);
     res.json({ rows: rowsRes.rows });
   })
 );
@@ -2215,7 +2552,17 @@ veloraRouter.post(
   requirePermission('VELORA_PACK_STOCK', 'add'),
   asyncHandler(async (req: VeloraRequest, res) => {
     const b = req.body || {};
-    const id = b.id || `pkst-${crypto.randomUUID().slice(0, 8)}`;
+    const cIds = getAllowedCompanyIds(req);
+    const companyId = getWriteCompanyId(req);
+    const requestedId = b.id ? String(b.id) : '';
+    const id = requestedId || `pkst-${crypto.randomUUID().slice(0, 8)}`;
+    if (requestedId) {
+      const existing = await query<{ company_id: string }>(`SELECT company_id FROM pack_stock_entries WHERE id = $1`, [requestedId]);
+      if (existing.rows[0] && !cIds.includes(String(existing.rows[0].company_id))) {
+        res.status(403).json({ error: 'Unauthorised company scope for Pack Stock entry.' });
+        return;
+      }
+    }
     const insRes = await query(
       `INSERT INTO pack_stock_entries (
         id, company_id, stock_date, quality_group, product_id, quality_name, packing_code, packing_name,
@@ -2238,7 +2585,7 @@ veloraRouter.post(
       RETURNING *`,
       [
         id,
-        COMPANY_ID,
+        companyId,
         String(b.stock_date || new Date().toISOString().slice(0, 10)),
         String(b.quality_group || 'Sacking'),
         b.product_id || null,
@@ -2253,6 +2600,16 @@ veloraRouter.post(
         String(b.qty_myp_uom || 'M.Ton'),
       ]
     );
+    await writeAuditLog({
+      userId: req.user!.id,
+      username: req.user!.username,
+      action: requestedId ? 'UPDATE' : 'CREATE',
+      moduleCode: 'VELORA_PACK_STOCK',
+      recordId: id,
+      companyId,
+      ipAddress: req.ip,
+      requestId: req.requestId,
+    });
     res.status(201).json(insRes.rows[0]);
   })
 );
@@ -2269,6 +2626,7 @@ const IRN_MODULES = {
 veloraRouter.get(
   '/irn',
   asyncHandler(async (req: VeloraRequest, res) => {
+    const cIds = getAllowedCompanyIds(req);
     const mode = String(req.query.mode || 'invoice');
     const invDate = String(req.query.date || '').trim();
     const fromDate = String(req.query.fromDate || '').trim();
@@ -2294,7 +2652,9 @@ veloraRouter.get(
                 0::double precision AS tcs, n.total_amount_inr AS net_value, n.irn_no,
                 CASE WHEN n.irn_no IS NOT NULL THEN 'Recorded' WHEN n.status = 'IRN Processed' THEN 'Legacy reference — verify on portal' ELSE 'Pending' END AS irn_status
          FROM credit_debit_notes n
-         ORDER BY n.note_date DESC`
+         WHERE n.company_id = ANY($1::text[])
+         ORDER BY n.note_date DESC`,
+        [cIds]
       );
       const filtered = notesRes.rows.filter(
         (n) => (!fromDate || String(n.inv_date) >= fromDate) && (!toDate || String(n.inv_date) <= toDate)
@@ -2315,8 +2675,9 @@ veloraRouter.get(
          FROM sales_invoices si
          LEFT JOIN products p ON p.id = si.product_id
          LEFT JOIN customers c ON c.id = si.customer_id
-         WHERE COALESCE(si.is_deleted, 0) = 0
-         ORDER BY si.invoice_date DESC`
+         WHERE si.company_id = ANY($1::text[]) AND COALESCE(si.is_deleted, 0) = 0
+         ORDER BY si.invoice_date DESC`,
+        [cIds]
       ),
       buildQualityLookupMap(),
     ]);
@@ -2346,6 +2707,7 @@ veloraRouter.get(
 veloraRouter.post(
   '/irn/process',
   asyncHandler(async (req: VeloraRequest, res) => {
+    const cIds = getAllowedCompanyIds(req);
     const mode = String(req.body?.mode || 'invoice');
     const moduleCode = Object.hasOwn(IRN_MODULES, mode) ? IRN_MODULES[mode as keyof typeof IRN_MODULES] : undefined;
     if (!moduleCode) {
@@ -2366,15 +2728,15 @@ veloraRouter.post(
 
     const result =
       mode === 'cdn'
-        ? await query(`UPDATE credit_debit_notes SET irn_no = $1 WHERE id = $2`, [irn, id])
+        ? await query(`UPDATE credit_debit_notes SET irn_no = $1 WHERE id = $2 AND company_id = ANY($3::text[])`, [irn, id, cIds])
         : await query(
             `UPDATE sales_invoices SET irn_no = $1, irn_status = 'Recorded', einvoice_status = 'Recorded'
-             WHERE id = $2 AND COALESCE(is_deleted, 0) = 0 AND COALESCE(is_misc, 0) = $3`,
-            [irn, id, mode === 'misc' ? 1 : 0]
+             WHERE id = $2 AND company_id = ANY($3::text[]) AND COALESCE(is_deleted, 0) = 0 AND COALESCE(is_misc, 0) = $4`,
+            [irn, id, cIds, mode === 'misc' ? 1 : 0]
           );
 
     if (!result.rowCount) {
-      res.status(404).json({ error: 'Document not found in this IRN register.' });
+      res.status(404).json({ error: 'Document not found in your authorised IRN register.' });
       return;
     }
 
@@ -2385,6 +2747,7 @@ veloraRouter.post(
       moduleCode,
       recordId: id,
       newValue: irn,
+      ipAddress: req.ip,
       requestId: req.requestId,
     });
     res.json({ ok: true });
@@ -2397,7 +2760,8 @@ veloraRouter.post(
 veloraRouter.get(
   '/tds-tcs-buyers',
   requirePermission('VELORA_APPLY_TDS_TCS', 'view'),
-  asyncHandler(async (req, res) => {
+  asyncHandler(async (req: VeloraRequest, res) => {
+    const cIds = getAllowedCompanyIds(req);
     const q = String(req.query.q || '').trim().toLowerCase();
     const filterFlag = String(req.query.flag || '').trim();
 
@@ -2407,9 +2771,9 @@ veloraRouter.get(
               COALESCE(c.tds_tcs_flag, 'None') AS tds_tcs_flag,
               c.gstin, c.state
        FROM customers c
-       WHERE c.company_id = $1
+       WHERE c.company_id = ANY($1::text[])
        ORDER BY c.name ASC`,
-      [COMPANY_ID]
+      [cIds]
     );
 
     const filtered = rowsRes.rows.filter((r) => {
@@ -2425,18 +2789,21 @@ veloraRouter.post(
   '/tds-tcs-buyers',
   requirePermission('VELORA_APPLY_TDS_TCS', 'edit'),
   asyncHandler(async (req: VeloraRequest, res) => {
+    const cIds = getAllowedCompanyIds(req);
     const customerId = String(req.body?.customer_id || '');
     const flag = String(req.body?.tds_tcs_flag || 'None');
     if (!customerId || !['TCS', 'TDS', 'None'].includes(flag)) {
       res.status(400).json({ error: 'Valid buyer and TCS / TDS / None selection required.' });
       return;
     }
-    const upd = await query(`UPDATE customers SET tds_tcs_flag = $1, updated_at = CURRENT_TIMESTAMP WHERE id = $2`, [
-      flag,
-      customerId,
-    ]);
+    const upd = await query<{ id: string; company_id: string }>(
+      `UPDATE customers SET tds_tcs_flag = $1, updated_at = CURRENT_TIMESTAMP
+       WHERE id = $2 AND company_id = ANY($3::text[])
+       RETURNING id, company_id`,
+      [flag, customerId, cIds]
+    );
     if (!upd.rowCount) {
-      res.status(404).json({ error: 'Customer not found.' });
+      res.status(404).json({ error: 'Customer not found in your authorised scope.' });
       return;
     }
     await writeAuditLog({
@@ -2445,7 +2812,9 @@ veloraRouter.post(
       action: 'UPDATE',
       moduleCode: 'VELORA_APPLY_TDS_TCS',
       recordId: customerId,
+      companyId: upd.rows[0]?.company_id,
       newValue: flag,
+      ipAddress: req.ip,
       requestId: req.requestId,
     });
     res.json({ ok: true, customer_id: customerId, tds_tcs_flag: flag });
@@ -2457,7 +2826,16 @@ veloraRouter.post(
 // =========================================================================
 veloraRouter.get(
   '/print/tax-invoices',
-  asyncHandler(async (req, res) => {
+  asyncHandler(async (req: VeloraRequest, res) => {
+    const canPrint =
+      hasPermission(req.user, 'VELORA_TAX_PRINT_WIN', 'view') ||
+      hasPermission(req.user, 'VELORA_TAX_PRINT_TXT', 'view') ||
+      hasPermission(req.user, 'VELORA_TAX_INVOICE', 'view');
+    if (!canPrint) {
+      res.status(403).json({ error: 'Access denied. Missing view permission for Tax Invoice printing.' });
+      return;
+    }
+    const cIds = getAllowedCompanyIds(req);
     const rawType = String(req.query.saleType || 'Local');
     const rangeExpr = String(req.query.range || '').trim();
     const channel = rawType === 'Local' ? 'Domestic' : ['Domestic', 'Export', 'Government'].includes(rawType) ? rawType : 'Domestic';
@@ -2473,9 +2851,9 @@ veloraRouter.get(
          FROM sales_invoices si
          LEFT JOIN customers c ON c.id = si.customer_id
          LEFT JOIN products p ON p.id = si.product_id
-         WHERE COALESCE(si.is_deleted, 0) = 0 AND si.sale_channel = $1
+         WHERE si.company_id = ANY($1::text[]) AND COALESCE(si.is_deleted, 0) = 0 AND si.sale_channel = $2
          ORDER BY si.invoice_date ASC, si.document_number ASC`,
-        [channel]
+        [cIds, channel]
       ),
       buildQualityLookupMap(),
     ]);

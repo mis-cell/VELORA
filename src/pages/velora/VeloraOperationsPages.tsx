@@ -2215,8 +2215,10 @@ export function PackStockEntryPage() {
                       columns: [
                         { key: 'code', label: 'Code' },
                         { key: 'name', label: 'Packing Name' },
+                        { key: 'uom', label: 'UOM' },
+                        { key: 'qty', label: 'Qty / Bale' },
                       ],
-                      onSelect: (r) => setForm({ ...form, packing_code: String(r.code), packing_name: String(r.name) }),
+                      onSelect: (r) => setForm({ ...form, packing_code: String(r.code), packing_name: String(r.packing || r.name) }),
                     })
                   }
                 />

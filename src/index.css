@@ -24,19 +24,19 @@
     --velora-cyan-tint: #EAF9FC;
 
     /* Core Neutral & High-Contrast Surfaces (Light Mode) */
-    --velora-ink: #172B4D;
-    --velora-ink-strong: #131B2E;
-    --velora-ink-secondary: #434E67;
-    --velora-ink-muted: #646E85;
+    --velora-ink: #111D35;
+    --velora-ink-strong: #0B1324;
+    --velora-ink-secondary: #2B364D;
+    --velora-ink-muted: #4B556B;
     --velora-canvas-bg: #FFF7F9;
     --velora-surface: #FFFFFF;
     --velora-surface-alt: #FFFAFC;
-    --velora-surface-tint: #FDF2F5;
+    --velora-surface-tint: #FDF0F4;
     --velora-input-bg: #FFFFFF;
-    --velora-readonly-bg: #F6EFF4;
-    --velora-calc-bg: #EDF9FC;
-    --velora-border: #E7D5DF;
-    --velora-border-strong: #C9B1C0;
+    --velora-readonly-bg: #F3ECF1;
+    --velora-calc-bg: #E7F7FB;
+    --velora-border: #DFCAD6;
+    --velora-border-strong: #BBA2B2;
     --velora-focus-ring: #167FA8;
 
     /* Legacy Aliases Maintained for Existing Components */
@@ -59,35 +59,35 @@
 
   .dark,
   .dark[data-velora-theme="velora-feather"] {
-    --velora-coral: #F24D64;
-    --velora-coral-bright: #FF5D66;
+    --velora-coral: #FF5B73;
+    --velora-coral-bright: #FF6B78;
     --velora-coral-hover: #E6324B;
-    --velora-rose: #F15486;
+    --velora-rose: #FF6697;
     --velora-peach: #6B3934;
-    --velora-rose-tint: #281724;
-    --velora-lavender: #B59FD0;
-    --velora-lavender-tint: #221D31;
-    --velora-ocean: #2CA4CE;
+    --velora-rose-tint: #2B1826;
+    --velora-lavender: #C6B1E0;
+    --velora-lavender-tint: #262038;
+    --velora-ocean: #3EC0EB;
     --velora-ocean-hover: #189AB4;
-    --velora-aqua: #38B4CF;
-    --velora-cyan: #54C7E0;
-    --velora-cyan-tint: #132A35;
+    --velora-aqua: #46C7E3;
+    --velora-cyan: #67D5EC;
+    --velora-cyan-tint: #13303C;
 
-    --velora-ink: #F5F2FA;
+    --velora-ink: #F7F5FC;
     --velora-ink-strong: #FFFFFF;
-    --velora-ink-secondary: #D4CAE2;
-    --velora-ink-muted: #9D93B0;
+    --velora-ink-secondary: #E2DBF0;
+    --velora-ink-muted: #C2B8D6;
     --velora-canvas-bg: #100E19;
     --velora-surface: #191625;
-    --velora-surface-alt: #1E1A2C;
-    --velora-surface-tint: #241C2B;
+    --velora-surface-alt: #201B2F;
+    --velora-surface-tint: #291F33;
     --velora-input-bg: #151321;
-    --velora-readonly-bg: #221D31;
-    --velora-calc-bg: #122933;
-    --velora-border: #312B44;
-    --velora-border-strong: #4A4263;
-    --velora-focus-ring: #38B4CF;
-    --velora-gradient-soft: linear-gradient(135deg, rgba(230, 50, 75, 0.16) 0%, rgba(150, 127, 174, 0.12) 50%, rgba(22, 127, 168, 0.18) 100%);
+    --velora-readonly-bg: #241F35;
+    --velora-calc-bg: #122D39;
+    --velora-border: #3B3352;
+    --velora-border-strong: #584D76;
+    --velora-focus-ring: #3EC0EB;
+    --velora-gradient-soft: linear-gradient(135deg, rgba(230, 50, 75, 0.2) 0%, rgba(150, 127, 174, 0.16) 50%, rgba(22, 127, 168, 0.22) 100%);
   }
 
   html {
@@ -186,7 +186,7 @@
     textarea
   ) {
     border-color: var(--velora-border-strong);
-    color: var(--velora-ink);
+    color: var(--velora-ink-strong);
     background-color: var(--velora-input-bg);
     font-size: 0.8125rem;
     line-height: 1.3;
@@ -195,7 +195,7 @@
 
   .feather-canvas :where(input, textarea)::placeholder {
     color: var(--velora-ink-muted);
-    opacity: 0.85;
+    opacity: 0.92;
   }
 
   .dark .feather-canvas :where(input, select, textarea) {
@@ -210,7 +210,7 @@
   .feather-canvas :where(input:not([type="checkbox"], [type="radio"], [type="hidden"]), select, textarea):focus {
     outline: none;
     border-color: var(--velora-focus-ring);
-    box-shadow: 0 0 0 2px color-mix(in srgb, var(--velora-focus-ring) 22%, transparent);
+    box-shadow: 0 0 0 2px color-mix(in srgb, var(--velora-focus-ring) 25%, transparent);
   }
 
   .feather-canvas :where(input[readonly], input:disabled, select:disabled, textarea:disabled):focus {
@@ -219,259 +219,270 @@
   }
 }
 
-/* Centralized Compact ERP Section System (No thick left borders) */
-.velora-section {
-  border: 1px solid var(--velora-border);
-  border-radius: 0.5rem;
-  background-color: var(--velora-surface);
-  overflow: hidden;
-  box-shadow: 0 1px 2px rgba(23, 43, 77, 0.04);
-}
+/* Layered Component Classes so Tailwind Utilities (e.g. pl-9) Retain Precedence */
+@layer components {
+  .velora-section {
+    border: 1px solid var(--velora-border-strong);
+    border-radius: 0.5rem;
+    background-color: var(--velora-surface);
+    overflow: hidden;
+    box-shadow: 0 1px 3px rgba(17, 29, 53, 0.06);
+  }
 
-.velora-section-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 0.5rem;
-  padding: 0.5rem 0.75rem;
-  border-bottom: 1px solid var(--velora-border);
-  font-size: 0.8125rem;
-  font-weight: 700;
-  letter-spacing: 0.01em;
-}
+  .velora-section-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 0.5rem;
+    padding: 0.5625rem 0.875rem;
+    border-bottom: 1px solid var(--velora-border-strong);
+    font-size: 0.84375rem;
+    font-weight: 800;
+    letter-spacing: 0.005em;
+  }
 
-.velora-section-body {
-  padding: 0.75rem;
-}
+  .velora-section-body {
+    padding: 0.8125rem;
+  }
 
-.velora-section--coral {
-  border-color: rgba(230, 50, 75, 0.28);
-}
-.velora-section--coral .velora-section-header {
-  background: linear-gradient(90deg, rgba(255, 240, 243, 0.96) 0%, rgba(255, 195, 172, 0.25) 100%);
-  border-bottom-color: rgba(230, 50, 75, 0.22);
-  color: #9E1932;
-}
-.dark .velora-section--coral .velora-section-header {
-  background: linear-gradient(90deg, rgba(230, 50, 75, 0.18) 0%, rgba(40, 23, 36, 0.85) 100%);
-  color: #FF94A4;
-}
+  .velora-section--coral {
+    border-color: rgba(230, 50, 75, 0.42);
+  }
+  .velora-section--coral .velora-section-header {
+    background: linear-gradient(90deg, rgba(255, 224, 230, 0.98) 0%, rgba(255, 195, 172, 0.42) 100%);
+    border-bottom-color: rgba(230, 50, 75, 0.34);
+    color: #8C122B;
+  }
+  .dark .velora-section--coral .velora-section-header {
+    background: linear-gradient(90deg, rgba(230, 50, 75, 0.32) 0%, rgba(49, 23, 39, 0.94) 100%);
+    border-bottom-color: rgba(255, 107, 128, 0.36);
+    color: #FFB3BF;
+  }
 
-.velora-section--ocean {
-  border-color: rgba(22, 127, 168, 0.28);
-}
-.velora-section--ocean .velora-section-header {
-  background: linear-gradient(90deg, rgba(234, 249, 252, 0.98) 0%, rgba(56, 180, 207, 0.16) 100%);
-  border-bottom-color: rgba(22, 127, 168, 0.22);
-  color: #0D5775;
-}
-.dark .velora-section--ocean .velora-section-header {
-  background: linear-gradient(90deg, rgba(22, 127, 168, 0.22) 0%, rgba(19, 42, 53, 0.85) 100%);
-  color: #7AD6EC;
-}
+  .velora-section--ocean {
+    border-color: rgba(22, 127, 168, 0.42);
+  }
+  .velora-section--ocean .velora-section-header {
+    background: linear-gradient(90deg, rgba(214, 243, 250, 0.98) 0%, rgba(56, 180, 207, 0.3) 100%);
+    border-bottom-color: rgba(22, 127, 168, 0.34);
+    color: #094862;
+  }
+  .dark .velora-section--ocean .velora-section-header {
+    background: linear-gradient(90deg, rgba(22, 127, 168, 0.34) 0%, rgba(16, 44, 58, 0.94) 100%);
+    border-bottom-color: rgba(62, 192, 235, 0.36);
+    color: #93E2F5;
+  }
 
-.velora-section--rose {
-  border-color: rgba(237, 53, 109, 0.26);
-}
-.velora-section--rose .velora-section-header {
-  background: linear-gradient(90deg, rgba(255, 240, 246, 0.96) 0%, rgba(237, 53, 109, 0.11) 100%);
-  border-bottom-color: rgba(237, 53, 109, 0.2);
-  color: #9F1B4A;
-}
-.dark .velora-section--rose .velora-section-header {
-  background: linear-gradient(90deg, rgba(237, 53, 109, 0.18) 0%, rgba(38, 20, 35, 0.85) 100%);
-  color: #FF8EB2;
-}
+  .velora-section--rose {
+    border-color: rgba(237, 53, 109, 0.4);
+  }
+  .velora-section--rose .velora-section-header {
+    background: linear-gradient(90deg, rgba(255, 224, 238, 0.98) 0%, rgba(237, 53, 109, 0.24) 100%);
+    border-bottom-color: rgba(237, 53, 109, 0.32);
+    color: #8A133E;
+  }
+  .dark .velora-section--rose .velora-section-header {
+    background: linear-gradient(90deg, rgba(237, 53, 109, 0.32) 0%, rgba(44, 20, 39, 0.94) 100%);
+    border-bottom-color: rgba(255, 102, 151, 0.36);
+    color: #FFA6C4;
+  }
 
-.velora-section--lavender {
-  border-color: rgba(150, 127, 174, 0.34);
-}
-.velora-section--lavender .velora-section-header {
-  background: linear-gradient(90deg, rgba(246, 242, 250, 0.98) 0%, rgba(150, 127, 174, 0.16) 100%);
-  border-bottom-color: rgba(150, 127, 174, 0.24);
-  color: #4D3B66;
-}
-.dark .velora-section--lavender .velora-section-header {
-  background: linear-gradient(90deg, rgba(150, 127, 174, 0.22) 0%, rgba(34, 29, 49, 0.88) 100%);
-  color: #D2C2EB;
-}
+  .velora-section--lavender {
+    border-color: rgba(150, 127, 174, 0.48);
+  }
+  .velora-section--lavender .velora-section-header {
+    background: linear-gradient(90deg, rgba(236, 229, 248, 0.98) 0%, rgba(150, 127, 174, 0.28) 100%);
+    border-bottom-color: rgba(150, 127, 174, 0.36);
+    color: #3D2D56;
+  }
+  .dark .velora-section--lavender .velora-section-header {
+    background: linear-gradient(90deg, rgba(150, 127, 174, 0.34) 0%, rgba(39, 32, 58, 0.94) 100%);
+    border-bottom-color: rgba(198, 177, 224, 0.36);
+    color: #DECFFA;
+  }
 
-.velora-section--slate {
-  border-color: var(--velora-border);
-}
-.velora-section--slate .velora-section-header {
-  background: var(--velora-surface-tint);
-  border-bottom-color: var(--velora-border);
-  color: var(--velora-ink);
-}
+  .velora-section--slate {
+    border-color: var(--velora-border-strong);
+  }
+  .velora-section--slate .velora-section-header {
+    background: linear-gradient(90deg, rgba(238, 241, 247, 0.98) 0%, rgba(226, 232, 240, 0.85) 100%);
+    border-bottom-color: var(--velora-border-strong);
+    color: var(--velora-ink-strong);
+  }
+  .dark .velora-section--slate .velora-section-header {
+    background: linear-gradient(90deg, rgba(56, 50, 79, 0.92) 0%, rgba(36, 31, 53, 0.94) 100%);
+    border-bottom-color: var(--velora-border-strong);
+    color: var(--velora-ink-strong);
+  }
 
-/* Legacy `.proforma-section` Harmonized to Feather Section Standards (No 4px left border) */
-.proforma-section {
-  border: 1px solid var(--velora-border);
-  border-radius: 0.5rem;
-  background-color: var(--velora-surface);
-  padding: 0.75rem;
-  box-shadow: 0 1px 2px rgba(23, 43, 77, 0.04);
-}
+  /* Legacy `.proforma-section` Harmonized to Feather Section Standards */
+  .proforma-section {
+    border: 1px solid var(--velora-border-strong);
+    border-radius: 0.5rem;
+    background-color: var(--velora-surface);
+    padding: 0.75rem;
+    box-shadow: 0 1px 3px rgba(17, 29, 53, 0.05);
+  }
 
-.proforma-section h2 {
-  margin-bottom: 0.625rem;
-  padding-bottom: 0.375rem;
-  border-bottom: 1px solid var(--velora-border);
-  font-size: 0.8125rem;
-  font-weight: 700;
-  color: var(--velora-ink);
-}
+  .proforma-section h2 {
+    margin-bottom: 0.625rem;
+    padding-bottom: 0.375rem;
+    border-bottom: 1px solid var(--velora-border-strong);
+    font-size: 0.84375rem;
+    font-weight: 800;
+    color: var(--velora-ink-strong);
+  }
 
-/* Compact ERP Input / Select / Button Classes */
-.velora-label {
-  display: block;
-  font-size: 11px;
-  font-weight: 600;
-  line-height: 1.2;
-  color: var(--velora-ink-secondary);
-  margin-bottom: 0.2rem;
-}
+  /* Compact ERP Input / Select / Button Classes */
+  .velora-label {
+    display: block;
+    font-size: 11px;
+    font-weight: 700;
+    line-height: 1.2;
+    color: var(--velora-ink-secondary);
+    margin-bottom: 0.2rem;
+  }
 
-.velora-input {
-  width: 100%;
-  height: 32px;
-  padding: 0.25rem 0.55rem;
-  border-radius: 0.375rem;
-  border: 1px solid var(--velora-border-strong);
-  background-color: var(--velora-input-bg);
-  color: var(--velora-ink);
-  font-size: 0.8125rem;
-  line-height: 1.25;
-  font-weight: 500;
-  transition: border-color 140ms ease, box-shadow 140ms ease;
-}
+  .velora-input {
+    width: 100%;
+    height: 32px;
+    padding: 0.25rem 0.55rem;
+    border-radius: 0.375rem;
+    border: 1px solid var(--velora-border-strong);
+    background-color: var(--velora-input-bg);
+    color: var(--velora-ink-strong);
+    font-size: 0.8125rem;
+    line-height: 1.25;
+    font-weight: 500;
+    transition: border-color 140ms ease, box-shadow 140ms ease;
+  }
 
-textarea.velora-input {
-  height: auto;
-  min-height: 54px;
-  padding: 0.375rem 0.55rem;
-}
+  textarea.velora-input {
+    height: auto;
+    min-height: 54px;
+    padding: 0.375rem 0.55rem;
+  }
 
-.velora-mono-input {
-  width: 100%;
-  height: 32px;
-  padding: 0.25rem 0.55rem;
-  border-radius: 0.375rem;
-  border: 1px solid var(--velora-border-strong);
-  background-color: var(--velora-input-bg);
-  color: var(--velora-ink);
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 0.8125rem;
-  line-height: 1.25;
-  font-weight: 500;
-  transition: border-color 140ms ease, box-shadow 140ms ease;
-}
+  .velora-mono-input {
+    width: 100%;
+    height: 32px;
+    padding: 0.25rem 0.55rem;
+    border-radius: 0.375rem;
+    border: 1px solid var(--velora-border-strong);
+    background-color: var(--velora-input-bg);
+    color: var(--velora-ink-strong);
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.8125rem;
+    line-height: 1.25;
+    font-weight: 500;
+    transition: border-color 140ms ease, box-shadow 140ms ease;
+  }
 
-.velora-readonly-input {
-  width: 100%;
-  height: 32px;
-  padding: 0.25rem 0.55rem;
-  border-radius: 0.375rem;
-  border: 1px solid var(--velora-border);
-  background-color: var(--velora-readonly-bg);
-  color: var(--velora-ink-secondary);
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 0.8125rem;
-  line-height: 1.25;
-  font-weight: 600;
-  cursor: not-allowed;
-}
+  .velora-readonly-input {
+    width: 100%;
+    height: 32px;
+    padding: 0.25rem 0.55rem;
+    border-radius: 0.375rem;
+    border: 1px solid var(--velora-border-strong);
+    background-color: var(--velora-readonly-bg);
+    color: var(--velora-ink-secondary);
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.8125rem;
+    line-height: 1.25;
+    font-weight: 600;
+    cursor: not-allowed;
+  }
 
-.velora-calc-input {
-  width: 100%;
-  height: 32px;
-  padding: 0.25rem 0.55rem;
-  border-radius: 0.375rem;
-  border: 1px solid rgba(22, 127, 168, 0.35);
-  background-color: var(--velora-calc-bg);
-  color: var(--velora-ink);
-  font-family: var(--font-mono);
-  font-variant-numeric: tabular-nums;
-  font-size: 0.8125rem;
-  line-height: 1.25;
-  font-weight: 700;
-}
+  .velora-calc-input {
+    width: 100%;
+    height: 32px;
+    padding: 0.25rem 0.55rem;
+    border-radius: 0.375rem;
+    border: 1px solid rgba(22, 127, 168, 0.48);
+    background-color: var(--velora-calc-bg);
+    color: var(--velora-ink-strong);
+    font-family: var(--font-mono);
+    font-variant-numeric: tabular-nums;
+    font-size: 0.8125rem;
+    line-height: 1.25;
+    font-weight: 700;
+  }
 
-.velora-summary-card {
-  border-radius: 0.5rem;
-  border: 1px solid rgba(230, 50, 75, 0.28);
-  background: var(--velora-gradient-soft);
-  padding: 0.75rem;
-}
+  .velora-summary-card {
+    border-radius: 0.5rem;
+    border: 1px solid rgba(230, 50, 75, 0.34);
+    background: var(--velora-gradient-soft);
+    padding: 0.75rem;
+  }
 
-/* Primary & Secondary Feather Buttons */
-.velora-btn-primary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.375rem;
-  padding: 0.375rem 0.875rem;
-  border-radius: 0.375rem;
-  background: linear-gradient(95deg, #E6324B 0%, #ED356D 100%);
-  color: #FFFFFF;
-  font-size: 0.75rem;
-  font-weight: 600;
-  white-space: nowrap;
-  box-shadow: 0 1px 4px rgba(230, 50, 75, 0.25);
-  transition: filter 140ms ease, transform 100ms ease;
-}
-.velora-btn-primary:hover:not(:disabled) {
-  filter: brightness(0.92);
-}
-.velora-btn-primary:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
+  /* Primary & Secondary Feather Buttons */
+  .velora-btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    padding: 0.375rem 0.875rem;
+    border-radius: 0.375rem;
+    background: linear-gradient(95deg, #E6324B 0%, #ED356D 100%);
+    color: #FFFFFF;
+    font-size: 0.75rem;
+    font-weight: 600;
+    white-space: nowrap;
+    box-shadow: 0 1px 4px rgba(230, 50, 75, 0.25);
+    transition: filter 140ms ease, transform 100ms ease;
+  }
+  .velora-btn-primary:hover:not(:disabled) {
+    filter: brightness(0.92);
+  }
+  .velora-btn-primary:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
 
-.velora-btn-secondary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.375rem;
-  padding: 0.375rem 0.875rem;
-  border-radius: 0.375rem;
-  background-color: var(--velora-ocean);
-  color: #FFFFFF;
-  font-size: 0.75rem;
-  font-weight: 600;
-  white-space: nowrap;
-  transition: background-color 140ms ease;
-}
-.velora-btn-secondary:hover:not(:disabled) {
-  background-color: var(--velora-ocean-hover);
-}
-.velora-btn-secondary:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
+  .velora-btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    padding: 0.375rem 0.875rem;
+    border-radius: 0.375rem;
+    background-color: var(--velora-ocean);
+    color: #FFFFFF;
+    font-size: 0.75rem;
+    font-weight: 600;
+    white-space: nowrap;
+    transition: background-color 140ms ease;
+  }
+  .velora-btn-secondary:hover:not(:disabled) {
+    background-color: var(--velora-ocean-hover);
+  }
+  .velora-btn-secondary:disabled {
+    opacity: 0.55;
+    cursor: not-allowed;
+  }
 
-.velora-btn-outline {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.375rem;
-  padding: 0.375rem 0.75rem;
-  border-radius: 0.375rem;
-  border: 1px solid var(--velora-border-strong);
-  background-color: var(--velora-surface);
-  color: var(--velora-ink-secondary);
-  font-size: 0.75rem;
-  font-weight: 600;
-  white-space: nowrap;
-  transition: background-color 140ms ease, border-color 140ms ease;
-}
-.velora-btn-outline:hover:not(:disabled) {
-  background-color: var(--velora-rose-tint);
-  border-color: var(--velora-coral);
-  color: var(--velora-ink);
+  .velora-btn-outline {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.375rem;
+    padding: 0.375rem 0.75rem;
+    border-radius: 0.375rem;
+    border: 1px solid var(--velora-border-strong);
+    background-color: var(--velora-surface);
+    color: var(--velora-ink);
+    font-size: 0.75rem;
+    font-weight: 600;
+    white-space: nowrap;
+    transition: background-color 140ms ease, border-color 140ms ease;
+  }
+  .velora-btn-outline:hover:not(:disabled) {
+    background-color: var(--velora-rose-tint);
+    border-color: var(--velora-coral);
+    color: var(--velora-ink-strong);
+  }
 }
 
 /* Global removal of browser-native numeric input spinner arrows */

@@ -199,13 +199,13 @@ export function MisReportsStudio() {
           >
             <div className="space-y-2 pb-2.5 border-b border-[var(--velora-border)]">
               <div className="relative">
-                <Search className="w-3.5 h-3.5 text-[var(--velora-ink-muted)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Search className="w-3.5 h-3.5 text-[var(--velora-ink-secondary)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   placeholder="Search 50 MIS reports..."
                   value={reportSearch}
                   onChange={(e) => setReportSearch(e.target.value)}
-                  className="velora-input pl-8"
+                  className="velora-input pl-9"
                 />
               </div>
               <select
