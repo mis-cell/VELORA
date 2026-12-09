@@ -3742,7 +3742,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                     onOpenLookup={() =>
                       setLookupModal({
                         title: 'Packing Master (F11)',
-                        rows: (lookups?.packing_master || []) as Array<Record<string, unknown>>,
+                        rows: ((lookups?.packing_master?.length ? lookups.packing_master : lookups?.packaging_types) || []) as Array<Record<string, unknown>>,
                         columns: [
                           { key: 'uom', label: 'UOM' },
                           { key: 'packing', label: 'PACKING' },

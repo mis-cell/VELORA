@@ -317,7 +317,6 @@ export async function listPackingMaster(options: ListPackingMasterOptions = {}):
       if (!mapped) return;
       if (!includeInactive && mapped.status === 'Inactive') return;
       const dedupeKey = `${mapped.uom.toLowerCase()}::${mapped.packing.toLowerCase()}::${mapped.qty}`;
-      if (seenKeys.has(dedupeKey)) return;
       seenKeys.add(dedupeKey);
       result.push(mapped);
     });
