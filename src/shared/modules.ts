@@ -240,7 +240,7 @@ export const MODULE_TREE: ModuleGroupDef[] = [
       { code: 'ADMIN_USERS', name: 'User Management', parentCode: 'ADMIN', route: '/admin/users', requirements: [119], isAdminOnly: true, description: 'Create/edit Bally Jute users, departments, roles, lockouts & sessions.' },
       { code: 'ADMIN_ROLES', name: 'Roles & Permission Matrix', parentCode: 'ADMIN', route: '/admin/permissions', requirements: [119, 250], isAdminOnly: true, description: 'Configurable roles and 22-action hierarchical module/submodule matrix.' },
       { code: 'ADMIN_DB_VIEWER', name: 'Database Table Viewer', parentCode: 'ADMIN', route: '/admin/database', requirements: [120], isAdminOnly: true, description: 'Read-only schema inspector and redacted record preview for Velora tables.' },
-      { code: 'ADMIN_AUDIT', name: 'Audit Trail & Integration', parentCode: 'ADMIN', route: '/admin/audit', requirements: [120], isAdminOnly: true, description: 'Immutable activity log, PostgreSQL sale backup status & external connectors.' },
+      { code: 'ADMIN_AUDIT', name: 'Audit Trail & Integration', parentCode: 'ADMIN', route: '/admin/audit', requirements: [120], isAdminOnly: true, description: 'Immutable activity log, PostgreSQL velora backup status & external connectors.' },
     ],
   },
 ];

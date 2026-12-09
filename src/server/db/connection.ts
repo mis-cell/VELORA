@@ -2,11 +2,11 @@
  * Velora Native PostgreSQL Connection Manager (Bally Jute Company Limited)
  *
  * STRICT DATABASE ISOLATION:
- * - Connects EXCLUSIVELY to database "sale" (schema "public") on PostgreSQL server (127.0.0.1:5432).
+ * - Connects EXCLUSIVELY to database "velora" (schema "public") on PostgreSQL server (127.0.0.1:5432).
  * - Validates connection parameters before connecting and rejects conflicting DATABASE_URL configs.
  * - Validates SELECT current_database(), current_user, current_schema() after connecting.
  * - Never falls back to SQLite or simulates fake database success.
- * - In NODE_ENV=test, requires an explicit isolated test database (never "sale").
+ * - In NODE_ENV=test, requires an explicit isolated test database (never "velora").
  */
 
 import pg from 'pg';
@@ -15,9 +15,9 @@ const { Pool } = pg;
 
 export type SqlParam = string | number | boolean | Date | string[] | null;
 
-export const PRODUCTION_DATABASE = 'sale';
+export const PRODUCTION_DATABASE = 'velora';
 export const PRODUCTION_SCHEMA = 'public';
-export const PRODUCTION_USER = 'velora_app';
+export const PRODUCTION_USER = 'postgres';
 
 export class DatabaseUnavailableError extends Error {
   readonly statusCode = 503;
@@ -80,7 +80,7 @@ export function validateConnectionConfig(): ValidatedPoolConfig {
     const testDbName = (process.env.VELORA_TEST_DATABASE || '').trim();
     if (!testUrl && !testDbName) {
       throw new DatabaseUnavailableError(
-        'Isolated PostgreSQL test environment not configured (set VELORA_TEST_DATABASE_URL or VELORA_TEST_DATABASE). Production database "sale" is never used for tests.'
+        'Isolated PostgreSQL test environment not configured (set VELORA_TEST_DATABASE_URL or VELORA_TEST_DATABASE). Production database "velora" is never used for tests.'
       );
     }
     if (testUrl) {

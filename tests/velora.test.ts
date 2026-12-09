@@ -7,7 +7,7 @@
  * - Disconnected preview mode HTTP 503 enforcement & no fabricated DB success
  * - Redacted DB row protection & 250-Requirement Traceability Matrix
  * - Isolated PostgreSQL integration tests (when VELORA_TEST_DATABASE_URL or VELORA_TEST_DATABASE is configured;
- *   strictly refuses to run against production database "sale")
+ *   strictly refuses to run against production database "velora")
  */
 
 import assert from 'node:assert/strict';
@@ -124,27 +124,27 @@ async function run() {
   });
 
   // 3. Connection Configuration Safety Guards
-  await test('Production PostgreSQL configuration validates sale/public/velora_app and rejects conflicting DATABASE_URL', () => {
+  await test('Production PostgreSQL configuration validates velora/public/postgres and rejects conflicting DATABASE_URL', () => {
     withEnv(
       {
         NODE_ENV: 'production',
         DATABASE_HOST: '127.0.0.1',
         DATABASE_PORT: '5432',
-        DATABASE_NAME: 'sale',
-        DATABASE_USER: 'velora_app',
+        DATABASE_NAME: 'velora',
+        DATABASE_USER: 'postgres',
         DATABASE_PASSWORD: 'StrongTestPassword!1',
         DATABASE_SCHEMA: 'public',
         DATABASE_URL: undefined,
       },
       () => {
         const cfg = validateConnectionConfig();
-        assert.equal(cfg.expectedDatabase, 'sale');
+        assert.equal(cfg.expectedDatabase, 'velora');
         assert.equal(cfg.expectedSchema, 'public');
-        assert.equal(cfg.expectedUser, 'velora_app');
+        assert.equal(cfg.expectedUser, 'postgres');
       }
     );
 
-    // Rejects non-sale database name
+    // Rejects non-velora database name
     withEnv(
       {
         NODE_ENV: 'production',
@@ -164,11 +164,11 @@ async function run() {
         NODE_ENV: 'production',
         DATABASE_HOST: '127.0.0.1',
         DATABASE_PORT: '5432',
-        DATABASE_NAME: 'sale',
-        DATABASE_USER: 'velora_app',
+        DATABASE_NAME: 'velora',
+        DATABASE_USER: 'postgres',
         DATABASE_PASSWORD: 'StrongTestPassword!1',
         DATABASE_SCHEMA: 'public',
-        DATABASE_URL: 'postgresql://other_user:pw@127.0.0.1:5432/sale',
+        DATABASE_URL: 'postgresql://other_user:pw@127.0.0.1:5432/velora',
       },
       () => {
         assert.throws(() => validateConnectionConfig(), /Conflicting DATABASE_URL user/);
@@ -181,8 +181,8 @@ async function run() {
         NODE_ENV: 'production',
         DATABASE_HOST: '127.0.0.1',
         DATABASE_PORT: '5432',
-        DATABASE_NAME: 'sale',
-        DATABASE_USER: 'velora_app',
+        DATABASE_NAME: 'velora',
+        DATABASE_USER: 'postgres',
         DATABASE_PASSWORD: '',
         DATABASE_SCHEMA: 'public',
         DATABASE_URL: undefined,
@@ -192,15 +192,15 @@ async function run() {
       }
     );
 
-    // Rejects running tests against production 'sale' database
+    // Rejects running tests against production 'velora' database
     withEnv(
       {
         NODE_ENV: 'test',
-        VELORA_TEST_DATABASE: 'sale',
+        VELORA_TEST_DATABASE: 'velora',
         VELORA_TEST_DATABASE_URL: undefined,
       },
       () => {
-        assert.throws(() => validateConnectionConfig(), /NEVER connect to production database "sale"/);
+        assert.throws(() => validateConnectionConfig(), /NEVER connect to production database "velora"/);
       }
     );
   });
@@ -339,7 +339,7 @@ async function run() {
 
   if (!hasIsolatedPgTestEnv) {
     console.log(
-      '\n  [NOT TESTED] Isolated PostgreSQL integration tests skipped (set VELORA_TEST_DATABASE_URL or VELORA_TEST_DATABASE, never "sale").'
+      '\n  [NOT TESTED] Isolated PostgreSQL integration tests skipped (set VELORA_TEST_DATABASE_URL or VELORA_TEST_DATABASE, never "velora").'
     );
   } else {
     await initializeDatabaseConnection();

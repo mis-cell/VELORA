@@ -1897,10 +1897,6 @@ erpRouter.post(
           }
         }
 
-        if (cfg.key === 'intercompany_transactions') {
-          payload.total_value_inr = roundDecimal((Number(payload.quantity_mt) || 0) * (Number(payload.transfer_rate_inr) || 0), 2);
-        }
-
         if (cfg.key === 'documents') {
           payload.uploaded_by = req.user!.full_name;
         }

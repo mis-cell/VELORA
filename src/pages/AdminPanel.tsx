@@ -1376,7 +1376,7 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
               className="velora-btn-secondary"
             >
               <HardDrive className="w-3.5 h-3.5" />
-              <span>{backupBusy ? 'Creating Snapshot...' : 'Run "sale" DB Backup'}</span>
+              <span>{backupBusy ? 'Creating Snapshot...' : 'Run "velora" DB Backup'}</span>
             </button>
           </div>
 

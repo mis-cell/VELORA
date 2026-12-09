@@ -1,5 +1,5 @@
 /**
- * One-time CLI injector for PostgreSQL database `sale`:
+ * One-time CLI injector for PostgreSQL database `velora`:
  *   1. Creates (if needed), clears, and seeds `qulity_master` with the exact 22 Jute Qualities.
  *   2. Clears existing rows in `Packing_Master` (and `packaging_types`) and injects the exact 15 Packing rows,
  *      automatically adapting to existing column names/casing (e.g. UOM/PACKING/QTY or id/code/uom/packing/qty).
@@ -66,8 +66,8 @@ async function main() {
   await initializeDatabaseConnection();
 
   const dbCheck = await query<{ current_database: string }>('SELECT current_database()');
-  if (dbCheck.rows[0]?.current_database !== 'sale') {
-    throw new Error(`SAFETY ABORT: Connected to "${dbCheck.rows[0]?.current_database}", expected "sale".`);
+  if (dbCheck.rows[0]?.current_database !== 'velora') {
+    throw new Error(`SAFETY ABORT: Connected to "${dbCheck.rows[0]?.current_database}", expected "velora".`);
   }
 
   await runInTransaction(async (tx) => {
@@ -168,8 +168,8 @@ async function main() {
     }
   });
 
-  console.log(`Injected ${QUALITY_ROWS.length} records into public."qulity_master" in database "sale".`);
-  console.log(`Cleared existing rows and injected ${PACKING_ROWS.length} records into public."Packing_Master" in database "sale".`);
+  console.log(`Injected ${QUALITY_ROWS.length} records into public."qulity_master" in database "velora".`);
+  console.log(`Cleared existing rows and injected ${PACKING_ROWS.length} records into public."Packing_Master" in database "velora".`);
   await closeDb();
 }
 

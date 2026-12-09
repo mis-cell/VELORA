@@ -11,7 +11,8 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "test": "tsx tests/uomCalculations.test.ts && tsx tests/velora.test.ts",
-    "db:inject-masters": "tsx scripts/inject-qulity-and-packing.ts"
+    "db:inject-masters": "tsx scripts/inject-qulity-and-packing.ts",
+    "db:provision": "tsx scripts/provision-velora-db.ts"
   },
   "dependencies": {
     "@tailwindcss/vite": "^4.3.3",

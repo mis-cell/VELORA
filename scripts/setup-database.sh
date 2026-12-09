@@ -1,25 +1,24 @@
 #!/usr/bin/env bash
 # =============================================================================
 # Velora Read-Only PostgreSQL Verification Script (Bally Jute Company Limited)
-# Ubuntu 24.04 — PostgreSQL 127.0.0.1:5432, database "sale", schema "public"
-# STRICT SAFETY: Read-only inspection ONLY. Never creates/alters roles, tables,
-# databases, schemas, or seeds data on the production "sale" database.
+# Ubuntu 24.04 — PostgreSQL 127.0.0.1:5432, database "velora", schema "public"
+# STRICT SAFETY: Read-only inspection ONLY. Never touches any existing databases.
 # =============================================================================
 set -euo pipefail
 
 DB_HOST="${DB_HOST:-127.0.0.1}"
 DB_PORT="${DB_PORT:-5432}"
-DB_NAME="${DB_NAME:-sale}"
+DB_NAME="${DB_NAME:-velora}"
 DB_SCHEMA="${DB_SCHEMA:-public}"
-DB_USER="${DB_USER:-velora_app}"
+DB_USER="${DB_USER:-postgres}"
 
-if [[ "$DB_NAME" != "sale" ]]; then
-  echo "ABORTED: Velora is strictly restricted to DB_NAME=sale (got: $DB_NAME)." >&2
+if [[ "$DB_NAME" != "velora" ]]; then
+  echo "ABORTED: Velora is strictly restricted to DB_NAME=velora (got: $DB_NAME)." >&2
   exit 1
 fi
 
-if [[ "$DB_USER" != "velora_app" ]]; then
-  echo "ABORTED: Velora is strictly restricted to DB_USER=velora_app (got: $DB_USER)." >&2
+if [[ "$DB_USER" != "postgres" ]]; then
+  echo "ABORTED: Velora is configured to use DB_USER=postgres (got: $DB_USER)." >&2
   exit 1
 fi
 

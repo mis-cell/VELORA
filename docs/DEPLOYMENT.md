@@ -1,4 +1,4 @@
-# Velora — Ubuntu 24.04 Local Server & Existing PostgreSQL (`sale`) Deployment Guide
+# Velora — Ubuntu 24.04 Local Server & PostgreSQL (`velora`) Deployment Guide
 **Bally Jute Company Limited · Single-Mill Enterprise Sales & Distribution ERP**
 
 ---
@@ -7,9 +7,9 @@
 Velora runs completely independently on your existing Ubuntu 24.04 server (`192.168.1.6` / Static IP `115.187.60.183`) and PostgreSQL server **`BJCL`**:
 
 - **Existing Databases (`SQC`, `bjcl_db`, `production`)**: **100% Untouched** — Velora never connects to, queries, alters, or restarts any existing database or service.
-- **Dedicated Velora Database**: **`sale`** (schema: **`public`**, pre-created ERP tables)
-- **Dedicated PostgreSQL User**: **`velora_app`** (privileges granted **ONLY** on database `sale`)
-- **Built-in Safety Guards**: `scripts/setup-database.sh`, `database/schema/velora_postgres.sql`, and `src/server/db/connection.ts` all verify `current_database() = 'sale'` and abort immediately if pointed at any other database.
+- **Dedicated Velora Database**: **`velora`** (schema: **`public`**, 90 relational ERP tables)
+- **PostgreSQL User / Password**: **`postgres`** / **`postgres`**
+- **Built-in Safety Guards**: `scripts/recreate-velora-db.sh`, `scripts/setup-database.sh`, `database/schema/velora_fresh_relational.sql`, and `src/server/db/connection.ts` all verify `current_database() = 'velora'` and abort immediately if pointed at any other database.
 - **Dedicated App Port**: **`3011`** (`0.0.0.0:3011`) — does not touch Nginx port 80 or any other running web app.
 - **Access URLs**:
   - Office LAN: `http://192.168.1.6:3011`
@@ -39,17 +39,22 @@ git clone https://github.com/mis-cell/VELORA.git /home/ubuntu/VELORA
 cd /home/ubuntu/VELORA
 ```
 
-### Step 3: Verify Connectivity & Pre-Created Tables in `sale` (Schema `public`)
-The production `sale` database on `127.0.0.1:5432` already contains the pre-created ERP tables and role `velora_app`. Do **not** run destructive DDL or automatic table/role creation against production. Verify read-only connectivity first:
+### Step 3: Create / Recreate Database `velora` (One-Shot Script)
+Run the automated cutover script (`scripts/recreate-velora-db.sh`), which safely drops ONLY legacy `"sale"` (leaving all other databases completely untouched), creates `"velora"` with owner/password `postgres`, applies `database/schema/velora_fresh_relational.sql`, provisions modules/permissions/Super Admin `admin`, rebuilds `dist/`, and restarts PM2 cleanly:
 ```bash
 cd /home/ubuntu/VELORA
-DATABASE_PASSWORD='<YourStrongSalePassword>' bash scripts/setup-database.sh
+sed -i 's/\r$//' scripts/recreate-velora-db.sh
+bash scripts/recreate-velora-db.sh
+```
+Or verify connectivity at any time with:
+```bash
+DATABASE_PASSWORD='postgres' bash scripts/setup-database.sh
 ```
 This read-only check verifies:
-1. `current_database() = 'sale'`, `current_user = 'velora_app'`, `current_schema() = 'public'`.
-2. Pre-created base table count in `sale.public` and exact casing of `Packing_Master` / `packing_master`.
+1. `current_database() = 'velora'`, `current_user = 'postgres'`, `current_schema() = 'public'`.
+2. Clean 90 relational tables in `velora.public` and exact casing of `Packing_Master` / `qulity_master`.
 
-### Step 4: Configure `/home/ubuntu/VELORA/.env` (Port `3011` + Database `sale`)
+### Step 4: Configure `/home/ubuntu/VELORA/.env` (Port `3011` + Database `velora`)
 ```bash
 cp /home/ubuntu/VELORA/.env.example /home/ubuntu/VELORA/.env
 nano /home/ubuntu/VELORA/.env
@@ -63,9 +68,9 @@ PORT=3011
 
 DATABASE_HOST=127.0.0.1
 DATABASE_PORT=5432
-DATABASE_NAME=sale
-DATABASE_USER=velora_app
-DATABASE_PASSWORD=<YourStrongSalePassword>
+DATABASE_NAME=velora
+DATABASE_USER=postgres
+DATABASE_PASSWORD=postgres
 DATABASE_SCHEMA=public
 DATABASE_POOL_MAX=10
 
@@ -82,12 +87,11 @@ bash scripts/install-ubuntu.sh
 ```
 This installs Node packages, builds the React frontend (`dist/`), creates the isolated `velora` system service running on Port `3011`, enables auto-start on server reboot, and opens Port `3011/tcp` in UFW (if active) without modifying any existing services or Nginx sites.
 
-### Step 6: Verify Live Connection to PostgreSQL `sale` & Port `3011`
+### Step 6: Verify Live Connection to PostgreSQL `velora` & Port `3011`
 ```bash
 bash /home/ubuntu/VELORA/scripts/health-check.sh
-sudo systemctl status velora --no-pager
 ```
-You should see `"status":"healthy"` and `"database":"PostgreSQL (sale / public)"` with `"connected":true`.
+You should see `"status":"healthy"` and `"database":"PostgreSQL (velora / public)"` with `"connected":true`.
 
 Open in your browser:
 - Inside office network: **`http://192.168.1.6:3011`**
@@ -111,11 +115,11 @@ sudo systemctl restart velora
 sudo journalctl -u velora -f
 ```
 
-### Isolated Backup & Restore (Database `sale` ONLY)
+### Isolated Backup & Restore (Database `velora` ONLY)
 ```bash
-# Backup only schema public from database sale
-PGPASSWORD='<YourStrongSalePassword>' bash /home/ubuntu/VELORA/scripts/backup.sh
+# Backup only schema public from database velora
+PGPASSWORD='postgres' bash /home/ubuntu/VELORA/scripts/backup.sh
 
-# Restore only schema public into database sale
-PGPASSWORD='<YourStrongSalePassword>' bash /home/ubuntu/VELORA/scripts/restore.sh /var/backups/velora/velora_sale_YYYYMMDD_HHMMSS.dump
+# Restore only schema public into database velora
+PGPASSWORD='postgres' bash /home/ubuntu/VELORA/scripts/restore.sh /var/backups/velora/velora_db_YYYYMMDD_HHMMSS.dump
 ```

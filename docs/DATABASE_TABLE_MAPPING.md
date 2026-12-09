@@ -1,9 +1,9 @@
-# Velora ERP — Complete PostgreSQL (`sale`) Table-to-Frontend Mapping & Cleanup Proposal
+# Velora ERP — Complete PostgreSQL (`velora`) Table-to-Frontend Mapping
 
-**Primary Database:** `sale` (`public` schema, user `velora_app`)  
-**Schema Source Audited:** `database/schema/velora_postgres.sql` + `database/migrations/*.sql`  
-**Total Application-Owned Base Tables in Schema:** `95`  
-**Database Views / Materialized Views / Stored Functions / Triggers / DB-Level FKs in Schema Dump:** `0` (All relational integrity and workflows are enforced cleanly in Node.js/TypeScript services & transactions; see `scripts/backup.sh` for logical `pg_dump` backups.)
+**Primary Database:** `velora` (`public` schema, user `postgres`)  
+**Schema Source:** `database/schema/velora_fresh_relational.sql`  
+**Total Application-Owned Base Tables in `velora`:** `90`  
+**Relational Integrity & Indexes:** Explicit PostgreSQL Foreign Key constraints (`ALTER TABLE ... ADD CONSTRAINT`) on core organization, RBAC, session, contract-child, and company-scoped ERP entities, plus 23 lookup/performance indexes.
 
 ---
 
@@ -14,9 +14,9 @@
 | **SYSTEM** | 17 | Internal authentication, RBAC, session, audit, backup, notifications, configuration |
 | **SHARED** | 14 | Shared core company, mill, financial year, master & reference tables |
 | **ACTIVE** | 57 | Core business module and transaction tables actively wired to UI + API |
-| **REVIEW REQUIRED** | 2 | Dual-synced / overlapping masters (`packaging_types`, `units_of_measure`) awaiting live `sale` row audit |
-| **UNUSED / LEGACY (Proposed Deletion)** | 5 | Confirmed obsolete/unreferenced (`vehicles`, `warehouses`, `stock_transfers`, `intercompany_transactions`, `contract_mill_allocations`) |
-| **Total** | **95** | Complete inventory of `database/schema/velora_postgres.sql` |
+| **REVIEW REQUIRED** | 2 | Dual-synced / overlapping masters (`packaging_types`, `units_of_measure`) retained for backward compatibility |
+| **Omitted in `velora`** | 0 (5 legacy omitted) | `vehicles`, `warehouses`, `stock_transfers`, `intercompany_transactions`, `contract_mill_allocations` removed cleanly from `velora_fresh_relational.sql` |
+| **Total Active Tables in `velora`** | **90** | Complete clean relational inventory in `database/schema/velora_fresh_relational.sql` |
 
 ---
 
@@ -138,16 +138,16 @@
 
 ---
 
-## 5. Proposed Deletion List — UNUSED / LEGACY Tables (5) [AWAITING APPROVAL]
+## 5. Legacy / Unused Tables Omitted from Fresh `velora` Schema (5 Removed)
 
-> **Safety Notice:** None of these 5 tables have been dropped yet. Per deletion protocol, explicit user approval is required before executing `database/migrations/2026_cleanup_unused_tables_proposal.sql`.
+> **Status:** All 5 unused/legacy tables below were excluded from `database/schema/velora_fresh_relational.sql` along with their dead metadata in `src/shared/entities.ts` and `src/server/routes/erp.ts`.
 
 | # | Schema.Table | Cols | Status | Evidence & Dependency Check |
 | --- | --- | ---: | --- | --- |
-| 91 | `public.vehicles` | 11 | **UNUSED** | Zero backend SQL queries in `server.ts` / `src/server/*`, zero `ENTITY_CONFIGS` entry, zero UI route. Fleet & carrier details are stored in `transporters` (`LOG_FLEET`). Zero FKs, views, triggers, or cron jobs depend on it. |
-| 92 | `public.warehouses` | 7 | **UNUSED** | Zero backend SQL queries in `server.ts` / `src/server/*`, zero `ENTITY_CONFIGS` entry, zero UI route. Physical mill storage is stored in `godowns` (`INV_GODOWNS`). Zero FKs, views, triggers, or cron jobs depend on it. |
-| 93 | `public.stock_transfers` | 14 | **LEGACY** | Explicitly deprecated when Velora moved to the Single-Mill Bally Jute architecture (`src/shared/modules.ts`: *"Inter-Mill Transfers removed"*). Zero active routes in `App.tsx` or `modules.ts`; zero SQL queries in backend routes/analytics/reports. |
-| 94 | `public.intercompany_transactions` | 12 | **LEGACY** | Explicitly deprecated under Single-Company Bally Jute architecture (`src/shared/modules.ts`: *"Intercompany Sales removed"*). No route in `modules.ts` or `App.tsx`; only a dead branch remains in `erp.ts` and legacy metadata in `entities.ts`. |
-| 95 | `public.contract_mill_allocations` | 10 | **LEGACY** | Multi-mill contract distribution deprecated under Single-Mill Bally Jute architecture. Zero routes in `modules.ts` or `App.tsx`, zero SQL queries in `src/server/*` (`traceability.ts` retains static text reference only). |
+| 91 | `public.vehicles` | 11 | **REMOVED** | Zero backend SQL queries in `server.ts` / `src/server/*`, zero `ENTITY_CONFIGS` entry, zero UI route. Fleet & carrier details are stored in `transporters` (`LOG_FLEET`). |
+| 92 | `public.warehouses` | 7 | **REMOVED** | Zero backend SQL queries in `server.ts` / `src/server/*`, zero `ENTITY_CONFIGS` entry, zero UI route. Physical mill storage is stored in `godowns` (`INV_GODOWNS`). |
+| 93 | `public.stock_transfers` | 14 | **REMOVED** | Deprecated under Single-Mill Bally Jute architecture (`src/shared/modules.ts`). Removed from `entities.ts`. |
+| 94 | `public.intercompany_transactions` | 12 | **REMOVED** | Deprecated under Single-Company Bally Jute architecture. Removed dead branch from `erp.ts` and metadata from `entities.ts`. |
+| 95 | `public.contract_mill_allocations` | 10 | **REMOVED** | Deprecated under Single-Mill Bally Jute architecture. Removed metadata from `entities.ts`. |
 
-*(Total distinct tables in schema dump: **95** — 17 SYSTEM + 14 SHARED + 57 ACTIVE + 2 REVIEW REQUIRED + 5 UNUSED/LEGACY = 95.)*
+*(Total active tables in fresh `velora` database: **90** — 17 SYSTEM + 14 SHARED + 57 ACTIVE + 2 REVIEW REQUIRED = 90.)*

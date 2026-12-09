@@ -129,7 +129,7 @@ adminRouter.get(
         pendingApprovals: Number(pendingApprovalsRes.rows[0]?.cnt ?? 0),
         failedLogins24h: Number(failedLoginsRes.rows[0]?.cnt ?? 0),
         appHealth: 'Healthy',
-        databaseEngine: 'Native PostgreSQL (Database "sale" / Schema "public")',
+        databaseEngine: 'Native PostgreSQL (Database "velora" / Schema "public")',
         lastBackup: lastBackupRes.rows[0] || null,
       },
       recentLogins: recentLoginsRes.rows,
@@ -826,7 +826,7 @@ adminRouter.get(
       })
     );
 
-    res.json({ databaseName: `sale (PostgreSQL / ${schemaName})`, tables: summary });
+    res.json({ databaseName: `velora (PostgreSQL / ${schemaName})`, tables: summary });
   })
 );
 
@@ -939,7 +939,7 @@ adminRouter.get(
   })
 );
 
-/** Native PostgreSQL Snapshot Backup targeting ONLY Velora "sale" database via pg_dump */
+/** Native PostgreSQL Snapshot Backup targeting ONLY Velora "velora" database via pg_dump */
 adminRouter.post(
   '/backups/run',
   requirePermission('ADMIN_AUDIT', 'add'),
@@ -947,13 +947,13 @@ adminRouter.post(
     const backupDir = path.resolve(process.env.BACKUP_DIRECTORY || path.join(process.cwd(), 'data', 'backups'));
     if (!fs.existsSync(backupDir)) fs.mkdirSync(backupDir, { recursive: true });
     const stamp = new Date().toISOString().replace(/[:.]/g, '-');
-    const fileName = `velora_sale_backup_${stamp}.dump`;
+    const fileName = `velora_db_backup_${stamp}.dump`;
     const destPath = path.join(backupDir, fileName);
 
     const dbHost = process.env.DATABASE_HOST || '127.0.0.1';
     const dbPort = process.env.DATABASE_PORT || '5432';
-    const dbUser = process.env.DATABASE_USER || 'velora_app';
-    const dbName = 'sale';
+    const dbUser = process.env.DATABASE_USER || 'postgres';
+    const dbName = 'velora';
     const dbSchema = getTargetSchema();
 
     try {
@@ -980,7 +980,7 @@ adminRouter.post(
       const id = crypto.randomUUID();
       await query(
         `INSERT INTO backup_history (id, file_name, target_database, size_bytes, backup_type, integrity_status, triggered_by, status, created_at)
-         VALUES ($1, $2, 'sale', $3, 'Manual', 'Verified', $4, 'Completed', CURRENT_TIMESTAMP)`,
+         VALUES ($1, $2, 'velora', $3, 'Manual', 'Verified', $4, 'Completed', CURRENT_TIMESTAMP)`,
         [id, fileName, sizeBytes, req.user!.username]
       );
 
@@ -990,7 +990,7 @@ adminRouter.post(
         action: 'MANUAL_DB_BACKUP',
         moduleCode: 'ADMIN_AUDIT',
         recordId: id,
-        newValue: { fileName, sizeBytes, targetDatabase: 'sale' },
+        newValue: { fileName, sizeBytes, targetDatabase: 'velora' },
         ipAddress: req.ip,
         requestId: req.requestId,
       });

@@ -259,7 +259,7 @@ async function startServer() {
   }
 
   const server = httpServer.listen(port, host, () => {
-    console.log(`Velora Enterprise ERP (Bally Jute Company Limited) listening on http://${host}:${port} (PostgreSQL sale)`);
+    console.log(`Velora Enterprise ERP (Bally Jute Company Limited) listening on http://${host}:${port} (PostgreSQL velora)`);
   });
 
   server.on('error', (listenErr) => {
