@@ -66,7 +66,7 @@ export function VeloraLogo({
         <div className="min-w-0">
           <div
             className={`${titleCls} font-display ${
-              surface === 'dark' ? 'text-white' : 'text-[#1F1926] dark:text-[#F6F3F8]'
+              surface === 'dark' ? 'text-white' : 'text-[var(--velora-ink-strong)]'
             }`}
           >
             VELORA
@@ -74,7 +74,7 @@ export function VeloraLogo({
           {subtitle && (
             <div
               className={`text-[10px] mt-0.5 tracking-wide truncate ${
-                surface === 'dark' ? 'text-[#E7D7DF]' : 'text-[#6E5F73] dark:text-[#A99BB0]'
+                surface === 'dark' ? 'text-slate-200' : 'text-[var(--velora-ink-muted)]'
               }`}
             >
               {subtitle}

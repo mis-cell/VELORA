@@ -40,9 +40,14 @@ import {
 } from '../services/qualityMaster.ts';
 import {
   createPackingMasterEntry,
+  deletePackingMasterEntry,
+  importPackingMasterEntries,
   listActivePackingMaster,
+  listPackingMaster,
   mapPackingMasterToPackagingTypes,
+  setPackingMasterStatus,
   syncSavedPackingMaster,
+  updatePackingMasterEntry,
 } from '../services/packingMaster.ts';
 
 export const veloraRouter = Router();
@@ -277,13 +282,19 @@ veloraRouter.get(
       };
     });
 
-    const mergedPackagingTypes: Array<Record<string, unknown>> = [...packagingTypesRes.rows];
-    const existingPackagingNames = new Set(mergedPackagingTypes.map((r) => String(r.name || '').trim().toLowerCase()));
-    for (const pmRow of mapPackingMasterToPackagingTypes(packingMasterRows)) {
-      const n = String(pmRow.name || '').trim().toLowerCase();
-      if (!n || existingPackagingNames.has(n)) continue;
-      existingPackagingNames.add(n);
-      mergedPackagingTypes.push(pmRow);
+    const mergedPackagingTypes: Array<Record<string, unknown>> = mapPackingMasterToPackagingTypes(packingMasterRows);
+    const seenPackagingKeys = new Set(
+      mergedPackagingTypes.map(
+        (r) => `${String(r.uom || '').trim().toLowerCase()}::${String(r.name || '').trim().toLowerCase()}::${Number(r.qty ?? r.pieces_per_bale ?? 0)}`
+      )
+    );
+    for (const ptRow of packagingTypesRes.rows as Array<Record<string, unknown>>) {
+      const n = String(ptRow.name || '').trim().toLowerCase();
+      const q = Number(ptRow.pieces_per_bale || 0);
+      const key = `pcs::${n}::${q}`;
+      if (!n || seenPackagingKeys.has(key)) continue;
+      seenPackagingKeys.add(key);
+      mergedPackagingTypes.push(ptRow);
     }
 
     res.json({
@@ -307,39 +318,191 @@ veloraRouter.get(
   })
 );
 
+function requireAnyPackingPermission(action: 'view' | 'add' | 'edit' | 'delete' | 'import') {
+  return (req: VeloraRequest, res: import('express').Response, next: import('express').NextFunction) => {
+    if (!req.user) {
+      res.status(401).json({ error: 'Authentication required.' });
+      return;
+    }
+    const ok =
+      hasPermission(req.user, 'MASTER_PACKAGING', action) ||
+      hasPermission(req.user, 'VELORA_TAX_INVOICE', action === 'import' ? 'add' : action);
+    if (!ok) {
+      res.status(403).json({ error: `Permission denied: ${action} access required for Packing Master.` });
+      return;
+    }
+    next();
+  };
+}
+
 veloraRouter.get(
   '/packing-master',
-  requirePermission('VELORA_TAX_INVOICE', 'view'),
-  asyncHandler(async (_req, res) => {
-    const rows = await listActivePackingMaster(true);
-    res.json({ rows });
+  requireAnyPackingPermission('view'),
+  asyncHandler(async (req: VeloraRequest, res) => {
+    const includeInactive =
+      req.query.includeInactive === 'true' ||
+      req.query.status === 'ALL' ||
+      req.query.status === 'Inactive' ||
+      hasPermission(req.user, 'MASTER_PACKAGING', 'view');
+    const result = await listPackingMaster({
+      includeInactive,
+      includePackagingTypesFallback: true,
+      status: req.query.status ? String(req.query.status) : undefined,
+      uom: req.query.uom ? String(req.query.uom) : undefined,
+      search: req.query.search ? String(req.query.search) : undefined,
+      sortBy: req.query.sortBy ? String(req.query.sortBy) : undefined,
+      sortDir: req.query.sortDir === 'desc' ? 'desc' : 'asc',
+      page: req.query.page ? Number(req.query.page) : undefined,
+      limit: req.query.limit ? Number(req.query.limit) : undefined,
+    });
+    res.json({ rows: result.rows, total: result.total, sourceTable: result.sourceTable });
   })
 );
 
 veloraRouter.post(
   '/packing-master',
-  requirePermission('VELORA_TAX_INVOICE', 'add'),
+  requireAnyPackingPermission('add'),
   asyncHandler(async (req: VeloraRequest, res) => {
     const b = (req.body || {}) as Record<string, unknown>;
-    const uom = String(b.uom || '').trim();
-    const packing = String(b.packing || '').trim();
-    const qty = Number(b.qty);
+    const uom = String(b.uom || 'Mtr').trim();
+    const packing = String(b.packing || b.name || '').trim();
+    const qty = Number(b.qty ?? b.pieces_per_bale ?? 0);
     if (!uom || !packing || !Number.isFinite(qty) || qty < 0) {
       res.status(400).json({ error: 'UOM, PACKING, and non-negative QTY are required.' });
       return;
     }
-    const saved = await createPackingMasterEntry({ uom, packing, qty });
+    const saved = await createPackingMasterEntry({
+      code: b.code ? String(b.code) : undefined,
+      uom,
+      packing,
+      qty,
+      standard_bale_weight_kg: b.standard_bale_weight_kg !== undefined ? Number(b.standard_bale_weight_kg) : undefined,
+      strapping_spec: b.strapping_spec !== undefined ? String(b.strapping_spec) : undefined,
+      moisture_allowance_pct: b.moisture_allowance_pct !== undefined ? Number(b.moisture_allowance_pct) : undefined,
+      status: b.status ? String(b.status) : 'Active',
+      sort_order: b.sort_order !== undefined ? Number(b.sort_order) : undefined,
+    });
     await writeAuditLog({
       userId: req.user!.id,
       username: req.user!.username,
       action: 'CREATE',
-      moduleCode: 'VELORA_TAX_INVOICE',
+      moduleCode: 'MASTER_PACKAGING',
       recordId: saved.id,
+      documentNumber: saved.code,
       newValue: saved,
       ipAddress: req.ip,
       requestId: req.requestId,
     });
     res.status(201).json(saved);
+  })
+);
+
+veloraRouter.put(
+  '/packing-master/:id',
+  requireAnyPackingPermission('edit'),
+  asyncHandler(async (req: VeloraRequest, res) => {
+    const b = (req.body || {}) as Record<string, unknown>;
+    const result = await updatePackingMasterEntry(req.params.id, {
+      code: b.code !== undefined ? String(b.code) : undefined,
+      uom: b.uom !== undefined ? String(b.uom) : undefined,
+      packing: b.packing !== undefined ? String(b.packing) : b.name !== undefined ? String(b.name) : undefined,
+      qty: b.qty !== undefined ? Number(b.qty) : b.pieces_per_bale !== undefined ? Number(b.pieces_per_bale) : undefined,
+      standard_bale_weight_kg: b.standard_bale_weight_kg !== undefined ? Number(b.standard_bale_weight_kg) : undefined,
+      strapping_spec: b.strapping_spec !== undefined ? String(b.strapping_spec) : undefined,
+      moisture_allowance_pct: b.moisture_allowance_pct !== undefined ? Number(b.moisture_allowance_pct) : undefined,
+      sort_order: b.sort_order !== undefined ? Number(b.sort_order) : undefined,
+      status: b.status !== undefined ? String(b.status) : undefined,
+    });
+    if (!result) {
+      res.status(404).json({ error: 'Packing Master record not found.' });
+      return;
+    }
+    await writeAuditLog({
+      userId: req.user!.id,
+      username: req.user!.username,
+      action: 'UPDATE',
+      moduleCode: 'MASTER_PACKAGING',
+      recordId: result.updated.id,
+      documentNumber: result.updated.code,
+      previousValue: result.previous,
+      newValue: result.updated,
+      ipAddress: req.ip,
+      requestId: req.requestId,
+    });
+    res.json(result.updated);
+  })
+);
+
+veloraRouter.patch(
+  '/packing-master/:id/status',
+  requireAnyPackingPermission('edit'),
+  asyncHandler(async (req: VeloraRequest, res) => {
+    const nextStatus = String(req.body?.status || '').trim() === 'Inactive' ? 'Inactive' : 'Active';
+    const result = await setPackingMasterStatus(req.params.id, nextStatus);
+    if (!result) {
+      res.status(404).json({ error: 'Packing Master record not found.' });
+      return;
+    }
+    await writeAuditLog({
+      userId: req.user!.id,
+      username: req.user!.username,
+      action: 'STATUS_CHANGE',
+      moduleCode: 'MASTER_PACKAGING',
+      recordId: result.updated.id,
+      documentNumber: result.updated.code,
+      previousValue: { status: result.previous.status },
+      newValue: { status: result.updated.status },
+      ipAddress: req.ip,
+      requestId: req.requestId,
+    });
+    res.json(result.updated);
+  })
+);
+
+veloraRouter.delete(
+  '/packing-master/:id',
+  requireAnyPackingPermission('delete'),
+  asyncHandler(async (req: VeloraRequest, res) => {
+    const deleted = await deletePackingMasterEntry(req.params.id);
+    if (!deleted) {
+      res.status(404).json({ error: 'Packing Master record not found.' });
+      return;
+    }
+    await writeAuditLog({
+      userId: req.user!.id,
+      username: req.user!.username,
+      action: 'DELETE',
+      moduleCode: 'MASTER_PACKAGING',
+      recordId: deleted.id,
+      documentNumber: deleted.code,
+      previousValue: deleted,
+      ipAddress: req.ip,
+      requestId: req.requestId,
+    });
+    res.json({ deleted: true, id: deleted.id });
+  })
+);
+
+veloraRouter.post(
+  '/packing-master/import',
+  requireAnyPackingPermission('import'),
+  asyncHandler(async (req: VeloraRequest, res) => {
+    const items = Array.isArray(req.body?.rows) ? req.body.rows : [];
+    if (!items.length) {
+      res.status(400).json({ error: 'No rows provided for import.' });
+      return;
+    }
+    const summary = await importPackingMasterEntries(items);
+    await writeAuditLog({
+      userId: req.user!.id,
+      username: req.user!.username,
+      action: 'IMPORT',
+      moduleCode: 'MASTER_PACKAGING',
+      newValue: { inserted: summary.inserted, skipped: summary.skipped, errors: summary.errors.length },
+      ipAddress: req.ip,
+      requestId: req.requestId,
+    });
+    res.status(201).json(summary);
   })
 );
 

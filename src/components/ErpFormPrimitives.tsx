@@ -11,11 +11,11 @@ const TONE_CLASS: Record<SectionTone, string> = {
 };
 
 const STEP_BADGE_CLASS: Record<SectionTone, string> = {
-  coral: 'bg-[#E6324B] text-white',
-  ocean: 'bg-[#167FA8] text-white',
-  rose: 'bg-[#ED356D] text-white',
-  lavender: 'bg-[#967FAE] text-white',
-  slate: 'bg-[#434E67] text-white dark:bg-[#4A4263]',
+  coral: 'bg-[#B91C1C] text-white',
+  ocean: 'bg-[#1D4ED8] text-white',
+  rose: 'bg-[#BE185D] text-white',
+  lavender: 'bg-[#5B21B6] text-white',
+  slate: 'bg-[#334155] text-white dark:bg-[#475569]',
 };
 
 export interface ERPFormSectionProps {
@@ -63,7 +63,7 @@ export function ERPFormSection({
           <div className="min-w-0 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
             <h3 className="text-[13.5px] font-extrabold tracking-tight truncate">{title}</h3>
             {subtitle && (
-              <span className="text-[11.5px] font-medium text-[var(--velora-ink-secondary)] opacity-90 truncate">
+              <span className="text-[11.5px] font-medium text-[var(--velora-ink-secondary)] truncate">
                 {subtitle}
               </span>
             )}
@@ -182,8 +182,8 @@ export function ERPFinancialSummary({
             </div>
           </div>
         ))}
-        <div className="px-2.5 py-1.5 rounded border border-[#E6324B]/45 bg-gradient-to-r from-[#FFF0F3] to-[#EAF9FC] dark:from-[#2C1826] dark:to-[#132A35] col-span-2 sm:col-span-1">
-          <div className="text-[10.5px] font-bold uppercase tracking-wider text-[#B6183D] dark:text-[#FFA3B3]">
+        <div className="px-2.5 py-1.5 rounded border border-[var(--velora-primary)]/50 bg-[var(--velora-primary-tint)] col-span-2 sm:col-span-1">
+          <div className="text-[10.5px] font-bold uppercase tracking-wider text-[var(--velora-primary)] dark:text-[#93C5FD]">
             {totalLabel}
           </div>
           <div className="text-sm font-mono font-extrabold tabular-nums text-[var(--velora-ink-strong)] mt-0.5">
@@ -209,14 +209,14 @@ export type ErpBadgeTone =
   | 'neutral';
 
 const BADGE_CLASSES: Record<ErpBadgeTone, string> = {
-  coral: 'bg-[#FFF0F3] text-[#C81E45] border-[#E6324B]/30 dark:bg-[#2E1723] dark:text-[#FF8DA0]',
-  ocean: 'bg-[#EAF9FC] text-[#0D5775] border-[#167FA8]/30 dark:bg-[#132C37] dark:text-[#7AD6EC]',
-  rose: 'bg-[#FFF0F6] text-[#9F1B4A] border-[#ED356D]/30 dark:bg-[#2B1726] dark:text-[#FF8EB2]',
-  lavender: 'bg-[#F6F2FA] text-[#4D3B66] border-[#967FAE]/35 dark:bg-[#241E33] dark:text-[#D2C2EB]',
-  success: 'bg-teal-50 text-teal-800 border-teal-200 dark:bg-teal-950/60 dark:text-teal-300 dark:border-teal-800',
-  warning: 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800',
-  danger: 'bg-rose-50 text-rose-800 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800',
-  neutral: 'bg-[var(--velora-surface-tint)] text-[var(--velora-ink-secondary)] border-[var(--velora-border)]',
+  coral: 'bg-[#FEF2F2] text-[#991B1B] border-[#FECACA] dark:bg-[#2A1219] dark:text-[#FDA4AF] dark:border-[#881337]',
+  ocean: 'bg-[#EFF6FF] text-[#1E40AF] border-[#BFDBFE] dark:bg-[#172554] dark:text-[#93C5FD] dark:border-[#1E3A8A]',
+  rose: 'bg-[#FDF2F8] text-[#9D174D] border-[#FBCFE8] dark:bg-[#2A1526] dark:text-[#F9A8D4] dark:border-[#831843]',
+  lavender: 'bg-[#F5F3FF] text-[#5B21B6] border-[#DDD6FE] dark:bg-[#231C3A] dark:text-[#C4B5FD] dark:border-[#4C1D95]',
+  success: 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/70 dark:text-emerald-300 dark:border-emerald-800',
+  warning: 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/70 dark:text-amber-300 dark:border-amber-800',
+  danger: 'bg-red-50 text-red-800 border-red-200 dark:bg-red-950/70 dark:text-red-300 dark:border-red-800',
+  neutral: 'bg-[var(--velora-surface-tint)] text-[var(--velora-ink-strong)] border-[var(--velora-border)]',
 };
 
 export function ErpBadge({

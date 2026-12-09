@@ -21,6 +21,7 @@ export function GenericModulePage({ entityKey, onNavigate }: GenericModulePagePr
 
   const [rows, setRows] = useState<Array<Record<string, unknown>>>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [drawer, setDrawer] = useState<{ open: boolean; mode: 'create' | 'edit' | 'view'; record: Record<string, unknown> | null }>({
     open: false,
     mode: 'create',
@@ -32,11 +33,14 @@ export function GenericModulePage({ entityKey, onNavigate }: GenericModulePagePr
   const load = async () => {
     if (!config) return;
     setLoading(true);
+    setLoadError(null);
     try {
       const res = await apiGet<{ rows: Array<Record<string, unknown>> }>(`/entities/${config.key}`);
       setRows(res.rows || []);
     } catch (err) {
-      notify('error', err instanceof Error ? err.message : `Unable to load ${config.title}.`);
+      const msg = err instanceof Error ? err.message : `Unable to load ${config.title}.`;
+      setLoadError(msg);
+      notify('error', msg);
     } finally {
       setLoading(false);
     }
@@ -116,7 +120,7 @@ export function GenericModulePage({ entityKey, onNavigate }: GenericModulePagePr
             type: 'text',
             render: (row) => {
               const id = row[f.key];
-              if (!id) return <span className="text-[#8E7E94]">—</span>;
+              if (!id) return <span className="text-[var(--velora-ink-muted)]">—</span>;
               return <span>{lookupDisplay[lk]?.[String(id)] || String(id)}</span>;
             },
             exportValue: (row) => {
@@ -237,6 +241,8 @@ export function GenericModulePage({ entityKey, onNavigate }: GenericModulePagePr
         columns={columns}
         rows={rows}
         loading={loading}
+        error={loadError}
+        onRetry={() => void load()}
         statusFilterOptions={statusField?.options}
         onRowClick={(r) => setDrawer({ open: true, mode: 'view', record: r })}
         rowActions={(row) => (
@@ -328,7 +334,7 @@ export function GenericModulePage({ entityKey, onNavigate }: GenericModulePagePr
       )}
 
       {confirmDelete && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[1px] flex items-center justify-center p-4">
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 velora-modal-backdrop flex items-center justify-center p-4">
           <div className="w-full max-w-sm bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-xl overflow-hidden shadow-xl">
             <div className="h-1.5 feather-accent-bar" />
             <div className="p-5">

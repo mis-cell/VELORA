@@ -72,23 +72,23 @@ export function ProformaPrintPage() {
         </div>
 
         {selected && (
-          <div className="border border-[#DFCED6] dark:border-[#352F47] rounded-xl p-6 bg-white dark:bg-[#14121C] space-y-4 text-xs">
-            <div className="border-b border-[#EBDCE2] dark:border-[#2D293E] pb-3 flex justify-between items-start">
+          <div className="border border-[var(--velora-border)] rounded-xl p-6 bg-[var(--velora-surface)] text-[var(--velora-ink)] space-y-4 text-xs">
+            <div className="border-b border-[var(--velora-border)] pb-3 flex justify-between items-start">
               <div>
-                <div className="text-base font-bold text-[#1F1926] dark:text-white">BALLY JUTE COMPANY LIMITED</div>
-                <div className="text-[#6E5F73]">5, G. T. Road (North), Bally, Howrah – 711201, West Bengal</div>
-                <div className="font-mono text-[11px] text-[#6E5F73]">GSTIN: 19AABCB1948E1Z6 · State Code: 19</div>
+                <div className="text-base font-bold text-[var(--velora-ink-strong)]">BALLY JUTE COMPANY LIMITED</div>
+                <div className="text-[var(--velora-ink-secondary)]">5, G. T. Road (North), Bally, Howrah – 711201, West Bengal</div>
+                <div className="font-mono text-[11px] text-[var(--velora-ink-muted)]">GSTIN: 19AABCB1948E1Z6 · State Code: 19</div>
               </div>
               <div className="text-right">
-                <div className="text-xs font-bold uppercase text-[#E6324B]">Proforma Invoice / Lorry Pass</div>
-                <div className="font-mono font-bold text-sm mt-0.5">{String(selected.prof_inv_no)}</div>
-                <div className="font-mono text-[#6E5F73]">Date: {toDisplayDate(String(selected.prof_inv_date))}</div>
+                <div className="text-xs font-bold uppercase text-[var(--velora-primary)]">Proforma Invoice / Lorry Pass</div>
+                <div className="font-mono font-bold text-sm text-[var(--velora-ink-strong)] mt-0.5">{String(selected.prof_inv_no)}</div>
+                <div className="font-mono text-[var(--velora-ink-muted)]">Date: {toDisplayDate(String(selected.prof_inv_date))}</div>
               </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div className="space-y-1">
-                <div className="font-bold text-[#4B3F52] dark:text-[#C5B9CE]">Buyer / Party</div>
+                <div className="font-bold text-[var(--velora-ink-secondary)]">Buyer / Party</div>
                 <div className="font-semibold text-sm">{String(selected.party_name)}</div>
                 <div>{String(selected.party_address || '')}</div>
                 <div>{String(selected.city || '')}, {String(selected.state || '')}</div>
@@ -976,31 +976,31 @@ export function TaxInvoicePrintWinPage() {
                     key={`${String(inv.id)}-${copyLabel}`}
                     className="border border-[#DFCED6] dark:border-[#352F47] rounded-xl p-5 bg-white dark:bg-[#14121C] text-xs space-y-3 break-after-page"
                   >
-                    <div className="flex justify-between items-start border-b border-[#EBDCE2] dark:border-[#2D293E] pb-2.5">
+                    <div className="flex justify-between items-start border-b border-[var(--velora-border)] pb-2.5">
                       <div>
-                        <div className="text-sm font-bold">BALLY JUTE COMPANY LIMITED</div>
-                        <div className="text-[#6E5F73]">5, G. T. Road (North), Bally, Howrah – 711201, West Bengal</div>
-                        <div className="font-mono text-[11px]">GSTIN: 19AABCB1948E1Z6 · State Code: 19</div>
+                        <div className="text-sm font-bold text-[var(--velora-ink-strong)]">BALLY JUTE COMPANY LIMITED</div>
+                        <div className="text-[var(--velora-ink-secondary)]">5, G. T. Road (North), Bally, Howrah – 711201, West Bengal</div>
+                        <div className="font-mono text-[11px] text-[var(--velora-ink-muted)]">GSTIN: 19AABCB1948E1Z6 · State Code: 19</div>
                       </div>
                       <div className="text-right">
-                        <div className="text-[11px] font-bold uppercase text-[#E6324B]">{copyLabel}</div>
-                        <div className="font-mono font-bold text-sm">TAX INVOICE: {String(inv.document_number)}</div>
-                        <div className="font-mono">Date: {toDisplayDate(String(inv.invoice_date))}</div>
+                        <div className="text-[11px] font-bold uppercase text-[var(--velora-primary)]">{copyLabel}</div>
+                        <div className="font-mono font-bold text-sm text-[var(--velora-ink-strong)]">TAX INVOICE: {String(inv.document_number)}</div>
+                        <div className="font-mono text-[var(--velora-ink-secondary)]">Date: {toDisplayDate(String(inv.invoice_date))}</div>
                       </div>
                     </div>
 
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                       <div className="space-y-0.5">
-                        <div className="font-bold text-[#5A4C60] dark:text-[#C5B9CE]">Buyer / Party</div>
-                        <div className="font-semibold">{String(inv.party_name || '')}</div>
+                        <div className="font-bold text-[var(--velora-ink-secondary)]">Buyer / Party</div>
+                        <div className="font-semibold text-[var(--velora-ink-strong)]">{String(inv.party_name || '')}</div>
                         <div>{String(inv.party_address || inv.cust_address || '')}</div>
                         <div className="font-mono text-[11px]">GSTIN: {String(inv.party_gstin || inv.cust_gstin || '—')}</div>
                         <div className="font-mono text-[11px]">Buyer State Code: {buyerStateCode}</div>
                       </div>
 
                       <div className="space-y-0.5">
-                        <div className="font-bold text-[#5A4C60] dark:text-[#C5B9CE]">Shipping / Consignee</div>
-                        <div className="font-semibold">{shippingParty}</div>
+                        <div className="font-bold text-[var(--velora-ink-secondary)]">Shipping / Consignee</div>
+                        <div className="font-semibold text-[var(--velora-ink-strong)]">{shippingParty}</div>
                         <div>{String(inv.shipping_address || inv.party_address || inv.cust_address || '')}</div>
                         <div className="font-mono text-[11px]">Shipping State Code: {shippingStateCode}</div>
                         <div className="font-mono text-[11px]">Colour Code / PCSO: {String(inv.colour_code || '—')}</div>
@@ -1017,30 +1017,30 @@ export function TaxInvoicePrintWinPage() {
                       </div>
                     </div>
 
-                    <div className="border-t border-b border-[#EBDCE2] dark:border-[#2D293E] py-2.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 font-mono text-[11px]">
+                    <div className="border-t border-b border-[var(--velora-border)] py-2.5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 font-mono text-[11px]">
                       <div>
-                        <span className="text-[#6E5F73] block">Quality / HSN</span>
-                        <span className="font-semibold">
-                          <FileText className="w-3.5 h-3.5 inline mr-1 text-[#189AB4]" />
+                        <span className="text-[var(--velora-ink-muted)] block">Quality / HSN</span>
+                        <span className="font-semibold text-[var(--velora-ink-strong)]">
+                          <FileText className="w-3.5 h-3.5 inline mr-1 text-[var(--velora-ocean)]" />
                           {String(inv.quality_name || inv.prod_name || '')} ({String(inv.hsn_code || inv.prod_hsn || '63051040')})
                         </span>
                       </div>
                       <div>
-                        <span className="text-[#6E5F73] block">Packing · No. of Unit · Quantity</span>
-                        <span className="font-semibold">
+                        <span className="text-[var(--velora-ink-muted)] block">Packing · No. of Unit · Quantity</span>
+                        <span className="font-semibold text-[var(--velora-ink-strong)]">
                           {packingDisplay} · {Number(inv.no_of_unit || 0)} {String(inv.unit_name || 'Bales')} · Qty: {quantityVal} {quantityUnit}
                         </span>
                       </div>
                       <div>
-                        <span className="text-[#6E5F73] block">Weight (Net + P/SHT = Gross)</span>
-                        <span className="font-semibold">
+                        <span className="text-[var(--velora-ink-muted)] block">Weight (Net + P/SHT = Gross)</span>
+                        <span className="font-semibold text-[var(--velora-ink-strong)]">
                           {Number(inv.net_weight_mt || inv.billed_qty_mt || 0).toFixed(3)} + {Number(inv.p_sht_mt || 0).toFixed(3)} ={' '}
                           {Number(inv.gross_weight_mt || 0).toFixed(3)} M.T.
                         </span>
                       </div>
                       <div>
-                        <span className="text-[#6E5F73] block">Transport &amp; Branding</span>
-                        <span className="font-semibold">
+                        <span className="text-[var(--velora-ink-muted)] block">Transport &amp; Branding</span>
+                        <span className="font-semibold text-[var(--velora-ink-strong)]">
                           {String(inv.handling_charge_type || '—')} ({formatINR(Number(inv.handling_charge_val || 0))}) · Branding:{' '}
                           {formatINR(Number(inv.branding_charge_ps || 0))}
                         </span>
@@ -1048,14 +1048,14 @@ export function TaxInvoicePrintWinPage() {
                     </div>
 
                     <div className="flex flex-wrap items-center justify-between gap-3 font-mono text-[11px]">
-                      <div className="flex flex-wrap gap-4 text-[#5A4C60] dark:text-[#C5B9CE]">
+                      <div className="flex flex-wrap gap-4 text-[var(--velora-ink-secondary)]">
                         <span>Taxable: {formatINR(Number(inv.taxable_value_inr || 0))}</span>
                         <span>CGST: {formatINR(Number(inv.cgst_inr || 0))}</span>
                         <span>SGST: {formatINR(Number(inv.sgst_inr || 0))}</span>
                         <span>IGST: {formatINR(Number(inv.igst_inr || 0))}</span>
                         {Number(inv.tcs_amount || 0) > 0 && <span>TCS: {formatINR(Number(inv.tcs_amount || 0))}</span>}
                       </div>
-                      <div className="font-bold text-sm text-[#E6324B]">Total: {formatINR(Number(inv.total_invoice_inr || 0))}</div>
+                      <div className="font-bold text-sm text-[var(--velora-coral)]">Total: {formatINR(Number(inv.total_invoice_inr || 0))}</div>
                     </div>
                   </div>
                 );

@@ -42,8 +42,12 @@ import {
 } from '../src/server/services/analytics.ts';
 import {
   createPackingMasterEntry,
+  deletePackingMasterEntry,
   listActivePackingMaster,
+  listPackingMaster,
   mapPackingMasterToPackagingTypes,
+  setPackingMasterStatus,
+  updatePackingMasterEntry,
 } from '../src/server/services/packingMaster.ts';
 import { ALL_50_MIS_REPORTS, generateMisReport } from '../src/server/services/reports.ts';
 import { formatINR, formatPercentage, roundDecimal, safePercentage, sanitizeCsvCell } from '../src/shared/formatters.ts';
@@ -226,8 +230,11 @@ async function run() {
         { method: 'GET', path: '/velora/tax-invoices' },
         { method: 'GET', path: '/velora/lookups' },
         { method: 'GET', path: '/velora/packing-master' },
-        { method: 'GET', path: '/erp/lookups' },
-        { method: 'GET', path: '/erp/entities/MASTER_PACKAGING' },
+        { method: 'POST', path: '/velora/packing-master', body: { uom: 'Mtr', packing: '500 Mtr', qty: 500 } },
+        { method: 'PATCH', path: '/velora/packing-master/pm-1/status', body: { status: 'Inactive' } },
+        { method: 'POST', path: '/velora/packing-master/import', body: { rows: [] } },
+        { method: 'GET', path: '/lookups' },
+        { method: 'GET', path: '/entities/packaging_types' },
         { method: 'GET', path: '/admin/database/tables' },
       ];
       for (const ep of endpoints) {
@@ -254,6 +261,9 @@ async function run() {
         uom: 'Pcs',
         packing: '500 Pcs / Bale',
         qty: 500,
+        standard_bale_weight_kg: 180,
+        strapping_spec: 'Iron Bound',
+        moisture_allowance_pct: 14,
         sort_order: 1,
         status: 'Active',
         source: 'Packing_Master',
@@ -264,8 +274,11 @@ async function run() {
         uom: 'Mtr',
         packing: '1000 Mtr / Roll',
         qty: 1000,
+        standard_bale_weight_kg: 220,
+        strapping_spec: 'Export Liner',
+        moisture_allowance_pct: 14,
         sort_order: 2,
-        status: 'Active',
+        status: 'Inactive',
         source: 'Packing_Master',
       },
     ]);
@@ -275,15 +288,23 @@ async function run() {
     assert.equal(mapped[0].uom, 'Pcs');
     assert.equal(mapped[0].qty, 500);
     assert.equal(mapped[0].pieces_per_bale, 500);
+    assert.equal(mapped[0].standard_bale_weight_kg, 180);
     assert.equal(mapped[1].uom, 'Mtr');
     assert.equal(mapped[1].qty, 1000);
+    assert.equal(mapped[1].status, 'Inactive');
 
     await closeDb();
     assert.deepEqual(await listActivePackingMaster(), []);
+    const listRes = await listPackingMaster({ includeInactive: true });
+    assert.deepEqual(listRes.rows, []);
+    assert.equal(listRes.total, 0);
     await assert.rejects(
       () => createPackingMasterEntry({ uom: 'Pcs', packing: '400 Pcs / Bale', qty: 400 }),
       /Packing_Master table is not available/
     );
+    assert.equal(await updatePackingMasterEntry('pm-1', { qty: 600 }), null);
+    assert.equal(await setPackingMasterStatus('pm-1', 'Inactive'), null);
+    assert.equal(await deletePackingMasterEntry('pm-1'), null);
   });
 
   // 6. Redacted Database Preview Protection

@@ -542,7 +542,7 @@ export function SalesAllocationPage({ onNavigate }: VeloraPageProps) {
                   onOpenLookup={() =>
                     setLookupModal({
                       title: 'Jute Quality / Product Master',
-                      rows: (lookups?.products || []) as Array<Record<string, unknown>>,
+                      rows: ((lookups?.qualities?.length ? lookups.qualities : lookups?.products) || []) as Array<Record<string, unknown>>,
                       columns: [
                         { key: 'code', label: 'Quality ID' },
                         { key: 'name', label: 'Quality Name' },
@@ -1341,7 +1341,7 @@ export function SalesContractPage({ onNavigate }: VeloraPageProps) {
                   onOpenLookup={() =>
                     setLookupModal({
                       title: 'Jute Quality / Product Master',
-                      rows: (lookups?.products || []) as Array<Record<string, unknown>>,
+                      rows: ((lookups?.qualities?.length ? lookups.qualities : lookups?.products) || []) as Array<Record<string, unknown>>,
                       columns: [
                         { key: 'code', label: 'Quality ID' },
                         { key: 'name', label: 'Quality Name' },
@@ -2228,7 +2228,7 @@ export function ProformaInvoicePage({ onNavigate }: VeloraPageProps) {
                   onChange={(quality_name) => setForm({ ...form, quality_name })}
                   onOpenLookup={() => setLookupModal({
                     title: 'Jute Quality / Product Master',
-                    rows: lookups?.products || [],
+                    rows: ((lookups?.qualities?.length ? lookups.qualities : lookups?.products) || []) as Array<Record<string, unknown>>,
                     columns: [{ key: 'code', label: 'Quality ID' }, { key: 'name', label: 'Quality Name' }, { key: 'hsn_code', label: 'HSN Code' }],
                     onSelect: (r) => setForm((current) => ({
                       ...current,
@@ -3708,7 +3708,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                     onOpenLookup={() =>
                       setLookupModal({
                         title: 'Jute Quality / Product Master',
-                        rows: (lookups?.products || []) as Array<Record<string, unknown>>,
+                        rows: ((lookups?.qualities?.length ? lookups.qualities : lookups?.products) || []) as Array<Record<string, unknown>>,
                         columns: [
                           { key: 'code', label: 'Quality ID' },
                           { key: 'name', label: 'Quality Name' },

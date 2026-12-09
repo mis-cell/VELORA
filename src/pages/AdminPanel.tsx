@@ -803,13 +803,13 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
                   <div key={l.id} className="flex items-center justify-between py-1.5 border-b border-stone-100 dark:border-[#2D293E] last:border-0">
                     <div>
                       <span className="font-semibold">{l.username_or_email}</span>
-                      <span className="ml-2 font-mono text-[11px] text-[#8E7E94]">{l.ip_address || 'local'}</span>
+                      <span className="ml-2 font-mono text-[11px] text-[var(--velora-ink-muted)]">{l.ip_address || 'local'}</span>
                     </div>
                     <div className="flex items-center gap-3">
-                      <span className={`font-semibold ${l.success ? 'text-emerald-700 dark:text-[#38BDF8]' : 'text-red-600 dark:text-red-400'}`}>
+                      <span className={`font-semibold ${l.success ? 'text-emerald-700 dark:text-emerald-400' : 'text-red-700 dark:text-red-400'}`}>
                         {l.success ? 'Success' : l.failure_reason || 'Failed'}
                       </span>
-                      <span className="font-mono text-[11px] text-[#8E7E94]">{formatDateIN(l.created_at, true)}</span>
+                      <span className="font-mono text-[11px] text-[var(--velora-ink-muted)]">{formatDateIN(l.created_at, true)}</span>
                     </div>
                   </div>
                 ))}
@@ -877,15 +877,15 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
                   {filteredUsers.map((u) => (
                     <tr key={u.id}>
                       <td className="px-3.5 py-3">
-                        <div className="font-semibold text-[#1F1926] dark:text-white">{u.full_name}</div>
-                        <div className="text-[11px] text-[#6E5F73] font-mono">
+                        <div className="font-semibold text-[var(--velora-ink-strong)]">{u.full_name}</div>
+                        <div className="text-[11px] text-[var(--velora-ink-muted)] font-mono">
                           {u.username} · {u.employee_code} · {u.email}
                         </div>
                       </td>
-                      <td className="px-3.5 py-3 font-medium">{u.role_name}</td>
-                      <td className="px-3.5 py-3 text-[#5A4C60] dark:text-[#C5B9CE]">
+                      <td className="px-3.5 py-3 font-medium text-[var(--velora-ink)]">{u.role_name}</td>
+                      <td className="px-3.5 py-3 text-[var(--velora-ink-secondary)]">
                         <div>{u.department_name || 'Mill Commercial'}</div>
-                        <div className="text-[11px] text-[#8E7E94]">Bally Jute Company Limited</div>
+                        <div className="text-[11px] text-[var(--velora-ink-muted)]">Bally Jute Company Limited</div>
                       </td>
                       <td className="px-3.5 py-3 text-center font-mono">{u.active_sessions}</td>
                       <td className={`px-3.5 py-3 font-semibold ${u.status === 'Active' ? 'text-emerald-700 dark:text-[#38BDF8]' : 'text-red-600 dark:text-red-400'}`}>
@@ -1181,15 +1181,15 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
           </div>
 
           {permHistory.length > 0 && (
-            <div className="p-4 rounded-xl bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E]">
-              <h3 className="text-xs font-bold uppercase text-[#6E5F73] mb-2">Permission Change History</h3>
+            <div className="p-4 rounded-xl bg-[var(--velora-surface)] border border-[var(--velora-border)]">
+              <h3 className="text-xs font-bold uppercase text-[var(--velora-ink-secondary)] mb-2">Permission Change History</h3>
               <div className="space-y-1.5 text-xs">
                 {permHistory.slice(0, 8).map((h, i) => (
-                  <div key={String(h.id || i)} className="flex flex-wrap items-center justify-between gap-2 text-[#5A4C60] dark:text-[#C5B9CE]">
+                  <div key={String(h.id || i)} className="flex flex-wrap items-center justify-between gap-2 text-[var(--velora-ink-secondary)]">
                     <span>
-                      <strong className="text-[#1F1926] dark:text-white">{String(h.target_name)}</strong> ({String(h.target_type)}) — {String(h.summary)}
+                      <strong className="text-[var(--velora-ink-strong)]">{String(h.target_name)}</strong> ({String(h.target_type)}) — {String(h.summary)}
                     </span>
-                    <span className="font-mono text-[11px] text-[#8E7E94]">
+                    <span className="font-mono text-[11px] text-[var(--velora-ink-muted)]">
                       {String(h.changed_by)} · {formatDateIN(String(h.created_at), true)}
                     </span>
                   </div>

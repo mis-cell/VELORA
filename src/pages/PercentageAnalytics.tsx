@@ -106,9 +106,10 @@ export function PercentageAnalytics() {
     })),
   });
 
-  const axisColor = theme === 'dark' ? '#9D93B0' : '#646E85';
-  const gridColor = theme === 'dark' ? '#312B44' : '#E7D5DF';
-  const tooltipBg = theme === 'dark' ? '#191625' : '#FFFFFF';
+  const axisColor = theme === 'dark' ? '#CBD5E1' : '#334155';
+  const gridColor = theme === 'dark' ? '#334155' : '#CBD5E1';
+  const tooltipBg = theme === 'dark' ? '#1E293B' : '#FFFFFF';
+  const tooltipText = theme === 'dark' ? '#F8FAFC' : '#0F172A';
 
   return (
     <div className="space-y-5">
@@ -206,13 +207,13 @@ export function PercentageAnalytics() {
                 <YAxis tick={{ fill: axisColor, fontSize: 11 }} tickFormatter={(v) => `${v}%`} />
                 <Tooltip
                   formatter={(v: unknown) => `${Number(v).toFixed(2)}%`}
-                  contentStyle={{ backgroundColor: tooltipBg, borderColor: gridColor, fontSize: 12 }}
+                  contentStyle={{ backgroundColor: tooltipBg, borderColor: gridColor, color: tooltipText, fontSize: 12, fontWeight: 600 }}
                   labelFormatter={(label) => {
                     const hit = chartData.find((c) => c.code === label);
                     return hit ? `${hit.code} · ${hit.name}` : String(label);
                   }}
                 />
-                <Bar dataKey="valuePct" fill="#E6324B" radius={[4, 4, 0, 0]} name="Percentage %" />
+                <Bar dataKey="valuePct" fill="#1D4ED8" radius={[4, 4, 0, 0]} name="Percentage %" />
               </BarChart>
             </ResponsiveContainer>
           </div>

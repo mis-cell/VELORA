@@ -48,21 +48,23 @@ export interface EnterpriseTableProps {
   rowActions?: ((row: Record<string, unknown>) => React.ReactNode) | Array<EnterpriseTableActionItem<any>>;
   headerActions?: React.ReactNode;
   emptyMessage?: string;
+  error?: string | null;
+  onRetry?: () => void;
   pageSizeDefault?: number;
 }
 
 export function statusColorClass(status: string): string {
   const s = status.toLowerCase();
   if (['active', 'approved', 'completed', 'posted', 'paid', 'verified', 'passed', 'delivered', 'converted', 'awarded', 'agreed', 'settled', 'won', 'closed', 'packed', 'dispatched', 'released'].some((k) => s.includes(k))) {
-    return 'text-emerald-700 dark:text-[#38BDF8]';
+    return 'text-emerald-700 dark:text-emerald-400';
   }
   if (['pending', 'draft', 'submitted', 'in progress', 'in production', 'partially', 'negotiating', 'under', 'sent', 'open', 'reserved', 'allocated', 'awaiting', 'in godown', 'inward', 'weighing'].some((k) => s.includes(k))) {
-    return 'text-amber-700 dark:text-amber-400';
+    return 'text-amber-700 dark:text-amber-300';
   }
-  if (['rejected', 'cancelled', 'blocked', 'overdue', 'locked', 'expired', 'failed', 'alert', 'lost', 'shortage', 'hold', 'damaged', 'quarantine'].some((k) => s.includes(k))) {
+  if (['rejected', 'cancelled', 'blocked', 'overdue', 'locked', 'expired', 'failed', 'alert', 'lost', 'shortage', 'hold', 'damaged', 'quarantine', 'inactive'].some((k) => s.includes(k))) {
     return 'text-red-700 dark:text-red-400';
   }
-  return 'text-[#3B3042] dark:text-[#C5B9CE]';
+  return 'text-[var(--velora-ink-secondary)]';
 }
 
 export function EnterpriseTable({
@@ -81,6 +83,8 @@ export function EnterpriseTable({
   rowActions,
   headerActions,
   emptyMessage = 'No records match the selected filters.',
+  error = null,
+  onRetry,
   pageSizeDefault = 25,
 }: EnterpriseTableProps) {
   const actualRows = useMemo(() => data ?? rows ?? [], [data, rows]);
@@ -213,8 +217,8 @@ export function EnterpriseTable({
               onClick={() => act.onClick(row)}
               className={`inline-flex items-center gap-1 px-2 py-1 rounded text-xs font-semibold cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed ${
                 act.danger
-                  ? 'text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40'
-                  : 'text-[#6E5F73] hover:text-[#1F1926] dark:hover:text-white hover:bg-[#FAF0F3] dark:hover:bg-[#252134]'
+                  ? 'text-red-700 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-950/40'
+                  : 'text-[var(--velora-ink-secondary)] hover:text-[var(--velora-ink-strong)] hover:bg-[var(--velora-primary-tint)]'
               }`}
             >
               {act.icon}
@@ -230,7 +234,7 @@ export function EnterpriseTable({
   const renderCell = (col: TableColumnDef, row: Record<string, unknown>) => {
     if (col.render) return col.render(row);
     const val = row[col.key];
-    if (val === null || val === undefined || val === '') return <span className="text-[#8E7E94]">—</span>;
+    if (val === null || val === undefined || val === '') return <span className="text-[var(--velora-ink-muted)]">—</span>;
     if (col.type === 'currency') {
       return <span className="font-mono tabular-nums">{formatINR(Number(val), numberMode)}</span>;
     }
@@ -395,12 +399,12 @@ export function EnterpriseTable({
       <div className="overflow-x-auto">
         <table className="w-full text-left border-collapse">
           <thead>
-            <tr className="bg-[var(--velora-surface-tint)] border-b border-[var(--velora-border-strong)]">
+            <tr className="velora-table-head border-b-2 border-[var(--velora-border-strong)]">
               {visibleCols.map((col) => (
                 <th
                   key={col.key}
                   onClick={() => toggleSort(col.key)}
-                  className={`px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-[var(--velora-ink-secondary)] cursor-pointer select-none whitespace-nowrap ${
+                  className={`px-3 py-2.5 text-[11px] font-extrabold uppercase tracking-wider text-[var(--velora-ink-strong)] cursor-pointer select-none whitespace-nowrap ${
                     col.type === 'number' || col.type === 'currency' || col.align === 'right' ? 'text-right' : 'text-left'
                   }`}
                 >
@@ -411,7 +415,7 @@ export function EnterpriseTable({
                 </th>
               ))}
               {rowActions && (
-                <th className="px-3 py-2 text-[11px] font-bold uppercase tracking-wider text-[var(--velora-ink-secondary)] text-right whitespace-nowrap no-print">
+                <th className="px-3 py-2.5 text-[11px] font-extrabold uppercase tracking-wider text-[var(--velora-ink-strong)] text-right whitespace-nowrap no-print">
                   Actions
                 </th>
               )}
@@ -421,29 +425,43 @@ export function EnterpriseTable({
           <tbody className="divide-y divide-[var(--velora-border)] text-xs">
             {loading ? (
               <tr>
-                <td colSpan={visibleCols.length + (rowActions ? 1 : 0)} className="px-4 py-10 text-center text-[var(--velora-ink-muted)]">
+                <td colSpan={visibleCols.length + (rowActions ? 1 : 0)} className="px-4 py-10 text-center font-medium text-[var(--velora-ink-secondary)]">
                   Loading records...
+                </td>
+              </tr>
+            ) : error ? (
+              <tr>
+                <td colSpan={visibleCols.length + (rowActions ? 1 : 0)} className="px-4 py-8 text-center">
+                  <div className="inline-flex flex-col items-center gap-2 max-w-lg px-4 py-3 rounded-lg border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/50 text-red-800 dark:text-red-200">
+                    <span className="font-bold text-xs uppercase tracking-wide">Failed to Load Data from Server / Database</span>
+                    <span className="text-xs font-medium">{error}</span>
+                    {onRetry && (
+                      <button type="button" onClick={onRetry} className="velora-btn-outline mt-1">
+                        Retry Request
+                      </button>
+                    )}
+                  </div>
                 </td>
               </tr>
             ) : sortedRows.length === 0 ? (
               <tr>
-                <td colSpan={visibleCols.length + (rowActions ? 1 : 0)} className="px-4 py-10 text-center text-[var(--velora-ink-muted)]">
+                <td colSpan={visibleCols.length + (rowActions ? 1 : 0)} className="px-4 py-10 text-center font-medium text-[var(--velora-ink-secondary)]">
                   {emptyMessage}
                 </td>
               </tr>
             ) : groupedData ? (
               groupedData.map(([groupVal, groupRows]) => (
                 <React.Fragment key={groupVal}>
-                  <tr className="bg-[var(--velora-rose-tint)] font-semibold">
+                  <tr className="bg-[var(--velora-primary-tint)] font-semibold">
                     <td colSpan={visibleCols.length + (rowActions ? 1 : 0)} className="px-3 py-2 text-xs text-[var(--velora-ink-strong)]">
-                      {groupVal} · <span className="font-mono text-[var(--velora-ink-muted)]">{groupRows.length} record(s)</span>
+                      {groupVal} · <span className="font-mono text-[var(--velora-ink-secondary)]">{groupRows.length} record(s)</span>
                     </td>
                   </tr>
                   {groupRows.map((row, idx) => (
                     <tr
                       key={String(row.id || idx)}
                       onClick={() => onRowClick?.(row)}
-                      className={`hover:bg-[var(--velora-rose-tint)]/60 ${onRowClick ? 'cursor-pointer' : ''}`}
+                      className={`even:bg-[var(--velora-surface-alt)] hover:bg-[var(--velora-primary-tint)] ${onRowClick ? 'cursor-pointer' : ''}`}
                     >
                       {visibleCols.map((col) => (
                         <td
@@ -472,7 +490,7 @@ export function EnterpriseTable({
                 <tr
                   key={String(row.id || idx)}
                   onClick={() => onRowClick?.(row)}
-                  className={`hover:bg-[var(--velora-rose-tint)]/60 ${onRowClick ? 'cursor-pointer' : ''}`}
+                  className={`even:bg-[var(--velora-surface-alt)] hover:bg-[var(--velora-primary-tint)] ${onRowClick ? 'cursor-pointer' : ''}`}
                 >
                   {visibleCols.map((col) => (
                     <td
@@ -500,7 +518,7 @@ export function EnterpriseTable({
           {/* Grand Totals Footer */}
           {Object.keys(grandTotals).length > 0 && sortedRows.length > 0 && (
             <tfoot>
-              <tr className="bg-[var(--velora-cyan-tint)]/60 border-t-2 border-[var(--velora-border-strong)] font-semibold text-xs">
+              <tr className="bg-[var(--velora-cyan-tint)] border-t-2 border-[var(--velora-border-strong)] font-semibold text-xs">
                 {visibleCols.map((col, idx) => (
                   <td
                     key={col.key}

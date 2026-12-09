@@ -196,30 +196,39 @@ BEGIN
   USING
     'TYPE ''A'' B-TWILL JUTE BAGS 94 CMS X 57CMS - 580GMS/BAG',
     'TYPE ''B''- B-TWILL JUTE BAGS 94 CMS X 57CMS - 580GMS/BAG',
-    '8 lbs.  X  1 Ply',
+    '8 lbs. X 1 Ply',
     '94 cms X 57.15 cms - 580gms/bag',
-    '36 lbs.  X  1 Ply',
-    'Dwo-96.52 CMS - 94  X  51 - 427.487gms/mtr - 442.9GSM',
+    '36 lbs. X 1 Ply',
+    'Dwo-96.52 CMS - 94 X 51 - 427.487gms/mtr - 442.9GSM',
     'Damage Hessian Cloth',
     'Non Woven Felt (Dark Grey) 6 ft width and 45 mt length',
     'Jute Cutting',
-    'Dwo 76.2 CMS - 85  X  47 - 337.49gms/mtr - 442.9GSM',
+    'Dwo 76.2 CMS - 85 X 47 - 337.49gms/mtr - 442.9GSM',
     'Dwo 86.36 CMS - 94 X 51 - 382.488 gms/mtr - 442.9GSM',
     '111.76 cms X 67.31cms - 1134gms/bag',
     'HESSIAN FABRIC 150"-8 OZS/36"-14X12 (381 CMS-55X47-1032.51gms/mtr-271GSM)',
-    '129.54 CMS - 51  X  51 - 336.8gms/mtr - 260GSM',
-    '127 CMS - 48  X  36 - 301gms/mtr - 237GSM',
-    '129.54 CMS - 59  X  55 - 375.67gms/mtr - 290GSM',
+    '129.54 CMS - 51 X 51 - 336.8gms/mtr - 260GSM',
+    '127 CMS - 48 X 36 - 301gms/mtr - 237GSM',
+    '129.54 CMS - 59 X 55 - 375.67gms/mtr - 290GSM',
     '129.54 cms X 114.3cms - 900gms/bag',
-    '248.92 CMS - 8  X  8 - 112.014gms/mtr - 45GSM',
-    '216 CMS - 59  X  55 - 732.23gms/mtr - 339GSM',
+    '248.92 CMS - 8 X 8 - 112.014gms/mtr - 45GSM',
+    '216 CMS - 59 X 55 - 732.23gms/mtr - 339GSM',
     '94 cms X 57cms - 530gms/bag',
     'JUTE YARN',
-    '101.6 CMS - 47  X  43 - 263.53gms/mtr - 259GSM';
+    '101.6 CMS - 47 X 43 - 263.53gms/mtr - 259GSM';
 
   IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'velora_app') THEN
     EXECUTE format('GRANT SELECT, INSERT, UPDATE, DELETE ON TABLE public.%I TO velora_app', v_table);
   END IF;
+END $$;
+
+-- Verification count notice
+DO $$
+DECLARE
+  v_cnt BIGINT;
+BEGIN
+  SELECT COUNT(*) INTO v_cnt FROM public."qulity_master";
+  RAISE NOTICE 'qulity_master populated cleanly with % active records.', v_cnt;
 END $$;
 
 COMMIT;

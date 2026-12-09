@@ -341,7 +341,7 @@ export function EntityDrawerForm({ config, mode, initialData, onClose, onSubmit 
     <div
       role="dialog"
       aria-modal="true"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-[2px] p-2 sm:p-4 no-print"
+      className="fixed inset-0 z-50 flex items-center justify-center velora-modal-backdrop p-2 sm:p-4 no-print"
     >
       <div
         className={`bg-[var(--velora-surface)] border border-[var(--velora-border)] shadow-2xl flex flex-col overflow-hidden transition-all duration-150 ${
@@ -353,7 +353,7 @@ export function EntityDrawerForm({ config, mode, initialData, onClose, onSubmit 
         <div className="h-[3px] w-full feather-accent-bar shrink-0" />
 
         {/* Header */}
-        <div className="px-4 py-2.5 border-b border-[var(--velora-border)] bg-gradient-to-r from-[#FFF0F3]/85 via-[var(--velora-surface)] to-[#EAF9FC]/80 dark:from-[#261622] dark:via-[#191625] dark:to-[#132934] flex items-center justify-between gap-3 shrink-0">
+        <div className="px-4 py-2.5 velora-modal-header flex items-center justify-between gap-3 shrink-0">
           <div className="min-w-0 flex items-center gap-2.5 flex-wrap">
             <ErpBadge tone={mode === 'create' ? 'coral' : mode === 'edit' ? 'ocean' : 'lavender'}>
               {mode === 'create' ? 'New Entry' : mode === 'edit' ? 'Edit Record' : 'View Record'}

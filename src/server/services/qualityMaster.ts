@@ -2,6 +2,7 @@ import {
   getTableColumns,
   query,
   quoteIdentifier,
+  refreshSchemaMetadata,
   resolveActualTableName,
 } from '../db/connection.ts';
 
@@ -92,11 +93,27 @@ interface QulityTableMeta {
   colsLower: Map<string, string>;
 }
 
-async function inspectQulityMaster(): Promise<QulityTableMeta | null> {
-  const actualTable = resolveActualTableName('qulity_master') || resolveActualTableName('quality_master');
+async function inspectQulityMaster(allowRefresh = true): Promise<QulityTableMeta | null> {
+  let actualTable = resolveActualTableName('qulity_master') || resolveActualTableName('quality_master');
+  if (!actualTable && allowRefresh) {
+    try {
+      await refreshSchemaMetadata();
+      actualTable = resolveActualTableName('qulity_master') || resolveActualTableName('quality_master');
+    } catch {
+      return null;
+    }
+  }
   if (!actualTable) return null;
 
-  const cols = await getTableColumns(actualTable);
+  let cols = await getTableColumns(actualTable);
+  if (!cols.length && allowRefresh) {
+    try {
+      await refreshSchemaMetadata();
+      cols = await getTableColumns(actualTable);
+    } catch {
+      return null;
+    }
+  }
   const colsLower = new Map<string, string>();
   for (const c of cols) {
     colsLower.set(c.name.toLowerCase(), c.name);
@@ -105,11 +122,14 @@ async function inspectQulityMaster(): Promise<QulityTableMeta | null> {
   const idCol =
     colsLower.get('buyerqualityid') ||
     colsLower.get('quality_id') ||
+    colsLower.get('qualityid') ||
     colsLower.get('code') ||
     colsLower.get('id');
   const nameCol =
     colsLower.get('buyerqualityname') ||
     colsLower.get('quality_name') ||
+    colsLower.get('qualityname') ||
+    colsLower.get('description') ||
     colsLower.get('name');
 
   if (!idCol || !nameCol) return null;
@@ -175,7 +195,7 @@ export async function listActiveQualities(companyId?: string): Promise<QualityMa
     let whereSql = `NULLIF(TRIM(COALESCE(${qName}::text, '')), '') IS NOT NULL`;
     if (statusCol) {
       const qStatus = quoteIdentifier(statusCol);
-      whereSql += ` AND (${qStatus} IS NULL OR LOWER(${qStatus}::text) IN ('active', '1', 'true', 'y', 'yes'))`;
+      whereSql += ` AND (${qStatus} IS NULL OR TRIM(${qStatus}::text) = '' OR LOWER(TRIM(${qStatus}::text)) IN ('active', 'a', '1', 'true', 't', 'y', 'yes', 'open', 'enabled'))`;
     }
 
     const res = await query<Record<string, unknown>>(

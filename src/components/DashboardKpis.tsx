@@ -26,20 +26,20 @@ interface DashboardKpisProps {
 
 const KPI_CARD_THEMES = [
   {
-    card: 'border-[#E6324B]/38 bg-[var(--velora-surface)]',
-    iconBox: 'bg-[var(--velora-rose-tint)] text-[var(--velora-coral)] border border-[#E6324B]/30',
+    card: 'border-[var(--velora-border)] border-l-4 border-l-[#1D4ED8] bg-[var(--velora-surface)]',
+    iconBox: 'bg-[#EFF6FF] dark:bg-[#172554] text-[#1D4ED8] dark:text-[#60A5FA] border border-[#BFDBFE] dark:border-[#1E3A8A]',
   },
   {
-    card: 'border-[#167FA8]/38 bg-[var(--velora-surface)]',
-    iconBox: 'bg-[var(--velora-cyan-tint)] text-[var(--velora-ocean)] border border-[#167FA8]/30',
+    card: 'border-[var(--velora-border)] border-l-4 border-l-[#0E7490] bg-[var(--velora-surface)]',
+    iconBox: 'bg-[#F0F9FF] dark:bg-[#0F293A] text-[#0E7490] dark:text-[#38BDF8] border border-[#BAE6FD] dark:border-[#164E63]',
   },
   {
-    card: 'border-[#ED356D]/38 bg-[var(--velora-surface)]',
-    iconBox: 'bg-[#FFF0F6] dark:bg-[#2B1726] text-[var(--velora-rose)] border border-[#ED356D]/30',
+    card: 'border-[var(--velora-border)] border-l-4 border-l-[#047857] bg-[var(--velora-surface)]',
+    iconBox: 'bg-[#ECFDF5] dark:bg-[#0D2B22] text-[#047857] dark:text-[#34D399] border border-[#A7F3D0] dark:border-[#065F46]',
   },
   {
-    card: 'border-[#967FAE]/42 bg-[var(--velora-surface)]',
-    iconBox: 'bg-[var(--velora-lavender-tint)] text-[var(--velora-lavender)] border border-[#967FAE]/35',
+    card: 'border-[var(--velora-border)] border-l-4 border-l-[#5B21B6] bg-[var(--velora-surface)]',
+    iconBox: 'bg-[#F5F3FF] dark:bg-[#231C3A] text-[#5B21B6] dark:text-[#C4B5FD] border border-[#DDD6FE] dark:border-[#4C1D95]',
   },
 ];
 
@@ -69,7 +69,7 @@ export function DashboardKpis({
                 <div className="text-[11px] font-bold text-[var(--velora-ink-secondary)] uppercase tracking-wider truncate">
                   {c.label}
                 </div>
-                <div className="mt-0.5 text-base font-bold font-mono text-[var(--velora-ink-strong)] tabular-nums truncate">
+                <div className="mt-0.5 text-lg font-extrabold font-mono text-[var(--velora-ink-strong)] tabular-nums truncate">
                   {c.value}
                 </div>
                 {(c.subtext || c.sublabel) && (
@@ -151,7 +151,7 @@ export function DashboardKpis({
               <div className="text-[11px] font-bold text-[var(--velora-ink-secondary)] uppercase tracking-wider truncate">
                 {c.label}
               </div>
-              <div className="mt-0.5 text-base font-bold font-mono text-[var(--velora-ink-strong)] tabular-nums truncate">
+              <div className="mt-0.5 text-lg font-extrabold font-mono text-[var(--velora-ink-strong)] tabular-nums truncate">
                 {c.value}
               </div>
               {c.sublabel && (

@@ -53,6 +53,7 @@ export function BaleManagementPage() {
 
   const [bales, setBales] = useState<Array<Record<string, unknown>>>([]);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [stageFilter, setStageFilter] = useState<string>('ALL');
   const [drawer, setDrawer] = useState<{ open: boolean; mode: 'create' | 'edit' | 'view'; record: Record<string, unknown> | null }>({
     open: false,
@@ -63,11 +64,14 @@ export function BaleManagementPage() {
 
   const load = async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const res = await apiGet<{ rows: Array<Record<string, unknown>> }>('/entities/bales');
       setBales(res.rows || []);
     } catch (err) {
-      notify('error', err instanceof Error ? err.message : 'Unable to load Bale Register.');
+      const msg = err instanceof Error ? err.message : 'Unable to load Bale Register.';
+      setLoadError(msg);
+      notify('error', msg);
     } finally {
       setLoading(false);
     }
@@ -129,7 +133,13 @@ export function BaleManagementPage() {
 
   const columns: TableColumnDef[] = useMemo(
     () => [
-      { key: 'bale_number', label: 'Bale No', type: 'text' },
+      {
+        key: 'document_number',
+        label: 'Bale No',
+        type: 'text',
+        render: (r) => <span className="font-mono font-bold text-[var(--velora-ink-strong)]">{String(r.document_number || r.bale_number || '—')}</span>,
+        exportValue: (r) => String(r.document_number || r.bale_number || ''),
+      },
       {
         key: 'product_id',
         label: 'Product',
@@ -145,12 +155,13 @@ export function BaleManagementPage() {
         render: (r) => (
           <span>
             {godownMap[String(r.godown_id)] || '—'}
-            {r.bin_location ? <span className="ml-1 font-mono text-[#8E7E94]">({String(r.bin_location)})</span> : null}
+            {r.bin_location ? <span className="ml-1 font-mono text-[var(--velora-ink-muted)]">({String(r.bin_location)})</span> : null}
           </span>
         ),
         exportValue: (r) => `${godownMap[String(r.godown_id)] || ''} ${r.bin_location || ''}`.trim(),
       },
       { key: 'lot_number', label: 'Lot No', type: 'text' },
+      { key: 'press_date', label: 'Press Date', type: 'date' },
       { key: 'bags_per_bale', label: 'Bags', type: 'number', summable: true },
       { key: 'gross_weight_kg', label: 'Gross (KG)', type: 'number', summable: true },
       { key: 'tare_weight_kg', label: 'Tare (KG)', type: 'number', summable: true },
@@ -158,7 +169,13 @@ export function BaleManagementPage() {
       { key: 'avg_bag_weight_g', label: 'Avg Bag (g)', type: 'number' },
       { key: 'inspection_status', label: 'QC Status', type: 'status' },
       { key: 'status', label: 'Lifecycle', type: 'status' },
-      { key: 'barcode', label: 'Barcode', type: 'text' },
+      {
+        key: 'barcode_qr',
+        label: 'Barcode / QR',
+        type: 'text',
+        render: (r) => <span className="font-mono text-xs">{String(r.barcode_qr || r.barcode || '—')}</span>,
+        exportValue: (r) => String(r.barcode_qr || r.barcode || ''),
+      },
     ],
     [productMap, godownMap]
   );
@@ -234,13 +251,15 @@ export function BaleManagementPage() {
         columns={columns}
         rows={filteredBales}
         loading={loading}
+        error={loadError}
+        onRetry={() => void load()}
         onRowClick={(r) => setDrawer({ open: true, mode: 'view', record: r })}
         rowActions={(row) => (
           <div className="inline-flex items-center gap-1.5">
             <button
               type="button"
               onClick={() => setLabelBale(row)}
-              className="inline-flex items-center gap-1 px-2 py-1 rounded bg-amber-50 dark:bg-amber-950/40 text-[#189AB4] dark:text-amber-400 hover:bg-amber-100 text-[11px] font-semibold"
+              className="inline-flex items-center gap-1 px-2 py-1 rounded bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 hover:bg-amber-100 text-[11px] font-semibold"
               title="Print Bale Identification Label"
             >
               <QrCode className="w-3 h-3" />
@@ -249,7 +268,7 @@ export function BaleManagementPage() {
             <button
               type="button"
               onClick={() => setDrawer({ open: true, mode: 'view', record: row })}
-              className="p-1.5 rounded text-[#6E5F73] hover:bg-[#FAF0F3] dark:hover:bg-[#252134]"
+              className="p-1.5 rounded text-[var(--velora-ink-secondary)] hover:bg-[var(--velora-primary-tint)] hover:text-[var(--velora-ink-strong)]"
               title="View Bale Details"
             >
               <Eye className="w-3.5 h-3.5" />
@@ -258,7 +277,7 @@ export function BaleManagementPage() {
               <button
                 type="button"
                 onClick={() => setDrawer({ open: true, mode: 'edit', record: row })}
-                className="p-1.5 rounded text-[#E6324B] dark:text-[#38BDF8] hover:bg-emerald-50 dark:hover:bg-emerald-950/40"
+                className="p-1.5 rounded text-[var(--velora-primary)] dark:text-[#60A5FA] hover:bg-[var(--velora-primary-tint)]"
                 title="Edit Bale"
               >
                 <Pencil className="w-3.5 h-3.5" />
@@ -281,99 +300,100 @@ export function BaleManagementPage() {
 
       {/* Printable Bale Identification Label Modal */}
       {labelBale && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4">
-          <div className="w-full max-w-lg bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-xl shadow-2xl overflow-hidden">
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 velora-modal-backdrop flex items-center justify-center p-4">
+          <div className="w-full max-w-lg bg-[var(--velora-surface)] border border-[var(--velora-border-strong)] rounded-xl shadow-2xl overflow-hidden">
             <div className="h-1 w-full feather-accent-bar no-print" />
-            <div className="px-5 py-3 border-b border-[var(--velora-border)] flex items-center justify-between no-print">
+            <div className="px-5 py-3 velora-modal-header flex items-center justify-between no-print">
               <div className="flex items-center gap-2 text-sm font-bold text-[var(--velora-ink-strong)]">
-                <Barcode className="w-4 h-4 text-[var(--velora-coral)]" />
+                <Barcode className="w-4 h-4 text-[var(--velora-primary)]" />
                 <span>Printable Bale Identification Tag</span>
               </div>
-              <button type="button" onClick={() => setLabelBale(null)} className="text-[var(--velora-ink-muted)] hover:text-[var(--velora-ink)]">
+              <button type="button" onClick={() => setLabelBale(null)} className="text-[var(--velora-ink-muted)] hover:text-[var(--velora-ink-strong)]">
                 <X className="w-4 h-4" />
               </button>
             </div>
 
             {/* Printable Tag Body */}
-            <div className="p-6 bg-white text-[#1F1926]">
-              <div className="border-2 border-[#1F1926] rounded-lg p-4 space-y-3">
-                <div className="flex items-start justify-between border-b border-[#E5D5DC] pb-3">
+            <div className="p-6 bg-white text-slate-900">
+              <div className="border-2 border-slate-900 rounded-lg p-4 space-y-3">
+                <div className="flex items-start justify-between border-b border-slate-300 pb-3">
                   <VeloraLogo size="sm" surface="light" showWordmark subtitle="Bally Jute Company Limited" />
                   <div className="text-right">
-                    <div className="text-[10px] uppercase font-bold tracking-wider text-[#6E5F73]">Bale No</div>
-                    <div className="text-lg font-mono font-bold text-[#E6324B]">{String(labelBale.bale_number)}</div>
+                    <div className="text-[10px] uppercase font-bold tracking-wider text-slate-600">Bale No</div>
+                    <div className="text-lg font-mono font-bold text-blue-800">{String(labelBale.document_number || labelBale.bale_number || '—')}</div>
                   </div>
                 </div>
 
                 <div className="grid grid-cols-2 gap-3 text-xs">
                   <div>
-                    <div className="text-[10px] uppercase font-semibold text-[#6E5F73]">Product / Grade</div>
+                    <div className="text-[10px] uppercase font-semibold text-slate-600">Product / Grade</div>
                     <div className="font-bold">{productMap[String(labelBale.product_id)]?.name || String(labelBale.product_id)}</div>
                   </div>
                   <div>
-                    <div className="text-[10px] uppercase font-semibold text-[#6E5F73]">Lot &amp; Packing Date</div>
+                    <div className="text-[10px] uppercase font-semibold text-slate-600">Lot &amp; Press Date</div>
                     <div className="font-mono font-semibold">
-                      {String(labelBale.lot_number || '—')} · {formatDateIN(String(labelBale.packing_date || ''))}
+                      {String(labelBale.lot_number || '—')} · {formatDateIN(String(labelBale.press_date || labelBale.packing_date || ''))}
                     </div>
                   </div>
                   <div>
-                    <div className="text-[10px] uppercase font-semibold text-[#6E5F73]">Godown / Bin</div>
+                    <div className="text-[10px] uppercase font-semibold text-slate-600">Godown / Bin</div>
                     <div className="font-semibold">
                       {godownMap[String(labelBale.godown_id)] || '—'} ({String(labelBale.bin_location || 'Main')})
                     </div>
                   </div>
                   <div>
-                    <div className="text-[10px] uppercase font-semibold text-[#6E5F73]">QC &amp; Lifecycle</div>
+                    <div className="text-[10px] uppercase font-semibold text-slate-600">QC &amp; Lifecycle</div>
                     <div className={`font-bold ${statusColorClass(String(labelBale.inspection_status || ''))}`}>
                       QC: {String(labelBale.inspection_status || 'Pending')} · {String(labelBale.status || '')}
                     </div>
                   </div>
                 </div>
 
-                <div className="grid grid-cols-4 gap-2 bg-[#FDF6F7] border border-[#E5D5DC] rounded-md p-2.5 text-center">
+                <div className="grid grid-cols-4 gap-2 bg-slate-50 border border-slate-300 rounded-md p-2.5 text-center">
                   <div>
-                    <div className="text-[10px] text-[#6E5F73] uppercase">Bags</div>
+                    <div className="text-[10px] text-slate-600 uppercase">Bags</div>
                     <div className="font-mono font-bold text-sm">{String(labelBale.bags_per_bale || 0)}</div>
                   </div>
                   <div>
-                    <div className="text-[10px] text-[#6E5F73] uppercase">Gross KG</div>
+                    <div className="text-[10px] text-slate-600 uppercase">Gross KG</div>
                     <div className="font-mono font-bold text-sm">{Number(labelBale.gross_weight_kg || 0).toFixed(1)}</div>
                   </div>
                   <div>
-                    <div className="text-[10px] text-[#6E5F73] uppercase">Net KG</div>
-                    <div className="font-mono font-bold text-sm text-[#E6324B]">{Number(labelBale.net_weight_kg || 0).toFixed(1)}</div>
+                    <div className="text-[10px] text-slate-600 uppercase">Net KG</div>
+                    <div className="font-mono font-bold text-sm text-blue-800">{Number(labelBale.net_weight_kg || 0).toFixed(1)}</div>
                   </div>
                   <div>
-                    <div className="text-[10px] text-[#6E5F73] uppercase">Avg Bag</div>
+                    <div className="text-[10px] text-slate-600 uppercase">Avg Bag</div>
                     <div className="font-mono font-bold text-sm">{Number(labelBale.avg_bag_weight_g || 0).toFixed(0)} g</div>
                   </div>
                 </div>
 
                 {/* Barcode & QR Visual Strip */}
-                <div className="flex items-center justify-between gap-4 pt-2 border-t border-[#E5D5DC]">
+                <div className="flex items-center justify-between gap-4 pt-2 border-t border-slate-300">
                   <div className="flex-1">
                     <svg viewBox="0 0 210 42" className="w-full h-11" aria-label="Bale Barcode">
                       {(() => {
-                        const bars = deterministicBars(String(labelBale.barcode || labelBale.bale_number));
+                        const barcodeText = String(labelBale.barcode_qr || labelBale.barcode || labelBale.document_number || labelBale.bale_number || '');
+                        const bars = deterministicBars(barcodeText);
                         let x = 2;
                         return bars.map((w, idx) => {
                           const rx = x;
                           x += w + 1.8;
                           return idx % 2 === 0 ? (
-                            <rect key={idx} x={rx} y={2} width={w * 1.4} height={36} fill="#1F1926" />
+                            <rect key={idx} x={rx} y={2} width={w * 1.4} height={36} fill="#0F172A" />
                           ) : null;
                         });
                       })()}
                     </svg>
-                    <div className="font-mono text-[10px] text-center tracking-widest text-[#3B3042]">
-                      {String(labelBale.barcode || labelBale.bale_number)}
+                    <div className="font-mono text-[10px] text-center tracking-widest text-slate-800">
+                      {String(labelBale.barcode_qr || labelBale.barcode || labelBale.document_number || labelBale.bale_number || '')}
                     </div>
                   </div>
 
                   {/* Deterministic QR Pattern */}
                   <div className="shrink-0 text-center">
-                    <svg viewBox="0 0 55 55" className="w-14 h-14 border border-[#E5D5DC] p-0.5" aria-label="Bale QR">
-                      {deterministicQrCells(String(labelBale.qr_payload || labelBale.bale_number)).map((on, idx) =>
+                    <svg viewBox="0 0 55 55" className="w-14 h-14 border border-slate-300 p-0.5" aria-label="Bale QR">
+                      {deterministicQrCells(String(labelBale.barcode_qr || labelBale.qr_payload || labelBale.document_number || labelBale.bale_number || '')).map((on, idx) =>
                         on ? (
                           <rect
                             key={idx}
@@ -381,18 +401,18 @@ export function BaleManagementPage() {
                             y={Math.floor(idx / 11) * 5}
                             width={4.5}
                             height={4.5}
-                            fill="#1F1926"
+                            fill="#0F172A"
                           />
                         ) : null
                       )}
                     </svg>
-                    <div className="text-[8px] font-mono text-[#6E5F73] mt-0.5">QR VERIFIED</div>
+                    <div className="text-[8px] font-mono text-slate-600 mt-0.5">QR VERIFIED</div>
                   </div>
                 </div>
 
-                <div className="flex items-center justify-between text-[9px] text-[#6E5F73] pt-1">
+                <div className="flex items-center justify-between text-[9px] text-slate-600 pt-1">
                   <span className="inline-flex items-center gap-1">
-                    <ShieldCheck className="w-3 h-3 text-[#E6324B]" />
+                    <ShieldCheck className="w-3 h-3 text-blue-700" />
                     Bally Jute Company Limited · Howrah Mill
                   </span>
                   <span className="inline-flex items-center gap-1">

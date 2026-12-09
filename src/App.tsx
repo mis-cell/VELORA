@@ -18,6 +18,7 @@ import { WorkflowApprovals } from './pages/WorkflowApprovals';
 import { BaleManagementPage } from './pages/BaleManagementPage';
 import { GovernmentJuteSmartPage } from './pages/GovernmentJuteSmartPage';
 import { GenericModulePage } from './pages/GenericModulePage';
+import { PackingMasterPage } from './pages/PackingMasterPage';
 import { AdminPanel, type AdminTab } from './pages/AdminPanel';
 import {
   SalesAllocationPage,
@@ -135,10 +136,10 @@ function VeloraWorkspace() {
       <div className="min-h-screen feather-canvas flex items-center justify-center">
         <div className="text-center flex flex-col items-center">
           <VeloraLogo size="lg" surface="light" showWordmark={false} />
-          <div className="mt-4 text-sm font-bold text-[#1F1926] dark:text-white tracking-tight">
+          <div className="mt-4 text-sm font-bold text-[var(--velora-ink-strong)] tracking-tight">
             Initialising Velora Enterprise ERP
           </div>
-          <div className="mt-1 text-xs text-[#6E5F73] dark:text-[#A99BB0]">Bally Jute Company Limited</div>
+          <div className="mt-1 text-xs font-medium text-[var(--velora-ink-muted)]">Bally Jute Company Limited</div>
         </div>
       </div>
     );
@@ -147,14 +148,14 @@ function VeloraWorkspace() {
   if (authStatus === 'unauthenticated' && initError) {
     return (
       <div className="min-h-screen feather-canvas flex items-center justify-center p-6">
-        <div className="max-w-md w-full bg-white/95 dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] rounded-2xl p-6 shadow-xl text-center">
+        <div className="max-w-md w-full bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-2xl p-6 shadow-xl text-center">
           <VeloraLogo size="md" surface="light" showWordmark={false} />
-          <h2 className="mt-4 text-base font-bold text-[#1F1926] dark:text-white">Server Connection Interrupted</h2>
-          <p className="mt-1.5 text-xs text-[#6E5F73] dark:text-[#A99BB0]">{initError}</p>
+          <h2 className="mt-4 text-base font-bold text-[var(--velora-ink-strong)]">Server Connection Interrupted</h2>
+          <p className="mt-1.5 text-xs text-[var(--velora-ink-secondary)]">{initError}</p>
           <button
             type="button"
             onClick={() => void retryAuth()}
-            className="mt-5 inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#E6324B] hover:bg-[#C81E45] text-white text-xs font-semibold"
+            className="mt-5 velora-btn-primary"
           >
             <RefreshCw className="w-3.5 h-3.5" />
             <span>Retry Connection</span>
@@ -181,17 +182,17 @@ function VeloraWorkspace() {
   const renderPage = () => {
     if (!isAuthorised) {
       return (
-        <div className="max-w-lg mx-auto my-16 p-8 rounded-xl bg-white/95 dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] text-center">
-          <ShieldAlert className="w-10 h-10 text-[#E6324B] mx-auto" />
-          <h2 className="mt-3 text-lg font-bold text-[#1F1926] dark:text-white">Access Restricted</h2>
-          <p className="mt-1.5 text-xs text-[#6E5F73] dark:text-[#A99BB0]">
+        <div className="max-w-lg mx-auto my-16 p-8 rounded-xl bg-[var(--velora-surface)] border border-[var(--velora-border)] text-center shadow-sm">
+          <ShieldAlert className="w-10 h-10 text-[var(--velora-coral)] mx-auto" />
+          <h2 className="mt-3 text-lg font-bold text-[var(--velora-ink-strong)]">Access Restricted</h2>
+          <p className="mt-1.5 text-xs text-[var(--velora-ink-secondary)]">
             Your assigned role ({user.role_name}) does not hold view permission for{' '}
             <span className="font-mono font-semibold">{sub?.name || activeRoute}</span>. Contact your Velora Administrator to request access.
           </p>
           <button
             type="button"
             onClick={() => setRoute(firstAllowedRoute)}
-            className="mt-5 px-4 py-2 rounded-lg bg-[#E6324B] hover:bg-[#C81E45] text-white text-xs font-semibold"
+            className="mt-5 velora-btn-primary"
           >
             Return to Authorised Workspace
           </button>
@@ -252,6 +253,8 @@ function VeloraWorkspace() {
         return <DynamicPricingEngine />;
       case '/jute/workbench':
         return <JuteProductDesk />;
+      case '/master/packaging':
+        return <PackingMasterPage />;
       case '/inventory/bales':
         return <BaleManagementPage />;
       case '/trade/jute-smart':

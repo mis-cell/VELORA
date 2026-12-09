@@ -40,6 +40,7 @@ export interface VeloraLookups {
     secondary_uom: string;
     kg_per_secondary_unit: number;
   }>;
+  qualities?: VeloraLookups['products'];
   packaging_types: Array<{
     id: string;
     code: string;
@@ -230,11 +231,11 @@ export function F11LookupModal({ open, title, rows, columns, onSelect, onClose }
       role="dialog"
       aria-modal="true"
       onKeyDown={handleNavigationKeyDown}
-      className="fixed inset-0 z-[60] bg-black/55 backdrop-blur-xs flex items-center justify-center p-4 no-print"
+      className="fixed inset-0 z-[60] velora-modal-backdrop flex items-center justify-center p-4 no-print"
     >
-      <div className="w-full max-w-3xl bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[82vh]">
+      <div className="w-full max-w-3xl bg-[var(--velora-surface)] border border-[var(--velora-border-strong)] rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[82vh]">
         <div className="h-[3px] w-full feather-accent-bar shrink-0" />
-        <div className="px-4 py-2.5 border-b border-[var(--velora-border-strong)] bg-gradient-to-r from-[var(--velora-rose-tint)] via-[var(--velora-surface)] to-[var(--velora-cyan-tint)] flex items-center justify-between gap-3">
+        <div className="px-4 py-2.5 velora-modal-header flex items-center justify-between gap-3">
           <div>
             <h3 className="text-sm font-extrabold text-[var(--velora-ink-strong)]">
               F11 Master Lookup — {title}
@@ -255,7 +256,7 @@ export function F11LookupModal({ open, title, rows, columns, onSelect, onClose }
 
         <div className="px-4 py-2 border-b border-[var(--velora-border)] bg-[var(--velora-surface-alt)]">
           <div className="relative">
-            <Search className="w-3.5 h-3.5 text-[var(--velora-coral)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-3.5 h-3.5 text-[var(--velora-primary)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               ref={searchInputRef}
               type="text"
@@ -263,6 +264,7 @@ export function F11LookupModal({ open, title, rows, columns, onSelect, onClose }
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder={`Search ${title}... (↑/↓ move, Enter selects)`}
+              style={{ paddingLeft: '2.25rem' }}
               className="velora-input pl-9"
             />
           </div>
@@ -270,7 +272,7 @@ export function F11LookupModal({ open, title, rows, columns, onSelect, onClose }
 
         <div className="flex-1 overflow-auto">
           <table className="w-full text-xs text-left">
-            <thead className="sticky top-0 z-10 bg-[var(--velora-surface-tint)] border-b border-[var(--velora-border-strong)] text-[var(--velora-ink-strong)]">
+            <thead className="sticky top-0 z-10 velora-table-head border-b-2 border-[var(--velora-border-strong)]">
               <tr>
                 {columns.map((c) => (
                   <th key={c.key} className="px-3 py-2 font-bold whitespace-nowrap">
@@ -301,8 +303,8 @@ export function F11LookupModal({ open, title, rows, columns, onSelect, onClose }
                       onClick={() => selectIndex(idx)}
                       className={`cursor-pointer transition-colors ${
                         isActive
-                          ? 'bg-[var(--velora-rose-tint)] ring-1 ring-inset ring-[var(--velora-coral)]/45 font-semibold'
-                          : 'hover:bg-[var(--velora-rose-tint)]/60'
+                          ? 'bg-[var(--velora-primary-tint)] ring-1 ring-inset ring-[var(--velora-primary)]/45 font-semibold'
+                          : 'even:bg-[var(--velora-surface-alt)] hover:bg-[var(--velora-primary-tint)]/70'
                       }`}
                     >
                       {columns.map((c) => (

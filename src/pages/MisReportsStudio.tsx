@@ -163,9 +163,10 @@ export function MisReportsStudio() {
     }
   };
 
-  const axisColor = theme === 'dark' ? '#9D93B0' : '#646E85';
-  const gridColor = theme === 'dark' ? '#312B44' : '#E7D5DF';
-  const tooltipBg = theme === 'dark' ? '#191625' : '#FFFFFF';
+  const axisColor = theme === 'dark' ? '#CBD5E1' : '#334155';
+  const gridColor = theme === 'dark' ? '#334155' : '#CBD5E1';
+  const tooltipBg = theme === 'dark' ? '#1E293B' : '#FFFFFF';
+  const tooltipText = theme === 'dark' ? '#F8FAFC' : '#0F172A';
 
   return (
     <div className="space-y-4">
@@ -493,12 +494,12 @@ export function MisReportsStudio() {
                     <XAxis dataKey="group" tick={{ fill: axisColor, fontSize: 10 }} />
                     <YAxis tick={{ fill: axisColor, fontSize: 11 }} />
                     <Tooltip
-                      contentStyle={{ backgroundColor: tooltipBg, borderColor: gridColor, fontSize: 12 }}
+                      contentStyle={{ backgroundColor: tooltipBg, borderColor: gridColor, color: tooltipText, fontSize: 12, fontWeight: 600 }}
                       formatter={(v: unknown) =>
                         pivotValCol?.type === 'currency' ? formatINR(Number(v), numberMode) : formatQuantity(Number(v))
                       }
                     />
-                    <Bar dataKey="total" fill="#E6324B" radius={[4, 4, 0, 0]} name={pivotValCol?.label || 'Total'} />
+                    <Bar dataKey="total" fill="#1D4ED8" radius={[4, 4, 0, 0]} name={pivotValCol?.label || 'Total'} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -509,7 +510,7 @@ export function MisReportsStudio() {
 
       {/* Save / Schedule Report Modal */}
       {saveOpen && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[1px] flex items-center justify-center p-4 no-print">
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 velora-modal-backdrop flex items-center justify-center p-4 no-print">
           <div className="w-full max-w-md bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-xl overflow-hidden shadow-xl">
             <div className="h-1.5 feather-accent-bar" />
             <div className="p-5">

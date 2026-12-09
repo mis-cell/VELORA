@@ -272,6 +272,10 @@ export function apiPut<T>(path: string, body?: unknown, options?: ApiRequestOpti
   return request<T>('PUT', path, body, options);
 }
 
+export function apiPatch<T>(path: string, body?: unknown, options?: ApiRequestOptions): Promise<T> {
+  return request<T>('PATCH', path, body, options);
+}
+
 export function apiDelete<T>(path: string, options?: ApiRequestOptions): Promise<T> {
   return request<T>('DELETE', path, undefined, options);
 }

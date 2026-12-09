@@ -8,86 +8,119 @@
     --font-body: 'Public Sans', system-ui, -apple-system, sans-serif;
     --font-mono: 'IBM Plex Mono', ui-monospace, SFMono-Regular, monospace;
 
-    /* Official VELORA Feather Brand Palette */
-    --velora-coral: #E6324B;
-    --velora-coral-bright: #FF454D;
-    --velora-coral-hover: #C81E45;
-    --velora-rose: #ED356D;
-    --velora-peach: #FFC3AC;
-    --velora-rose-tint: #FFF0F3;
-    --velora-lavender: #967FAE;
-    --velora-lavender-tint: #F6F2FA;
-    --velora-ocean: #167FA8;
-    --velora-ocean-hover: #116282;
-    --velora-aqua: #189AB4;
-    --velora-cyan: #38B4CF;
-    --velora-cyan-tint: #EAF9FC;
+    /* Official VELORA Enterprise Palette — High-Contrast WCAG AA Tokens */
+    --velora-coral: #B91C1C;
+    --velora-coral-bright: #DC2626;
+    --velora-coral-hover: #991B1B;
+    --velora-rose: #BE185D;
+    --velora-peach: #FED7AA;
+    --velora-rose-tint: #FEF2F2;
+    --velora-lavender: #5B21B6;
+    --velora-lavender-tint: #F5F3FF;
+    --velora-ocean: #0E7490;
+    --velora-ocean-hover: #155E75;
+    --velora-aqua: #0284C7;
+    --velora-cyan: #0369A1;
+    --velora-cyan-tint: #F0F9FF;
+    --velora-primary: #1D4ED8;
+    --velora-primary-hover: #1E40AF;
+    --velora-primary-tint: #EFF6FF;
+    --velora-emerald: #047857;
+    --velora-emerald-tint: #ECFDF5;
+    --velora-amber: #B45309;
+    --velora-amber-tint: #FFFBEB;
 
     /* Core Neutral & High-Contrast Surfaces (Light Mode) */
-    --velora-ink: #111D35;
-    --velora-ink-strong: #0B1324;
-    --velora-ink-secondary: #2B364D;
-    --velora-ink-muted: #4B556B;
-    --velora-canvas-bg: #FFF7F9;
+    --velora-ink: #1E293B;
+    --velora-ink-strong: #0F172A;
+    --velora-ink-secondary: #334155;
+    --velora-ink-muted: #475569;
+    --velora-canvas-bg: #F1F5F9;
     --velora-surface: #FFFFFF;
-    --velora-surface-alt: #FFFAFC;
-    --velora-surface-tint: #FDF0F4;
+    --velora-surface-alt: #F8FAFC;
+    --velora-surface-tint: #E2E8F0;
+    --velora-sidebar-bg: #FFFFFF;
     --velora-input-bg: #FFFFFF;
-    --velora-readonly-bg: #F3ECF1;
-    --velora-calc-bg: #E7F7FB;
-    --velora-border: #DFCAD6;
-    --velora-border-strong: #BBA2B2;
-    --velora-focus-ring: #167FA8;
+    --velora-readonly-bg: #F1F5F9;
+    --velora-calc-bg: #EFF6FF;
+    --velora-border: #CBD5E1;
+    --velora-border-strong: #94A3B8;
+    --velora-focus-ring: #1D4ED8;
+    --velora-modal-backdrop: rgba(15, 23, 42, 0.62);
+
+    /* Chart & Tooltip Tokens (Light Mode) */
+    --velora-chart-axis: #334155;
+    --velora-chart-grid: #CBD5E1;
+    --velora-chart-tooltip-bg: #FFFFFF;
+    --velora-chart-tooltip-border: #94A3B8;
+    --velora-chart-tooltip-text: #0F172A;
 
     /* Legacy Aliases Maintained for Existing Components */
     --brand-coral: var(--velora-coral);
     --brand-coral-hover: var(--velora-coral-hover);
-    --brand-aqua: var(--velora-aqua);
+    --brand-aqua: var(--velora-ocean);
     --brand-aqua-hover: var(--velora-ocean-hover);
-    --ink-primary: var(--velora-ink);
+    --ink-primary: var(--velora-ink-strong);
     --canvas-light: var(--velora-canvas-bg);
     --surface-light: var(--velora-surface);
     --border-light: var(--velora-border);
-    --canvas-dark: #100E19;
-    --surface-dark: #191625;
-    --border-dark: #302B42;
+    --canvas-dark: #0B1120;
+    --surface-dark: #111827;
+    --border-dark: #334155;
 
-    /* Feather Gradient Accents */
-    --velora-gradient: linear-gradient(90deg, #E6324B 0%, #ED356D 46%, #167FA8 100%);
-    --velora-gradient-soft: linear-gradient(135deg, rgba(255, 195, 172, 0.24) 0%, rgba(255, 240, 243, 0.55) 48%, rgba(234, 249, 252, 0.45) 100%);
+    /* Crisp Brand Accent Strip (Header Ribbon Only) */
+    --velora-gradient: linear-gradient(90deg, #1D4ED8 0%, #0E7490 55%, #047857 100%);
+    --velora-gradient-soft: #F8FAFC;
   }
 
   .dark,
   .dark[data-velora-theme="velora-feather"] {
-    --velora-coral: #FF5B73;
-    --velora-coral-bright: #FF6B78;
-    --velora-coral-hover: #E6324B;
-    --velora-rose: #FF6697;
-    --velora-peach: #6B3934;
-    --velora-rose-tint: #2B1826;
-    --velora-lavender: #C6B1E0;
-    --velora-lavender-tint: #262038;
-    --velora-ocean: #3EC0EB;
-    --velora-ocean-hover: #189AB4;
-    --velora-aqua: #46C7E3;
-    --velora-cyan: #67D5EC;
-    --velora-cyan-tint: #13303C;
+    --velora-coral: #FB7185;
+    --velora-coral-bright: #F43F5E;
+    --velora-coral-hover: #E11D48;
+    --velora-rose: #F472B6;
+    --velora-peach: #7C2D12;
+    --velora-rose-tint: #2D1622;
+    --velora-lavender: #C4B5FD;
+    --velora-lavender-tint: #231C3A;
+    --velora-ocean: #38BDF8;
+    --velora-ocean-hover: #0EA5E9;
+    --velora-aqua: #7DD3FC;
+    --velora-cyan: #7DD3FC;
+    --velora-cyan-tint: #0F293A;
+    --velora-primary: #3B82F6;
+    --velora-primary-hover: #2563EB;
+    --velora-primary-tint: #172554;
+    --velora-emerald: #34D399;
+    --velora-emerald-tint: #0D2B22;
+    --velora-amber: #FBBF24;
+    --velora-amber-tint: #2B200B;
 
-    --velora-ink: #F7F5FC;
+    --velora-ink: #F1F5F9;
     --velora-ink-strong: #FFFFFF;
-    --velora-ink-secondary: #E2DBF0;
-    --velora-ink-muted: #C2B8D6;
-    --velora-canvas-bg: #100E19;
-    --velora-surface: #191625;
-    --velora-surface-alt: #201B2F;
-    --velora-surface-tint: #291F33;
-    --velora-input-bg: #151321;
-    --velora-readonly-bg: #241F35;
-    --velora-calc-bg: #122D39;
-    --velora-border: #3B3352;
-    --velora-border-strong: #584D76;
-    --velora-focus-ring: #3EC0EB;
-    --velora-gradient-soft: linear-gradient(135deg, rgba(230, 50, 75, 0.2) 0%, rgba(150, 127, 174, 0.16) 50%, rgba(22, 127, 168, 0.22) 100%);
+    --velora-ink-secondary: #E2E8F0;
+    --velora-ink-muted: #94A3B8;
+    --velora-canvas-bg: #0B1120;
+    --velora-surface: #111827;
+    --velora-surface-alt: #172033;
+    --velora-surface-tint: #1E293B;
+    --velora-sidebar-bg: #0F172A;
+    --velora-input-bg: #0F172A;
+    --velora-readonly-bg: #1E293B;
+    --velora-calc-bg: #0F293A;
+    --velora-border: #334155;
+    --velora-border-strong: #475569;
+    --velora-focus-ring: #60A5FA;
+    --velora-modal-backdrop: rgba(2, 6, 23, 0.78);
+
+    --velora-chart-axis: #CBD5E1;
+    --velora-chart-grid: #334155;
+    --velora-chart-tooltip-bg: #1E293B;
+    --velora-chart-tooltip-border: #475569;
+    --velora-chart-tooltip-text: #F8FAFC;
+
+    --velora-gradient: linear-gradient(90deg, #3B82F6 0%, #0EA5E9 55%, #10B981 100%);
+    --velora-gradient-soft: #172033;
   }
 
   html {
@@ -110,31 +143,24 @@
   }
 }
 
-/* Official VELORA Feather Atmospheric Workspace Canvas */
+/* Official VELORA Enterprise Workspace Canvas (Crisp, High-Contrast Solid Surface) */
 .feather-canvas {
-  background:
-    radial-gradient(circle at 6% 0%, rgba(255, 195, 172, 0.42) 0%, rgba(255, 195, 172, 0) 40%),
-    radial-gradient(circle at 94% 100%, rgba(56, 180, 207, 0.28) 0%, rgba(56, 180, 207, 0) 45%),
-    linear-gradient(132deg, #FFF3EF 0%, #FFF9FB 48%, #EAF8FC 100%);
+  background-color: var(--velora-canvas-bg);
 }
 
 .dark .feather-canvas {
-  background:
-    radial-gradient(circle at 6% 0%, rgba(230, 50, 75, 0.18) 0%, rgba(230, 50, 75, 0) 38%),
-    radial-gradient(circle at 94% 100%, rgba(22, 127, 168, 0.22) 0%, rgba(22, 127, 168, 0) 44%),
-    linear-gradient(132deg, #16111F 0%, #100E19 52%, #0F1C26 100%);
+  background-color: var(--velora-canvas-bg);
 }
 
-/* Signature Feather Coral -> Rose -> Ocean Gradient Bar */
+/* Signature Enterprise Top Ribbon */
 .feather-accent-bar {
   background: var(--velora-gradient);
-  box-shadow: 0 1px 10px rgba(230, 50, 75, 0.35), 0 1px 6px rgba(22, 127, 168, 0.32);
 }
 
 /* Sleek Scrollbars */
 ::-webkit-scrollbar {
-  width: 7px;
-  height: 7px;
+  width: 8px;
+  height: 8px;
 }
 
 ::-webkit-scrollbar-track {
@@ -142,12 +168,12 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: rgba(150, 127, 174, 0.36);
+  background: var(--velora-border-strong);
   border-radius: 4px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(230, 50, 75, 0.65);
+  background: var(--velora-primary);
 }
 
 /* Clean horizontal nav bar scroll hiding */
@@ -195,7 +221,13 @@
 
   .feather-canvas :where(input, textarea)::placeholder {
     color: var(--velora-ink-muted);
-    opacity: 0.92;
+    opacity: 1;
+  }
+
+  .feather-canvas :where(input:disabled, select:disabled, textarea:disabled) {
+    background-color: var(--velora-readonly-bg);
+    color: var(--velora-ink-muted);
+    cursor: not-allowed;
   }
 
   .dark .feather-canvas :where(input, select, textarea) {
@@ -222,11 +254,11 @@
 /* Layered Component Classes so Tailwind Utilities (e.g. pl-9) Retain Precedence */
 @layer components {
   .velora-section {
-    border: 1px solid var(--velora-border-strong);
+    border: 1px solid var(--velora-border);
     border-radius: 0.5rem;
     background-color: var(--velora-surface);
     overflow: hidden;
-    box-shadow: 0 1px 3px rgba(17, 29, 53, 0.06);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
   }
 
   .velora-section-header {
@@ -234,84 +266,120 @@
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
-    padding: 0.5625rem 0.875rem;
-    border-bottom: 1px solid var(--velora-border-strong);
-    font-size: 0.84375rem;
+    padding: 0.625rem 0.875rem;
+    border-bottom: 1px solid var(--velora-border);
+    font-size: 0.875rem;
     font-weight: 800;
     letter-spacing: 0.005em;
+    color: var(--velora-ink-strong);
+    background-color: var(--velora-surface-alt);
   }
 
   .velora-section-body {
-    padding: 0.8125rem;
+    padding: 0.875rem;
   }
 
   .velora-section--coral {
-    border-color: rgba(230, 50, 75, 0.42);
+    border-color: var(--velora-border);
   }
   .velora-section--coral .velora-section-header {
-    background: linear-gradient(90deg, rgba(255, 224, 230, 0.98) 0%, rgba(255, 195, 172, 0.42) 100%);
-    border-bottom-color: rgba(230, 50, 75, 0.34);
-    color: #8C122B;
+    background-color: #FEF2F2;
+    border-left: 4px solid #B91C1C;
+    border-bottom-color: #FECACA;
+    color: #7F1D1D;
   }
   .dark .velora-section--coral .velora-section-header {
-    background: linear-gradient(90deg, rgba(230, 50, 75, 0.32) 0%, rgba(49, 23, 39, 0.94) 100%);
-    border-bottom-color: rgba(255, 107, 128, 0.36);
-    color: #FFB3BF;
+    background-color: #2A1219;
+    border-left: 4px solid #FB7185;
+    border-bottom-color: #5B2130;
+    color: #FFE4E6;
   }
 
   .velora-section--ocean {
-    border-color: rgba(22, 127, 168, 0.42);
+    border-color: var(--velora-border);
   }
   .velora-section--ocean .velora-section-header {
-    background: linear-gradient(90deg, rgba(214, 243, 250, 0.98) 0%, rgba(56, 180, 207, 0.3) 100%);
-    border-bottom-color: rgba(22, 127, 168, 0.34);
-    color: #094862;
+    background-color: #EFF6FF;
+    border-left: 4px solid #1D4ED8;
+    border-bottom-color: #BFDBFE;
+    color: #1E3A8A;
   }
   .dark .velora-section--ocean .velora-section-header {
-    background: linear-gradient(90deg, rgba(22, 127, 168, 0.34) 0%, rgba(16, 44, 58, 0.94) 100%);
-    border-bottom-color: rgba(62, 192, 235, 0.36);
-    color: #93E2F5;
+    background-color: #132238;
+    border-left: 4px solid #38BDF8;
+    border-bottom-color: #1E3A5F;
+    color: #E0F2FE;
   }
 
   .velora-section--rose {
-    border-color: rgba(237, 53, 109, 0.4);
+    border-color: var(--velora-border);
   }
   .velora-section--rose .velora-section-header {
-    background: linear-gradient(90deg, rgba(255, 224, 238, 0.98) 0%, rgba(237, 53, 109, 0.24) 100%);
-    border-bottom-color: rgba(237, 53, 109, 0.32);
-    color: #8A133E;
+    background-color: #FDF2F8;
+    border-left: 4px solid #BE185D;
+    border-bottom-color: #FBCFE8;
+    color: #831843;
   }
   .dark .velora-section--rose .velora-section-header {
-    background: linear-gradient(90deg, rgba(237, 53, 109, 0.32) 0%, rgba(44, 20, 39, 0.94) 100%);
-    border-bottom-color: rgba(255, 102, 151, 0.36);
-    color: #FFA6C4;
+    background-color: #2A1526;
+    border-left: 4px solid #F472B6;
+    border-bottom-color: #5A224B;
+    color: #FCE7F3;
   }
 
   .velora-section--lavender {
-    border-color: rgba(150, 127, 174, 0.48);
+    border-color: var(--velora-border);
   }
   .velora-section--lavender .velora-section-header {
-    background: linear-gradient(90deg, rgba(236, 229, 248, 0.98) 0%, rgba(150, 127, 174, 0.28) 100%);
-    border-bottom-color: rgba(150, 127, 174, 0.36);
-    color: #3D2D56;
+    background-color: #F5F3FF;
+    border-left: 4px solid #5B21B6;
+    border-bottom-color: #DDD6FE;
+    color: #4C1D95;
   }
   .dark .velora-section--lavender .velora-section-header {
-    background: linear-gradient(90deg, rgba(150, 127, 174, 0.34) 0%, rgba(39, 32, 58, 0.94) 100%);
-    border-bottom-color: rgba(198, 177, 224, 0.36);
-    color: #DECFFA;
+    background-color: #1F1936;
+    border-left: 4px solid #A78BFA;
+    border-bottom-color: #3E3369;
+    color: #EDE9FE;
   }
 
   .velora-section--slate {
-    border-color: var(--velora-border-strong);
+    border-color: var(--velora-border);
   }
   .velora-section--slate .velora-section-header {
-    background: linear-gradient(90deg, rgba(238, 241, 247, 0.98) 0%, rgba(226, 232, 240, 0.85) 100%);
-    border-bottom-color: var(--velora-border-strong);
-    color: var(--velora-ink-strong);
+    background-color: #F8FAFC;
+    border-left: 4px solid #334155;
+    border-bottom-color: var(--velora-border);
+    color: #0F172A;
   }
   .dark .velora-section--slate .velora-section-header {
-    background: linear-gradient(90deg, rgba(56, 50, 79, 0.92) 0%, rgba(36, 31, 53, 0.94) 100%);
+    background-color: #1E293B;
+    border-left: 4px solid #94A3B8;
     border-bottom-color: var(--velora-border-strong);
+    color: #F8FAFC;
+  }
+
+  /* Card header & modal helpers */
+  .velora-card {
+    border: 1px solid var(--velora-border);
+    border-radius: 0.75rem;
+    background-color: var(--velora-surface);
+    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+  }
+
+  .velora-modal-backdrop {
+    background-color: var(--velora-modal-backdrop);
+  }
+
+  .velora-modal-header {
+    background-color: var(--velora-surface-alt);
+    border-bottom: 1px solid var(--velora-border);
+    color: var(--velora-ink-strong);
+  }
+
+  .velora-table-head {
+    background-color: var(--velora-surface-tint);
+    border-bottom: 1px solid var(--velora-border-strong);
     color: var(--velora-ink-strong);
   }
 
@@ -417,7 +485,7 @@
     padding: 0.75rem;
   }
 
-  /* Primary & Secondary Feather Buttons */
+  /* Primary & Secondary Enterprise Action Buttons */
   .velora-btn-primary {
     display: inline-flex;
     align-items: center;
@@ -425,19 +493,19 @@
     gap: 0.375rem;
     padding: 0.375rem 0.875rem;
     border-radius: 0.375rem;
-    background: linear-gradient(95deg, #E6324B 0%, #ED356D 100%);
+    background-color: var(--velora-primary);
     color: #FFFFFF;
     font-size: 0.75rem;
-    font-weight: 600;
+    font-weight: 700;
     white-space: nowrap;
-    box-shadow: 0 1px 4px rgba(230, 50, 75, 0.25);
-    transition: filter 140ms ease, transform 100ms ease;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.14);
+    transition: background-color 140ms ease, transform 100ms ease;
   }
   .velora-btn-primary:hover:not(:disabled) {
-    filter: brightness(0.92);
+    background-color: var(--velora-primary-hover);
   }
   .velora-btn-primary:disabled {
-    opacity: 0.55;
+    opacity: 0.48;
     cursor: not-allowed;
   }
 
@@ -451,15 +519,19 @@
     background-color: var(--velora-ocean);
     color: #FFFFFF;
     font-size: 0.75rem;
-    font-weight: 600;
+    font-weight: 700;
     white-space: nowrap;
     transition: background-color 140ms ease;
+  }
+  .dark .velora-btn-secondary {
+    background-color: #0284C7;
+    color: #FFFFFF;
   }
   .velora-btn-secondary:hover:not(:disabled) {
     background-color: var(--velora-ocean-hover);
   }
   .velora-btn-secondary:disabled {
-    opacity: 0.55;
+    opacity: 0.48;
     cursor: not-allowed;
   }
 
@@ -472,16 +544,20 @@
     border-radius: 0.375rem;
     border: 1px solid var(--velora-border-strong);
     background-color: var(--velora-surface);
-    color: var(--velora-ink);
+    color: var(--velora-ink-strong);
     font-size: 0.75rem;
     font-weight: 600;
     white-space: nowrap;
     transition: background-color 140ms ease, border-color 140ms ease;
   }
   .velora-btn-outline:hover:not(:disabled) {
-    background-color: var(--velora-rose-tint);
-    border-color: var(--velora-coral);
+    background-color: var(--velora-primary-tint);
+    border-color: var(--velora-primary);
     color: var(--velora-ink-strong);
+  }
+  .velora-btn-outline:disabled {
+    opacity: 0.48;
+    cursor: not-allowed;
   }
 }
 

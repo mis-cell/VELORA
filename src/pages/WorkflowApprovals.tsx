@@ -203,7 +203,7 @@ export function WorkflowApprovals() {
 
       {/* Decision Remarks Modal */}
       {decisionTarget && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[1px] flex items-center justify-center p-4">
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 velora-modal-backdrop flex items-center justify-center p-4">
           <div className="w-full max-w-md bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-xl overflow-hidden shadow-xl">
             <div className="h-1.5 feather-accent-bar" />
             <div className="p-5">

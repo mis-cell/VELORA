@@ -320,23 +320,23 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
   };
 
   return (
-    <div className="min-h-screen flex feather-canvas text-[#1F1926] dark:text-[#F6F3F8]">
+    <div className="min-h-screen flex feather-canvas text-[var(--velora-ink)]">
       {/* Desktop Auto-Hide / Pinnable Left Side Menu */}
       <aside
         onMouseEnter={handleSidebarMouseEnter}
         onMouseLeave={handleSidebarMouseLeave}
         aria-label="Enterprise Module Navigation"
-        className={`hidden lg:flex flex-col fixed top-0 left-0 bottom-0 z-40 no-print bg-white/95 dark:bg-[#171521]/98 backdrop-blur-md border-r border-[#EBDCE2] dark:border-[#2B263B] transition-[width,box-shadow] duration-200 ease-out overflow-hidden ${
+        className={`hidden lg:flex flex-col fixed top-0 left-0 bottom-0 z-40 no-print bg-[var(--velora-sidebar-bg)] border-r border-[var(--velora-border)] transition-[width,box-shadow] duration-200 ease-out overflow-hidden ${
           isSidebarExpanded
-            ? `w-[268px] ${autoHide ? 'shadow-2xl shadow-[#1F1926]/15 dark:shadow-black/50' : 'shadow-xs'}`
+            ? `w-[268px] ${autoHide ? 'shadow-2xl shadow-slate-950/20' : 'shadow-xs'}`
             : 'w-14 shadow-xs'
         }`}
       >
-        {/* Hairline Iridescent Coral-to-Aqua Top Ribbon */}
+        {/* Crisp Enterprise Top Ribbon */}
         <div className="h-[3px] w-full feather-accent-bar shrink-0" />
 
         {/* Sidebar Brand Header + Auto-Hide / Pin Button */}
-        <div className="h-14 px-2.5 flex items-center justify-between gap-2 border-b border-[#EBDCE2] dark:border-[#2B263B] shrink-0">
+        <div className="h-14 px-2.5 flex items-center justify-between gap-2 border-b border-[var(--velora-border)] shrink-0">
           {isSidebarExpanded ? (
             <>
               <button
@@ -353,8 +353,8 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
                 aria-label={autoHide ? 'Pin Side Menu open' : 'Enable Auto-Hide Side Menu'}
                 className={`p-1.5 rounded-lg border transition-colors shrink-0 ${
                   autoHide
-                    ? 'border-[#EBDCE2] dark:border-[#322C45] text-[#6E5F73] dark:text-[#A99BB0] hover:text-[#E6324B] hover:border-[#E6324B]/40 hover:bg-[#FFF0F3] dark:hover:bg-[#252134]'
-                    : 'border-[#E6324B]/40 bg-[#FFF0F3] dark:bg-[#2A1A26] text-[#C81E45] dark:text-[#FB7185]'
+                    ? 'border-[var(--velora-border)] text-[var(--velora-ink-secondary)] hover:text-[var(--velora-primary)] hover:border-[var(--velora-primary)] hover:bg-[var(--velora-primary-tint)]'
+                    : 'border-[var(--velora-primary)] bg-[var(--velora-primary-tint)] text-[var(--velora-primary)] dark:text-[#93C5FD]'
                 }`}
               >
                 {autoHide ? <Pin className="w-3.5 h-3.5" /> : <PinOff className="w-3.5 h-3.5" />}
@@ -374,7 +374,7 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
 
         {/* Quick Menu Filter (Visible when Expanded) */}
         {isSidebarExpanded && (
-          <div className="px-3 py-2.5 border-b border-[#F3E7EC] dark:border-[#252134] shrink-0">
+          <div className="px-3 py-2.5 border-b border-[var(--velora-border)] shrink-0">
             <div className="relative">
               <Search className="w-3.5 h-3.5 text-[var(--velora-ink-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
@@ -382,13 +382,13 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
                 value={menuFilter}
                 onChange={(e) => setMenuFilter(e.target.value)}
                 placeholder="Filter modules..."
-                className="w-full pl-9 pr-7 py-1.5 rounded-lg border border-[#E7D8DF] dark:border-[#322C45] bg-[#FDF7F8] dark:bg-[#13111B] text-xs text-[#1F1926] dark:text-white placeholder:text-[#8E7E94] focus:outline-none focus:border-[#E6324B]"
+                className="velora-input pl-9 pr-7"
               />
               {menuFilter && (
                 <button
                   type="button"
                   onClick={() => setMenuFilter('')}
-                  className="absolute right-2 top-1/2 -translate-y-1/2 text-[#8E7E94] hover:text-[#1F1926]"
+                  className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--velora-ink-muted)] hover:text-[var(--velora-ink-strong)]"
                   aria-label="Clear menu filter"
                 >
                   <X className="w-3 h-3" />
@@ -417,13 +417,13 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
                   title={group.name}
                   className={`relative w-10 h-10 mx-auto rounded-lg flex items-center justify-center transition-colors ${
                     isGroupActive
-                      ? 'bg-gradient-to-br from-[#E6324B] to-[#C82357] text-white shadow-xs'
-                      : 'text-[#5A4C60] dark:text-[#B9ABC2] hover:bg-[#FFF0F3] dark:hover:bg-[#252134] hover:text-[#E6324B]'
+                      ? 'bg-[var(--velora-primary)] text-white shadow-xs'
+                      : 'text-[var(--velora-ink-secondary)] hover:bg-[var(--velora-primary-tint)] hover:text-[var(--velora-primary)]'
                   }`}
                 >
                   <Icon className="w-4 h-4" />
                   {isGroupActive && (
-                    <span className="absolute -left-2 top-2 bottom-2 w-1 rounded-r-[2px] bg-[#167FA8]" />
+                    <span className="absolute -left-2 top-2 bottom-2 w-1 rounded-r-[2px] bg-[var(--velora-ocean)]" />
                   )}
                 </button>
               );
@@ -434,29 +434,29 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
                 <button
                   type="button"
                   onClick={() => toggleGroup(group.code)}
-                  className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs font-semibold transition-colors ${
+                  className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs font-bold transition-colors ${
                     isGroupActive
-                      ? 'bg-gradient-to-r from-[#FFF0F3] to-[#EEF9FC] dark:from-[#2B1B27] dark:to-[#162530] text-[#1F1926] dark:text-white'
-                      : 'text-[#4B3F52] dark:text-[#C5B9CE] hover:bg-[#FAF4F6] dark:hover:bg-[#232032] hover:text-[#1F1926] dark:hover:text-white'
+                      ? 'bg-[var(--velora-primary-tint)] text-[var(--velora-ink-strong)] border border-[var(--velora-primary)]/25'
+                      : 'text-[var(--velora-ink-secondary)] hover:bg-[var(--velora-surface-alt)] hover:text-[var(--velora-ink-strong)]'
                   }`}
                 >
                   <span className="flex items-center gap-2.5 min-w-0">
                     <Icon
                       className={`w-4 h-4 shrink-0 ${
-                        isGroupActive ? 'text-[#E6324B]' : 'text-[#189AB4] dark:text-[#38BDF8]'
+                        isGroupActive ? 'text-[var(--velora-primary)] dark:text-[#60A5FA]' : 'text-[var(--velora-ocean)]'
                       }`}
                     />
                     <span className="truncate">{group.name}</span>
                   </span>
                   {isOpen ? (
-                    <ChevronDown className="w-3.5 h-3.5 text-[#8E7E94] shrink-0" />
+                    <ChevronDown className="w-3.5 h-3.5 text-[var(--velora-ink-muted)] shrink-0" />
                   ) : (
-                    <ChevronRight className="w-3.5 h-3.5 text-[#8E7E94] shrink-0" />
+                    <ChevronRight className="w-3.5 h-3.5 text-[var(--velora-ink-muted)] shrink-0" />
                   )}
                 </button>
 
                 {isOpen && (
-                  <div className="ml-4 pl-2.5 border-l border-[#EBDCE2] dark:border-[#2D293E] space-y-0.5 py-0.5">
+                  <div className="ml-4 pl-2.5 border-l border-[var(--velora-border)] space-y-0.5 py-0.5">
                     {group.submodules.map((sub) => {
                       const isActive = sub.route === currentRoute;
                       return (
@@ -465,10 +465,10 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
                           type="button"
                           onClick={() => handleNavigateSubmodule(sub.route)}
                           title={sub.description}
-                          className={`relative w-full text-left px-2.5 py-1.5 rounded-md text-xs transition-all flex items-center justify-between gap-2 ${
+                          className={`relative w-full text-left px-2.5 py-1.5 rounded-md text-xs transition-colors flex items-center justify-between gap-2 ${
                             isActive
-                              ? 'bg-gradient-to-r from-[#E6324B] to-[#C82357] text-white font-semibold shadow-xs'
-                              : 'text-[#625369] dark:text-[#A99BB0] hover:bg-[#FFF0F3] dark:hover:bg-[#232032] hover:text-[#1F1926] dark:hover:text-white font-medium'
+                              ? 'bg-[var(--velora-primary)] text-white font-bold shadow-xs'
+                              : 'text-[var(--velora-ink-secondary)] hover:bg-[var(--velora-primary-tint)] hover:text-[var(--velora-ink-strong)] font-medium'
                           }`}
                         >
                           <span className="truncate">{sub.name}</span>
@@ -483,33 +483,33 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
         </nav>
 
         {/* Sidebar Footer: Auto-Hide Mode Indicator & Toggle */}
-        <div className="p-2 border-t border-[#EBDCE2] dark:border-[#2B263B] bg-[#FDF8FA]/80 dark:bg-[#14121C] shrink-0">
+        <div className="p-2 border-t border-[var(--velora-border)] bg-[var(--velora-surface-alt)] shrink-0">
           <button
             type="button"
             onClick={toggleAutoHide}
             title={autoHide ? 'Auto-Hide Active — Click to Pin Sidebar' : 'Sidebar Pinned — Click to Enable Auto-Hide'}
             className={`w-full flex items-center ${
               isSidebarExpanded ? 'justify-between px-2.5 py-1.5' : 'justify-center py-1.5'
-            } rounded-lg text-[11px] font-medium text-[#5A4C60] dark:text-[#C5B9CE] hover:bg-[#FFF0F3] dark:hover:bg-[#252134] transition-colors`}
+            } rounded-lg text-[11px] font-semibold text-[var(--velora-ink-secondary)] hover:bg-[var(--velora-primary-tint)] hover:text-[var(--velora-ink-strong)] transition-colors`}
           >
             {isSidebarExpanded ? (
               <>
                 <span className="flex items-center gap-1.5 truncate">
                   {autoHide ? (
-                    <Pin className="w-3.5 h-3.5 text-[#189AB4]" />
+                    <Pin className="w-3.5 h-3.5 text-[var(--velora-ocean)]" />
                   ) : (
-                    <PinOff className="w-3.5 h-3.5 text-[#E6324B]" />
+                    <PinOff className="w-3.5 h-3.5 text-[var(--velora-primary)]" />
                   )}
                   <span>{autoHide ? 'Auto-Hide: ON' : 'Sidebar: Pinned'}</span>
                 </span>
-                <kbd className="font-mono text-[10px] px-1 py-0.5 rounded bg-white dark:bg-[#1E1B2B] border border-[#E7D8DF] dark:border-[#322C45] text-[#6E5F73]">
+                <kbd className="font-mono text-[10px] px-1 py-0.5 rounded bg-[var(--velora-surface)] border border-[var(--velora-border)] text-[var(--velora-ink-secondary)]">
                   Ctrl B
                 </kbd>
               </>
             ) : autoHide ? (
-              <Pin className="w-4 h-4 text-[#189AB4]" />
+              <Pin className="w-4 h-4 text-[var(--velora-ocean)]" />
             ) : (
-              <PinOff className="w-4 h-4 text-[#E6324B]" />
+              <PinOff className="w-4 h-4 text-[var(--velora-primary)]" />
             )}
           </button>
         </div>
@@ -519,17 +519,17 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
       {mobileMenuOpen && (
         <div className="lg:hidden fixed inset-0 z-50 flex no-print">
           <div
-            className="fixed inset-0 bg-black/50 backdrop-blur-xs"
+            className="fixed inset-0 velora-modal-backdrop"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <aside className="relative z-10 w-72 max-w-[85vw] bg-white dark:bg-[#171521] border-r border-[#EBDCE2] dark:border-[#2B263B] flex flex-col shadow-2xl">
+          <aside className="relative z-10 w-72 max-w-[85vw] bg-[var(--velora-sidebar-bg)] border-r border-[var(--velora-border)] flex flex-col shadow-2xl">
             <div className="h-[3px] w-full feather-accent-bar shrink-0" />
-            <div className="h-14 px-4 flex items-center justify-between border-b border-[#EBDCE2] dark:border-[#2B263B]">
+            <div className="h-14 px-4 flex items-center justify-between border-b border-[var(--velora-border)]">
               <VeloraLogo size="sm" surface="light" showWordmark subtitle="Bally Jute Company Limited" />
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(false)}
-                className="p-1.5 rounded-lg text-[#5A4C60] dark:text-[#C5B9CE] hover:bg-[#FFF0F3] dark:hover:bg-[#252134]"
+                className="p-1.5 rounded-lg text-[var(--velora-ink-secondary)] hover:bg-[var(--velora-primary-tint)]"
                 aria-label="Close navigation menu"
               >
                 <X className="w-5 h-5" />
@@ -544,10 +544,10 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
                     <button
                       type="button"
                       onClick={() => toggleGroup(group.code)}
-                      className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs font-bold text-[#1F1926] dark:text-white bg-[#FAF4F6] dark:bg-[#232032]"
+                      className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs font-bold text-[var(--velora-ink-strong)] bg-[var(--velora-surface-alt)] border border-[var(--velora-border)]"
                     >
                       <span className="flex items-center gap-2">
-                        <Icon className="w-3.5 h-3.5 text-[#E6324B]" />
+                        <Icon className="w-3.5 h-3.5 text-[var(--velora-primary)]" />
                         <span>{group.name}</span>
                       </span>
                       {isOpen ? <ChevronDown className="w-3.5 h-3.5" /> : <ChevronRight className="w-3.5 h-3.5" />}
@@ -561,10 +561,10 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
                               key={sub.code}
                               type="button"
                               onClick={() => handleNavigateSubmodule(sub.route)}
-                              className={`w-full text-left px-3 py-1.5 rounded-md text-xs font-medium transition-colors ${
+                              className={`w-full text-left px-3 py-1.5 rounded-md text-xs transition-colors ${
                                 isActive
-                                  ? 'bg-[#E6324B] text-white font-semibold'
-                                  : 'text-[#4B3F52] dark:text-[#C5B9CE] hover:bg-[#FFF0F3] dark:hover:bg-[#232032]'
+                                  ? 'bg-[var(--velora-primary)] text-white font-bold'
+                                  : 'text-[var(--velora-ink-secondary)] hover:bg-[var(--velora-primary-tint)] font-medium'
                               }`}
                             >
                               {sub.name}
@@ -590,13 +590,13 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
         {/* Clean Single-Row Sticky Header Bar */}
         <header className="sticky top-0 z-30 no-print shadow-xs">
           <div className="h-[3px] w-full feather-accent-bar" />
-          <div className="bg-white/92 dark:bg-[#171521]/95 backdrop-blur-md border-b border-[#EBDCE2] dark:border-[#2B263B] px-4 lg:px-6 h-14 flex items-center justify-between gap-4">
+          <div className="bg-[var(--velora-surface)] border-b border-[var(--velora-border)] px-4 lg:px-6 h-14 flex items-center justify-between gap-4">
             <div className="flex items-center gap-3 min-w-0">
               {/* Mobile Drawer Toggle */}
               <button
                 type="button"
                 onClick={() => setMobileMenuOpen(true)}
-                className="lg:hidden p-1.5 rounded-lg text-[#5A4C60] dark:text-[#C5B9CE] hover:bg-[#FAF0F3] dark:hover:bg-[#252134] shrink-0"
+                className="lg:hidden p-1.5 rounded-lg text-[var(--velora-ink-strong)] hover:bg-[var(--velora-primary-tint)] shrink-0"
                 aria-label="Open navigation menu"
               >
                 <Menu className="w-5 h-5" />
@@ -607,9 +607,9 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
                 type="button"
                 onClick={toggleAutoHide}
                 title={autoHide ? 'Side Menu is in Auto-Hide mode (hover left edge). Click to Pin.' : 'Side Menu is Pinned. Click to enable Auto-Hide.'}
-                className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#E7D8DF] dark:border-[#322C45] bg-[#FDF7F8] dark:bg-[#13111B] text-xs font-medium text-[#5A4C60] dark:text-[#C5B9CE] hover:border-[#E6324B]/50 hover:text-[#E6324B] shrink-0"
+                className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[var(--velora-border)] bg-[var(--velora-surface-alt)] text-xs font-semibold text-[var(--velora-ink-strong)] hover:border-[var(--velora-primary)] hover:text-[var(--velora-primary)] shrink-0"
               >
-                <PanelLeft className="w-3.5 h-3.5 text-[#189AB4]" />
+                <PanelLeft className="w-3.5 h-3.5 text-[var(--velora-ocean)]" />
                 <span>{autoHide ? 'Auto-Hide' : 'Pinned'}</span>
               </button>
 
@@ -619,16 +619,16 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
                   <VeloraLogo size="sm" surface="light" showWordmark={false} />
                 </span>
                 <div className="min-w-0">
-                  <div className="flex items-center gap-1.5 text-xs text-[#6E5F73] dark:text-[#A99BB0] truncate">
-                    <span className="hidden sm:inline font-medium text-[#189AB4] dark:text-[#38BDF8]">
+                  <div className="flex items-center gap-1.5 text-xs text-[var(--velora-ink-secondary)] truncate">
+                    <span className="hidden sm:inline font-semibold text-[var(--velora-ocean)]">
                       {activeGroup?.name || 'Velora'}
                     </span>
-                    <span className="hidden sm:inline text-[#C9B7C2]">/</span>
-                    <span className="font-bold text-[#1F1926] dark:text-white truncate">
+                    <span className="hidden sm:inline text-[var(--velora-border-strong)]">/</span>
+                    <span className="font-bold text-[var(--velora-ink-strong)] truncate">
                       {activeSub?.name || 'Enterprise Workspace'}
                     </span>
                   </div>
-                  <div className="hidden md:block text-[10px] text-[#8E7E94] dark:text-[#9A8CA3] truncate">
+                  <div className="hidden md:block text-[10.5px] font-medium text-[var(--velora-ink-muted)] truncate">
                     Bally Jute Company Limited · Single-Mill Enterprise ERP
                   </div>
                 </div>
@@ -640,11 +640,11 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
               <button
                 type="button"
                 onClick={() => setSearchOpen(true)}
-                className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-lg border border-[#E7D8DF] dark:border-[#322C45] bg-[#FDF7F8] dark:bg-[#13111B] text-xs text-[#6E5F73] dark:text-[#A99BB0] hover:border-[#E6324B]/60 whitespace-nowrap shrink-0"
+                className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-lg border border-[var(--velora-border)] bg-[var(--velora-surface-alt)] text-xs font-medium text-[var(--velora-ink-secondary)] hover:border-[var(--velora-primary)] whitespace-nowrap shrink-0"
               >
-                <Search className="w-3.5 h-3.5 text-[#E6324B]" />
+                <Search className="w-3.5 h-3.5 text-[var(--velora-primary)]" />
                 <span>Search records...</span>
-                <kbd className="font-mono text-[10px] px-1 py-0.5 rounded bg-white dark:bg-[#1E1B2B] border border-[#E7D8DF] dark:border-[#322C45] text-[#6E5F73]">
+                <kbd className="font-mono text-[10px] px-1 py-0.5 rounded bg-[var(--velora-surface)] border border-[var(--velora-border)] text-[var(--velora-ink-secondary)]">
                   Ctrl K
                 </kbd>
               </button>
@@ -654,7 +654,7 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
                   aria-label="Financial Year"
                   value={selectedFyId}
                   onChange={(e) => setSelectedFyId(e.target.value)}
-                  className="hidden md:block text-xs px-2.5 py-1.5 rounded-lg border border-[#E7D8DF] dark:border-[#322C45] bg-white dark:bg-[#13111B] text-[#1F1926] dark:text-[#E7D7DF] font-mono"
+                  className="hidden md:block text-xs px-2.5 py-1.5 rounded-lg border border-[var(--velora-border)] bg-[var(--velora-input-bg)] text-[var(--velora-ink-strong)] font-mono font-semibold"
                 >
                   {financialYears.map((fy) => (
                     <option key={fy.id} value={fy.id}>
@@ -667,7 +667,7 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
               <button
                 type="button"
                 onClick={() => setNumberMode(numberMode === 'standard' ? 'indian_compact' : 'standard')}
-                className="px-2.5 py-1.5 rounded-lg border border-[#E7D8DF] dark:border-[#322C45] text-xs font-mono font-medium text-[#1F1926] dark:text-[#E7D7DF] hover:bg-[#FFF0F3] dark:hover:bg-[#252134] whitespace-nowrap shrink-0"
+                className="px-2.5 py-1.5 rounded-lg border border-[var(--velora-border)] bg-[var(--velora-surface-alt)] text-xs font-mono font-semibold text-[var(--velora-ink-strong)] hover:bg-[var(--velora-primary-tint)] whitespace-nowrap shrink-0"
                 title="Toggle Indian Currency Notation (Standard vs Lakhs/Crores)"
               >
                 {numberMode === 'indian_compact' ? '₹ L/Cr' : '₹ Full'}
@@ -678,34 +678,34 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
                 <button
                   type="button"
                   onClick={() => setNotifOpen((v) => !v)}
-                  className="relative p-1.5 rounded-lg text-[#5A4C60] dark:text-[#C5B9CE] hover:bg-[#FFF0F3] dark:hover:bg-[#252134]"
+                  className="relative p-1.5 rounded-lg text-[var(--velora-ink-strong)] hover:bg-[var(--velora-primary-tint)]"
                   aria-label="Notifications"
                 >
                   <Bell className="w-4 h-4" />
                   {unreadCount > 0 && (
-                    <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-[4px] bg-[#E6324B] text-white text-[10px] font-mono font-bold flex items-center justify-center">
+                    <span className="absolute -top-0.5 -right-0.5 min-w-[16px] h-4 px-1 rounded-[4px] bg-[#DC2626] text-white text-[10px] font-mono font-bold flex items-center justify-center">
                       {unreadCount}
                     </span>
                   )}
                 </button>
 
                 {notifOpen && (
-                  <div className="absolute right-0 mt-2 w-80 bg-white dark:bg-[#1A1824] border border-[#EBDCE2] dark:border-[#2D293E] rounded-xl shadow-xl z-50 overflow-hidden">
-                    <div className="px-3.5 py-2.5 border-b border-[#EBDCE2] dark:border-[#2D293E] flex items-center justify-between">
-                      <span className="text-xs font-semibold">Alerts &amp; Notifications</span>
+                  <div className="absolute right-0 mt-2 w-80 bg-[var(--velora-surface)] border border-[var(--velora-border-strong)] rounded-xl shadow-xl z-50 overflow-hidden">
+                    <div className="px-3.5 py-2.5 border-b border-[var(--velora-border)] bg-[var(--velora-surface-alt)] flex items-center justify-between">
+                      <span className="text-xs font-bold text-[var(--velora-ink-strong)]">Alerts &amp; Notifications</span>
                       {unreadCount > 0 && (
                         <button
                           type="button"
                           onClick={() => void markRead('all')}
-                          className="text-[11px] text-[#E6324B] dark:text-[#FB7185] hover:underline font-medium"
+                          className="text-[11px] text-[var(--velora-primary)] dark:text-[#60A5FA] hover:underline font-semibold"
                         >
                           Mark all read
                         </button>
                       )}
                     </div>
-                    <div className="max-h-72 overflow-y-auto divide-y divide-[#F3E7EC] dark:divide-[#2D293E]">
+                    <div className="max-h-72 overflow-y-auto divide-y divide-[var(--velora-border)]">
                       {notifications.length === 0 ? (
-                        <div className="p-4 text-xs text-[#6E5F73] text-center">No active notifications.</div>
+                        <div className="p-4 text-xs text-[var(--velora-ink-muted)] text-center">No active notifications.</div>
                       ) : (
                         notifications.map((n) => (
                           <button
@@ -716,26 +716,26 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
                               if (n.route) onNavigate(n.route);
                               setNotifOpen(false);
                             }}
-                            className={`w-full text-left p-3 hover:bg-[#FFF5F7] dark:hover:bg-[#232032] ${
-                              n.is_read === 0 ? 'bg-[#FFF0F3]/60 dark:bg-[#2A1D2B]/40' : ''
+                            className={`w-full text-left p-3 hover:bg-[var(--velora-primary-tint)] ${
+                              n.is_read === 0 ? 'bg-[var(--velora-cyan-tint)]' : ''
                             }`}
                           >
                             <div className="flex items-center justify-between gap-2">
-                              <span className="text-xs font-semibold text-[#1F1926] dark:text-white truncate">{n.title}</span>
+                              <span className="text-xs font-semibold text-[var(--velora-ink-strong)] truncate">{n.title}</span>
                               <span
-                                className={`text-[10px] font-semibold shrink-0 ${
+                                className={`text-[10px] font-bold shrink-0 ${
                                   n.severity === 'High' || n.severity === 'critical'
-                                    ? 'text-[#E6324B]'
+                                    ? 'text-[var(--velora-coral)]'
                                     : n.severity === 'Warning' || n.severity === 'warning'
-                                    ? 'text-amber-600 dark:text-amber-400'
-                                    : 'text-[#189AB4] dark:text-[#38BDF8]'
+                                    ? 'text-[var(--velora-amber)]'
+                                    : 'text-[var(--velora-ocean)]'
                                 }`}
                               >
                                 {n.severity}
                               </span>
                             </div>
-                            <p className="mt-1 text-xs text-[#6E5F73] dark:text-[#A99BB0] line-clamp-2">{n.message}</p>
-                            <div className="mt-1 text-[10px] text-[#8E7E94] font-mono">{formatDateIN(n.created_at, true)}</div>
+                            <p className="mt-1 text-xs text-[var(--velora-ink-secondary)] line-clamp-2">{n.message}</p>
+                            <div className="mt-1 text-[10px] text-[var(--velora-ink-muted)] font-mono">{formatDateIN(n.created_at, true)}</div>
                           </button>
                         ))
                       )}
@@ -747,7 +747,7 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
               <button
                 type="button"
                 onClick={toggleTheme}
-                className="p-1.5 rounded-lg text-[#5A4C60] dark:text-[#C5B9CE] hover:bg-[#FFF0F3] dark:hover:bg-[#252134]"
+                className="p-1.5 rounded-lg text-[var(--velora-ink-strong)] hover:bg-[var(--velora-primary-tint)]"
                 aria-label="Toggle theme"
                 title="Switch Light / Dark Mode"
               >
@@ -757,24 +757,24 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
               <button
                 type="button"
                 onClick={() => setPwModalOpen(true)}
-                className="p-1.5 rounded-lg text-[#5A4C60] dark:text-[#C5B9CE] hover:bg-[#FFF0F3] dark:hover:bg-[#252134]"
+                className="p-1.5 rounded-lg text-[var(--velora-ink-strong)] hover:bg-[var(--velora-primary-tint)]"
                 title="Change Password"
                 aria-label="Change Password"
               >
                 <KeyRound className="w-4 h-4" />
               </button>
 
-              <div className="hidden xl:flex items-center gap-2 pl-2 ml-1 border-l border-[#EBDCE2] dark:border-[#2D293E] text-xs">
+              <div className="hidden xl:flex items-center gap-2 pl-2 ml-1 border-l border-[var(--velora-border)] text-xs">
                 <div className="text-right leading-tight">
-                  <div className="font-semibold text-[#1F1926] dark:text-white truncate max-w-[130px]">{user?.full_name}</div>
-                  <div className="text-[10px] text-[#6E5F73] dark:text-[#A99BB0] truncate max-w-[130px]">{user?.role_name}</div>
+                  <div className="font-bold text-[var(--velora-ink-strong)] truncate max-w-[130px]">{user?.full_name}</div>
+                  <div className="text-[10.5px] font-medium text-[var(--velora-ink-muted)] truncate max-w-[130px]">{user?.role_name}</div>
                 </div>
               </div>
 
               <button
                 type="button"
                 onClick={() => void logout()}
-                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#E7D8DF] dark:border-[#322C45] text-xs font-medium text-[#5A4C60] dark:text-[#D5CADC] hover:bg-rose-50 hover:text-[#C81E45] hover:border-rose-200 dark:hover:bg-rose-950/40 dark:hover:text-rose-300 whitespace-nowrap shrink-0"
+                className="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[var(--velora-border)] text-xs font-semibold text-[var(--velora-ink-strong)] hover:bg-red-50 hover:text-red-700 hover:border-red-300 dark:hover:bg-red-950/50 dark:hover:text-red-300 whitespace-nowrap shrink-0"
               >
                 <LogOut className="w-3.5 h-3.5" />
                 <span className="hidden sm:inline">Sign Out</span>
@@ -787,7 +787,7 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
         <main className="flex-1 px-4 lg:px-6 py-5 max-w-[1680px] w-full mx-auto">{children}</main>
 
         {/* Quiet Footer */}
-        <footer className="px-6 py-3 bg-white/60 dark:bg-[#14121C]/70 border-t border-[#EBDCE2] dark:border-[#2B263B] text-[11px] text-[#6E5F73] dark:text-[#9A8CA3] flex flex-wrap items-center justify-between gap-2 no-print">
+        <footer className="px-6 py-3 bg-[var(--velora-surface)] border-t border-[var(--velora-border)] text-[11px] font-medium text-[var(--velora-ink-muted)] flex flex-wrap items-center justify-between gap-2 no-print">
           <span>Velora · Bally Jute Company Limited · Single-Mill Enterprise Sales ERP</span>
           <span className="font-mono">en-IN · INR · Asia/Kolkata · v{version}</span>
         </footer>
@@ -795,27 +795,27 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
 
       {/* Global Search Modal */}
       {searchOpen && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-start justify-center pt-20 px-4 no-print">
-          <div className="w-full max-w-xl bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-xl shadow-2xl overflow-hidden">
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 velora-modal-backdrop flex items-start justify-center pt-20 px-4 no-print">
+          <div className="w-full max-w-xl bg-[var(--velora-surface)] border border-[var(--velora-border-strong)] rounded-xl shadow-2xl overflow-hidden">
             <div className="h-[3px] w-full feather-accent-bar" />
-            <div className="flex items-center gap-3 px-4 py-3 border-b border-[#EBDCE2] dark:border-[#2D293E]">
-              <Search className="w-4 h-4 text-[#E6324B]" />
+            <div className="flex items-center gap-3 px-4 py-3 border-b border-[var(--velora-border)]">
+              <Search className="w-4 h-4 text-[var(--velora-primary)]" />
               <input
                 type="text"
                 autoFocus
                 placeholder="Search customers, GSTIN, contracts, bales, PCSOs, invoices..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="flex-1 bg-transparent text-sm text-[#1F1926] dark:text-white focus:outline-none"
+                className="flex-1 bg-transparent text-sm font-medium text-[var(--velora-ink-strong)] placeholder:text-[var(--velora-ink-muted)] focus:outline-none"
               />
-              <button type="button" onClick={() => setSearchOpen(false)} className="text-[#8E7E94] hover:text-[#1F1926]">
+              <button type="button" onClick={() => setSearchOpen(false)} className="text-[var(--velora-ink-muted)] hover:text-[var(--velora-ink-strong)]">
                 <X className="w-4 h-4" />
               </button>
             </div>
-            <div className="max-h-80 overflow-y-auto divide-y divide-[#F3E7EC] dark:divide-[#2D293E]">
-              {searchLoading && <div className="p-4 text-xs text-[#6E5F73]">Searching authorised records...</div>}
+            <div className="max-h-80 overflow-y-auto divide-y divide-[var(--velora-border)]">
+              {searchLoading && <div className="p-4 text-xs text-[var(--velora-ink-muted)]">Searching authorised records...</div>}
               {!searchLoading && searchQuery.trim().length >= 2 && searchResults.length === 0 && (
-                <div className="p-4 text-xs text-[#6E5F73]">No matching records found.</div>
+                <div className="p-4 text-xs text-[var(--velora-ink-muted)]">No matching records found.</div>
               )}
               {searchResults.map((r) => (
                 <button
@@ -826,13 +826,13 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
                     setSearchOpen(false);
                     setSearchQuery('');
                   }}
-                  className="w-full text-left px-4 py-3 hover:bg-[#FFF5F7] dark:hover:bg-[#232032] flex items-center justify-between gap-3"
+                  className="w-full text-left px-4 py-3 hover:bg-[var(--velora-primary-tint)] flex items-center justify-between gap-3"
                 >
                   <div className="min-w-0">
-                    <div className="text-sm font-semibold text-[#1F1926] dark:text-white truncate">{r.title}</div>
-                    <div className="text-xs text-[#6E5F73] dark:text-[#A99BB0] truncate">{r.subtitle}</div>
+                    <div className="text-sm font-semibold text-[var(--velora-ink-strong)] truncate">{r.title}</div>
+                    <div className="text-xs text-[var(--velora-ink-secondary)] truncate">{r.subtitle}</div>
                   </div>
-                  <span className="text-[11px] font-semibold text-[#189AB4] dark:text-[#38BDF8] shrink-0">{r.type}</span>
+                  <span className="text-[11px] font-bold text-[var(--velora-ocean)] shrink-0">{r.type}</span>
                 </button>
               ))}
             </div>
@@ -842,7 +842,7 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
 
       {/* Change Password Modal */}
       {pwModalOpen && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/55 backdrop-blur-xs flex items-center justify-center p-4 no-print">
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 velora-modal-backdrop flex items-center justify-center p-4 no-print">
           <div className="w-full max-w-md bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-xl overflow-hidden shadow-xl">
             <div className="h-[3px] w-full feather-accent-bar" />
             <div className="p-5">
@@ -899,22 +899,22 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
           role="dialog"
           aria-modal="true"
           aria-labelledby="velora-session-warning-title"
-          className="fixed inset-0 z-[60] bg-black/60 backdrop-blur-xs flex items-center justify-center p-4 no-print"
+          className="fixed inset-0 z-[60] velora-modal-backdrop flex items-center justify-center p-4 no-print"
         >
-          <div className="w-full max-w-md bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-xl overflow-hidden shadow-2xl">
+          <div className="w-full max-w-md bg-[var(--velora-surface)] border border-[var(--velora-border-strong)] rounded-xl overflow-hidden shadow-2xl">
             <div className="h-[3px] w-full feather-accent-bar" />
             <div className="p-5">
             <div className="flex items-start gap-3">
-              <div className="w-10 h-10 rounded-lg bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-800 flex items-center justify-center shrink-0">
-                <Clock3 className="w-5 h-5 text-amber-600 dark:text-amber-400" />
+              <div className="w-10 h-10 rounded-lg bg-amber-50 dark:bg-amber-950/60 border border-amber-300 dark:border-amber-800 flex items-center justify-center shrink-0">
+                <Clock3 className="w-5 h-5 text-amber-700 dark:text-amber-300" />
               </div>
               <div className="min-w-0">
-                <h3 id="velora-session-warning-title" className="text-base font-bold text-[#1F1926] dark:text-white">
+                <h3 id="velora-session-warning-title" className="text-base font-bold text-[var(--velora-ink-strong)]">
                   Session Expiring Soon
                 </h3>
-                <p className="mt-1.5 text-sm text-[#5A4C60] dark:text-[#C5B9CE]">
+                <p className="mt-1.5 text-sm text-[var(--velora-ink-secondary)]">
                   Your session will expire in{' '}
-                  <span className="font-mono font-bold text-[#E6324B] dark:text-[#FB7185]">
+                  <span className="font-mono font-bold text-[var(--velora-coral)]">
                     {sessionWarningSeconds}
                   </span>{' '}
                   {sessionWarningSeconds === 1 ? 'second' : 'seconds'} due to inactivity.
@@ -925,7 +925,7 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
               <button
                 type="button"
                 onClick={() => void logout()}
-                className="px-4 py-2 rounded-lg border border-[#E5D5DC] dark:border-[#352F47] text-xs font-semibold text-[#5A4C60] dark:text-[#D5CADC] hover:bg-rose-50 hover:text-[#C81E45] dark:hover:bg-rose-950/40"
+                className="velora-btn-outline"
               >
                 Logout
               </button>
@@ -933,7 +933,7 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
                 type="button"
                 autoFocus
                 onClick={() => void extendSession()}
-                className="px-4 py-2 rounded-lg bg-gradient-to-r from-[#E6324B] to-[#189AB4] hover:opacity-95 text-white text-xs font-semibold shadow-sm"
+                className="velora-btn-primary"
               >
                 Continue Session
               </button>
@@ -948,18 +948,18 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
         {toasts.map((t) => (
           <div
             key={t.id}
-            className={`px-4 py-3 rounded-lg shadow-lg border text-xs font-medium flex items-center justify-between gap-3 ${
+            className={`px-4 py-3 rounded-lg shadow-lg border text-xs font-semibold flex items-center justify-between gap-3 ${
               t.type === 'success'
-                ? 'bg-cyan-50 dark:bg-cyan-950 border-cyan-200 dark:border-cyan-800 text-cyan-950 dark:text-cyan-100'
+                ? 'bg-emerald-50 dark:bg-emerald-950 border-emerald-300 dark:border-emerald-700 text-emerald-950 dark:text-emerald-100'
                 : t.type === 'error'
-                ? 'bg-rose-50 dark:bg-rose-950 border-rose-200 dark:border-rose-800 text-rose-950 dark:text-rose-100'
+                ? 'bg-red-50 dark:bg-red-950 border-red-300 dark:border-red-700 text-red-950 dark:text-red-100'
                 : t.type === 'warning'
-                ? 'bg-amber-50 dark:bg-amber-950 border-amber-200 dark:border-amber-800 text-amber-950 dark:text-amber-100'
-                : 'bg-[#1F1926] border-[#352F47] text-white'
+                ? 'bg-amber-50 dark:bg-amber-950 border-amber-300 dark:border-amber-700 text-amber-950 dark:text-amber-100'
+                : 'bg-slate-900 border-slate-700 text-white'
             }`}
           >
             <span>{t.message}</span>
-            <button type="button" onClick={() => dismissToast(t.id)} className="opacity-70 hover:opacity-100">
+            <button type="button" onClick={() => dismissToast(t.id)} className="text-current hover:opacity-75">
               <X className="w-3.5 h-3.5" />
             </button>
           </div>

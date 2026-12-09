@@ -50,7 +50,7 @@ interface DashboardData {
   productPerformance: Array<{ id: string; code: string; name: string; category: string; qty_mt: number; sales_inr: number }>;
 }
 
-const CHANNEL_COLORS = ['#C81E45', '#189AB4', '#D9468F'];
+const CHANNEL_COLORS = ['#1D4ED8', '#0E7490', '#047857'];
 
 export function ExecutiveDashboard({ onNavigate }: { onNavigate: (route: string) => void }) {
   const { selectedCompanyId, selectedMillId, numberMode, theme } = useAuth();
@@ -88,9 +88,10 @@ export function ExecutiveDashboard({ onNavigate }: { onNavigate: (route: string)
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedCompanyId, selectedMillId]);
 
-  const axisColor = theme === 'dark' ? '#C2B8D6' : '#3B465E';
-  const gridColor = theme === 'dark' ? '#3B3352' : '#DFCAD6';
-  const tooltipBg = theme === 'dark' ? '#191625' : '#FFFFFF';
+  const axisColor = theme === 'dark' ? '#CBD5E1' : '#334155';
+  const gridColor = theme === 'dark' ? '#334155' : '#CBD5E1';
+  const tooltipBg = theme === 'dark' ? '#1E293B' : '#FFFFFF';
+  const tooltipText = theme === 'dark' ? '#F8FAFC' : '#0F172A';
 
   if (loading && !data) {
     return <div className="py-16 text-center text-sm text-[var(--velora-ink-muted)]">Computing live Bally Jute commercial metrics...</div>;
@@ -183,7 +184,7 @@ export function ExecutiveDashboard({ onNavigate }: { onNavigate: (route: string)
                 type="checkbox"
                 checked={widgets[k]}
                 onChange={() => setWidgets((prev) => ({ ...prev, [k]: !prev[k] }))}
-                className="rounded border-[var(--velora-border-strong)] accent-[#E6324B]"
+                className="rounded border-[var(--velora-border-strong)] accent-[var(--velora-primary)]"
               />
               <span>{k}</span>
             </label>
@@ -198,22 +199,22 @@ export function ExecutiveDashboard({ onNavigate }: { onNavigate: (route: string)
             key={item.label}
             type="button"
             onClick={() => onNavigate(item.route)}
-            className="text-left p-4 rounded-lg bg-[var(--velora-surface)] border border-[var(--velora-border-strong)] hover:border-[var(--velora-coral)] transition-colors shadow-2xs group"
+            className="text-left p-4 rounded-lg bg-[var(--velora-surface)] border border-[var(--velora-border)] border-l-4 border-l-[var(--velora-primary)] hover:border-[var(--velora-primary)] transition-colors shadow-2xs group"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--velora-ink-secondary)]">
+              <span className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--velora-ink-secondary)]">
                 {item.label}
               </span>
-              <ArrowUpRight className="w-4 h-4 text-[var(--velora-ink-secondary)] group-hover:text-[var(--velora-coral)] transition-colors shrink-0" />
+              <ArrowUpRight className="w-4 h-4 text-[var(--velora-ink-muted)] group-hover:text-[var(--velora-primary)] transition-colors shrink-0" />
             </div>
             <div
-              className={`mt-1.5 text-2xl font-bold font-mono tabular-nums tracking-tight ${
+              className={`mt-1.5 text-2xl font-extrabold font-mono tabular-nums tracking-tight ${
                 item.tone === 'danger'
-                  ? 'text-rose-700 dark:text-rose-400'
+                  ? 'text-red-700 dark:text-red-400'
                   : item.tone === 'warn'
-                  ? 'text-[var(--velora-ocean)]'
+                  ? 'text-amber-700 dark:text-amber-300'
                   : item.tone === 'good'
-                  ? 'text-[var(--velora-coral)]'
+                  ? 'text-emerald-700 dark:text-emerald-400'
                   : 'text-[var(--velora-ink-strong)]'
               }`}
             >
@@ -257,12 +258,14 @@ export function ExecutiveDashboard({ onNavigate }: { onNavigate: (route: string)
                     contentStyle={{
                       backgroundColor: tooltipBg,
                       borderColor: gridColor,
+                      color: tooltipText,
                       fontSize: 12,
+                      fontWeight: 600,
                     }}
                   />
-                  <Area type="monotone" dataKey="domestic_inr" stackId="1" stroke="#E6324B" fill="#E6324B" fillOpacity={0.25} name="Domestic" />
-                  <Area type="monotone" dataKey="export_inr" stackId="1" stroke="#167FA8" fill="#167FA8" fillOpacity={0.25} name="Export" />
-                  <Area type="monotone" dataKey="govt_inr" stackId="1" stroke="#ED356D" fill="#ED356D" fillOpacity={0.25} name="Government" />
+                  <Area type="monotone" dataKey="domestic_inr" stackId="1" stroke="#1D4ED8" fill="#1D4ED8" fillOpacity={0.22} name="Domestic" />
+                  <Area type="monotone" dataKey="export_inr" stackId="1" stroke="#0E7490" fill="#0E7490" fillOpacity={0.22} name="Export" />
+                  <Area type="monotone" dataKey="govt_inr" stackId="1" stroke="#047857" fill="#047857" fillOpacity={0.22} name="Government" />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
@@ -287,7 +290,7 @@ export function ExecutiveDashboard({ onNavigate }: { onNavigate: (route: string)
                   </Pie>
                   <Tooltip
                     formatter={(val: unknown) => formatINR(Number(val), numberMode)}
-                    contentStyle={{ backgroundColor: tooltipBg, borderColor: gridColor, fontSize: 12 }}
+                    contentStyle={{ backgroundColor: tooltipBg, borderColor: gridColor, color: tooltipText, fontSize: 12, fontWeight: 600 }}
                   />
                 </PieChart>
               </ResponsiveContainer>
@@ -335,10 +338,10 @@ export function ExecutiveDashboard({ onNavigate }: { onNavigate: (route: string)
                   <YAxis tick={{ fill: axisColor, fontSize: 11 }} tickFormatter={(v) => `₹${(Number(v) / 100000).toFixed(0)}L`} />
                   <Tooltip
                     formatter={(val: unknown) => formatINR(Number(val), numberMode)}
-                    contentStyle={{ backgroundColor: tooltipBg, borderColor: gridColor, fontSize: 12 }}
+                    contentStyle={{ backgroundColor: tooltipBg, borderColor: gridColor, color: tooltipText, fontSize: 12, fontWeight: 600 }}
                   />
-                  <Bar dataKey="sales_inr" fill="#E6324B" name="Invoiced Sales" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="outstanding_inr" fill="#167FA8" name="Outstanding AR" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="sales_inr" fill="#1D4ED8" name="Invoiced Sales" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="outstanding_inr" fill="#0E7490" name="Outstanding AR" radius={[4, 4, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>

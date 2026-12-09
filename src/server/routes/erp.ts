@@ -31,8 +31,12 @@ import {
   searchQualities,
 } from '../services/qualityMaster.ts';
 import {
+  createPackingMasterEntry,
+  deletePackingMasterEntry,
   listActivePackingMaster,
+  listPackingMaster,
   mapPackingMasterToPackagingTypes,
+  updatePackingMasterEntry,
 } from '../services/packingMaster.ts';
 
 export const erpRouter = Router();
@@ -1378,6 +1382,18 @@ erpRouter.get(
         ? 'created_at DESC NULLS LAST, ctid DESC'
         : 'ctid DESC';
 
+    if (cfg.key === 'packaging_types') {
+      const requestedStatus = req.query.status ? String(req.query.status) : 'ALL';
+      const pmRes = await listPackingMaster({
+        includeInactive: requestedStatus !== 'Active',
+        includePackagingTypesFallback: true,
+        status: requestedStatus,
+      });
+      const mapped = mapPackingMasterToPackagingTypes(pmRes.rows);
+      res.json({ rows: mapped, total: mapped.length, sourceTable: pmRes.sourceTable });
+      return;
+    }
+
     const quotedTable = quoteIdentifier(cfg.table);
     const rowsRes = await query<Record<string, unknown>>(`SELECT * FROM ${quotedTable} WHERE ${where.join(' AND ')} ORDER BY ${orderBy} LIMIT 500`, params);
     if (cfg.key === 'products' && (!req.query.status || req.query.status === 'ALL' || req.query.status === 'Active')) {
@@ -1397,19 +1413,6 @@ erpRouter.get(
       res.json({ rows: merged, total: merged.length });
       return;
     }
-    if (cfg.key === 'packaging_types' && (!req.query.status || req.query.status === 'ALL' || req.query.status === 'Active')) {
-      const existingIds = new Set(rowsRes.rows.map((r) => String(r.id || '')));
-      const existingNames = new Set(rowsRes.rows.map((r) => String(r.name || '').trim().toLowerCase()));
-      const packingRows = mapPackingMasterToPackagingTypes(await listActivePackingMaster(false));
-      const merged = [
-        ...packingRows.filter(
-          (p) => !existingIds.has(String(p.id || '')) && !existingNames.has(String(p.name || '').trim().toLowerCase())
-        ),
-        ...rowsRes.rows,
-      ];
-      res.json({ rows: merged, total: merged.length });
-      return;
-    }
     res.json({ rows: rowsRes.rows, total: rowsRes.rows.length });
   })
 );
@@ -1424,6 +1427,40 @@ erpRouter.post(
     }
     if (!hasPermission(req.user, cfg.moduleCode, 'add')) {
       res.status(403).json({ error: `Missing add permission for ${cfg.moduleCode}.` });
+      return;
+    }
+
+    if (cfg.key === 'packaging_types') {
+      const b = (req.body || {}) as Record<string, unknown>;
+      const packing = String(b.packing || b.name || '').trim();
+      const uom = String(b.uom || 'Mtr').trim() || 'Mtr';
+      const qty = Number(b.qty ?? b.pieces_per_bale ?? 0);
+      if (!packing) {
+        res.status(400).json({ error: 'Packing name is required.' });
+        return;
+      }
+      const saved = await createPackingMasterEntry({
+        code: b.code ? String(b.code) : undefined,
+        uom,
+        packing,
+        qty: Number.isFinite(qty) && qty >= 0 ? qty : 0,
+        standard_bale_weight_kg: b.standard_bale_weight_kg !== undefined ? Number(b.standard_bale_weight_kg) : undefined,
+        strapping_spec: b.strapping_spec !== undefined ? String(b.strapping_spec) : undefined,
+        moisture_allowance_pct: b.moisture_allowance_pct !== undefined ? Number(b.moisture_allowance_pct) : undefined,
+        status: b.status ? String(b.status) : 'Active',
+      });
+      await writeAuditLog({
+        userId: req.user!.id,
+        username: req.user!.username,
+        action: 'CREATE',
+        moduleCode: cfg.moduleCode,
+        recordId: saved.id,
+        documentNumber: saved.code,
+        newValue: saved,
+        ipAddress: req.ip,
+        requestId: req.requestId,
+      });
+      res.status(201).json(mapPackingMasterToPackagingTypes([saved])[0]);
       return;
     }
 
@@ -1876,6 +1913,38 @@ erpRouter.put(
       return;
     }
 
+    if (cfg.key === 'packaging_types') {
+      const b = (req.body || {}) as Record<string, unknown>;
+      const result = await updatePackingMasterEntry(req.params.id, {
+        code: b.code !== undefined ? String(b.code) : undefined,
+        uom: b.uom !== undefined ? String(b.uom) : undefined,
+        packing: b.packing !== undefined ? String(b.packing) : b.name !== undefined ? String(b.name) : undefined,
+        qty: b.qty !== undefined ? Number(b.qty) : b.pieces_per_bale !== undefined ? Number(b.pieces_per_bale) : undefined,
+        standard_bale_weight_kg: b.standard_bale_weight_kg !== undefined ? Number(b.standard_bale_weight_kg) : undefined,
+        strapping_spec: b.strapping_spec !== undefined ? String(b.strapping_spec) : undefined,
+        moisture_allowance_pct: b.moisture_allowance_pct !== undefined ? Number(b.moisture_allowance_pct) : undefined,
+        status: b.status !== undefined ? String(b.status) : undefined,
+      });
+      if (!result) {
+        res.status(404).json({ error: 'Record not found.' });
+        return;
+      }
+      await writeAuditLog({
+        userId: req.user!.id,
+        username: req.user!.username,
+        action: 'UPDATE',
+        moduleCode: cfg.moduleCode,
+        recordId: result.updated.id,
+        documentNumber: result.updated.code,
+        previousValue: result.previous,
+        newValue: result.updated,
+        ipAddress: req.ip,
+        requestId: req.requestId,
+      });
+      res.json(mapPackingMasterToPackagingTypes([result.updated])[0]);
+      return;
+    }
+
     const quotedTable = quoteIdentifier(cfg.table);
     const existingRes = await query<Record<string, unknown>>(`SELECT * FROM ${quotedTable} WHERE id = $1`, [req.params.id]);
     const existing = existingRes.rows[0];
@@ -1995,6 +2064,27 @@ erpRouter.delete(
     }
     if (!hasPermission(req.user, cfg.moduleCode, 'delete')) {
       res.status(403).json({ error: `Missing delete permission for ${cfg.moduleCode}.` });
+      return;
+    }
+
+    if (cfg.key === 'packaging_types') {
+      const deleted = await deletePackingMasterEntry(req.params.id);
+      if (!deleted) {
+        res.status(404).json({ error: 'Record not found.' });
+        return;
+      }
+      await writeAuditLog({
+        userId: req.user!.id,
+        username: req.user!.username,
+        action: 'DELETE',
+        moduleCode: cfg.moduleCode,
+        recordId: deleted.id,
+        documentNumber: deleted.code,
+        previousValue: deleted,
+        ipAddress: req.ip,
+        requestId: req.requestId,
+      });
+      res.json({ deleted: true, id: deleted.id });
       return;
     }
 

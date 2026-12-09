@@ -43,7 +43,7 @@ export function DashboardHeader({
       <div>
         <div className="flex items-center gap-2.5">
           <h1 className="text-lg font-bold text-[var(--velora-ink-strong)] tracking-tight">{title}</h1>
-          <span className="inline-flex items-center px-2 py-0.5 rounded-[4px] text-[11px] font-mono font-bold bg-[var(--velora-cyan-tint)] text-[var(--velora-ocean)] border border-[#167FA8]/25">
+          <span className="inline-flex items-center px-2 py-0.5 rounded-[4px] text-[11px] font-mono font-bold bg-[var(--velora-primary-tint)] text-[var(--velora-primary)] dark:text-[#93C5FD] border border-[var(--velora-primary)]/30">
             {displayCount} {displayCount === 1 ? 'record' : 'records'}
           </span>
         </div>

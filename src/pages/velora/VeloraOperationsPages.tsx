@@ -716,7 +716,7 @@ export function PcsoOrderEntryPage() {
                   onOpenLookup={() =>
                     setLookupModal({
                       title: 'Jute Quality / Product Master',
-                      rows: (lookups?.products || []) as Array<Record<string, unknown>>,
+                      rows: ((lookups?.qualities?.length ? lookups.qualities : lookups?.products) || []) as Array<Record<string, unknown>>,
                       columns: [
                         { key: 'code', label: 'Quality ID' },
                         { key: 'name', label: 'Quality Name' },
@@ -2193,7 +2193,7 @@ export function PackStockEntryPage() {
                   onOpenLookup={() =>
                     setLookupModal({
                       title: 'Jute Quality / Product Master',
-                      rows: (lookups?.products || []) as Array<Record<string, unknown>>,
+                      rows: ((lookups?.qualities?.length ? lookups.qualities : lookups?.products) || []) as Array<Record<string, unknown>>,
                       columns: [
                         { key: 'code', label: 'Quality ID' },
                         { key: 'name', label: 'Quality Name' },

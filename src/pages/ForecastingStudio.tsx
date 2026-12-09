@@ -98,9 +98,10 @@ export function ForecastingStudio() {
     return [...hist, ...proj];
   }, [data]);
 
-  const axisColor = theme === 'dark' ? '#9D93B0' : '#646E85';
-  const gridColor = theme === 'dark' ? '#312B44' : '#E7D5DF';
-  const tooltipBg = theme === 'dark' ? '#191625' : '#FFFFFF';
+  const axisColor = theme === 'dark' ? '#CBD5E1' : '#334155';
+  const gridColor = theme === 'dark' ? '#334155' : '#CBD5E1';
+  const tooltipBg = theme === 'dark' ? '#1E293B' : '#FFFFFF';
+  const tooltipText = theme === 'dark' ? '#F8FAFC' : '#0F172A';
 
   if (loading && !data) {
     return <div className="py-16 text-center text-sm text-[var(--velora-ink-muted)]">Running statistical OLS trend models...</div>;
@@ -169,11 +170,11 @@ export function ForecastingStudio() {
               <YAxis tick={{ fill: axisColor, fontSize: 11 }} tickFormatter={(v) => `₹${(Number(v) / 100000).toFixed(0)}L`} />
               <Tooltip
                 formatter={(val: unknown) => formatINR(Number(val), numberMode)}
-                contentStyle={{ backgroundColor: tooltipBg, borderColor: gridColor, fontSize: 12 }}
+                contentStyle={{ backgroundColor: tooltipBg, borderColor: gridColor, color: tooltipText, fontSize: 12, fontWeight: 600 }}
               />
-              <Area type="monotone" dataKey="bandHigh" stroke="none" fill="#ED356D" fillOpacity={0.14} name="80% Upper Band" />
-              <Line type="monotone" dataKey="actualSales" stroke="#E6324B" strokeWidth={2.5} dot={{ r: 4 }} name="Historical Actual" />
-              <Line type="monotone" dataKey="projectedSales" stroke="#167FA8" strokeWidth={2.5} strokeDasharray="5 5" dot={{ r: 4 }} name="OLS Projected" />
+              <Area type="monotone" dataKey="bandHigh" stroke="none" fill="#1D4ED8" fillOpacity={0.14} name="80% Upper Band" />
+              <Line type="monotone" dataKey="actualSales" stroke="#1D4ED8" strokeWidth={2.5} dot={{ r: 4 }} name="Historical Actual" />
+              <Line type="monotone" dataKey="projectedSales" stroke="#0E7490" strokeWidth={2.5} strokeDasharray="5 5" dot={{ r: 4 }} name="OLS Projected" />
             </ComposedChart>
           </ResponsiveContainer>
         </div>

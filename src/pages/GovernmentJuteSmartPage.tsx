@@ -27,16 +27,20 @@ export function GovernmentJuteSmartPage() {
   const { can, notify, refreshLookups } = useAuth();
   const [data, setData] = useState<JuteSmartSummary | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [pcsoDrawer, setPcsoDrawer] = useState(false);
   const [pdlscDrawer, setPdlscDrawer] = useState<{ open: boolean; prefillGovId?: string }>({ open: false });
 
   const load = async () => {
     setLoading(true);
+    setLoadError(null);
     try {
       const res = await apiGet<JuteSmartSummary>('/jute-smart/summary');
       setData(res);
     } catch (err) {
-      notify('error', err instanceof Error ? err.message : 'Unable to load Government Sales & JUTE-SMART summary.');
+      const msg = err instanceof Error ? err.message : 'Unable to load Government Sales & JUTE-SMART summary.';
+      setLoadError(msg);
+      notify('error', msg);
     } finally {
       setLoading(false);
     }
@@ -66,7 +70,7 @@ export function GovernmentJuteSmartPage() {
       await apiPut(`/entities/pdlsc_certificates/${String(cert.id)}`, {
         status: 'Approved',
       });
-      notify('success', `PDLSC ${String(cert.certificate_number)} approved — linked PCSO dispatch unblocked.`);
+      notify('success', `PDLSC ${String(cert.certificate_number || cert.document_number || '')} approved — linked PCSO dispatch unblocked.`);
       await load();
     } catch (err) {
       notify('error', err instanceof Error ? err.message : 'Unable to approve PDLSC.');
@@ -112,6 +116,16 @@ export function GovernmentJuteSmartPage() {
           )}
         </div>
       </div>
+
+      {/* Error Alert (Distinguishes DB/API Failure from Empty Dataset) */}
+      {loadError && (
+        <div className="p-4 rounded-lg bg-red-50 dark:bg-red-950/50 border border-red-300 dark:border-red-800 flex items-center justify-between gap-3 text-xs text-red-900 dark:text-red-200">
+          <div className="font-semibold">Failed to load Government Sales &amp; JUTE-SMART data: {loadError}</div>
+          <button type="button" onClick={() => void load()} className="velora-btn-outline shrink-0">
+            Retry
+          </button>
+        </div>
+      )}
 
       {/* Honest JUTE-SMART Portal Integration Banner */}
       <div className="p-3 rounded-lg bg-[var(--velora-cyan-tint)] border border-[#167FA8]/30 flex items-start gap-2.5 text-xs text-[var(--velora-ink)]">
@@ -281,18 +295,18 @@ export function GovernmentJuteSmartPage() {
                 return (
                   <tr key={String(cert.id)} className="hover:bg-[var(--velora-surface-tint)]/60">
                     <td className="px-3.5 py-2.5 font-mono font-bold text-[var(--velora-ink-strong)]">
-                      {String(cert.certificate_number)}
+                      {String(cert.certificate_number || cert.document_number || '—')}
                     </td>
                     <td className="px-3.5 py-2.5 font-mono text-[var(--velora-ink-secondary)]">
-                      {String(cert.pcso_number || cert.government_order_id)}
+                      {String(cert.pcso_no || cert.pcso_number || cert.government_order_id || '—')}
                     </td>
                     <td className="px-3.5 py-2.5">
                       <div className="font-medium">{String(cert.inspection_agency || '—')}</div>
-                      <div className="text-[11px] text-[var(--velora-ink-muted)]">{String(cert.supervising_officer || '—')}</div>
+                      <div className="text-[11px] text-[var(--velora-ink-muted)]">{String(cert.supervising_officer || cert.supervisor_name || '—')}</div>
                     </td>
-                    <td className="px-3.5 py-2.5 font-mono">{formatDateIN(String(cert.supervision_date || ''))}</td>
-                    <td className="px-3.5 py-2.5 font-mono">{String(cert.vehicle_or_wagon_no || '—')}</td>
-                    <td className="px-3.5 py-2.5 text-right font-mono font-semibold">{String(cert.bales_supervised || 0)}</td>
+                    <td className="px-3.5 py-2.5 font-mono">{formatDateIN(String(cert.supervision_date || cert.loading_date || ''))}</td>
+                    <td className="px-3.5 py-2.5 font-mono">{String(cert.vehicle_or_wagon_no || cert.vehicle_number || '—')}</td>
+                    <td className="px-3.5 py-2.5 text-right font-mono font-semibold">{String(cert.bales_supervised ?? cert.supervised_bales ?? 0)}</td>
                     <td className="px-3.5 py-2.5">
                       <ErpBadge tone={st === 'Approved' ? 'ocean' : st === 'Rejected' ? 'danger' : 'warning'}>
                         {st === 'Approved' ? <CheckCircle2 className="w-3 h-3" /> : <AlertTriangle className="w-3 h-3" />}
