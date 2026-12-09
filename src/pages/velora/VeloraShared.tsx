@@ -91,17 +91,53 @@ export interface VeloraLookups {
     sort_order: number;
     status: 'Active' | 'Inactive';
   }>;
+  errors?: Record<string, string>;
 }
 
 export function useVeloraLookups() {
   const [lookups, setLookups] = useState<VeloraLookups | null>(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
 
   const reload = async () => {
     setLoading(true);
+    setError(null);
     try {
       const data = await apiGet<VeloraLookups>('/velora/lookups');
-      setLookups(data);
+      const next: VeloraLookups = { ...data };
+      // Defensive secondary fallback if lookups returned partial errors or empty qualities/packing
+      if ((!next.qualities || next.qualities.length === 0) && (!next.products || next.products.length === 0)) {
+        try {
+          const prodRes = await apiGet<{ rows: VeloraLookups['products'] }>('/entities/products', { status: 'Active' });
+          if (prodRes.rows?.length) {
+            next.products = prodRes.rows;
+            next.qualities = prodRes.rows;
+          }
+        } catch {
+          // keep primary lookup error if any
+        }
+      }
+      if (!next.packing_master || next.packing_master.length === 0) {
+        try {
+          const pmRes = await apiGet<{ rows: VeloraLookups['packing_master'] }>('/velora/packing-master', { includeInactive: 'false' });
+          if (pmRes.rows?.length) {
+            next.packing_master = pmRes.rows;
+          }
+        } catch {
+          // keep primary lookup error if any
+        }
+      }
+      setLookups(next);
+      if (data.errors && Object.keys(data.errors).length > 0) {
+        const firstErr = Object.entries(data.errors)
+          .slice(0, 2)
+          .map(([k, v]) => `${k}: ${v}`)
+          .join(' | ');
+        setError(firstErr);
+      }
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Unable to load master lookups from database.';
+      setError(msg);
     } finally {
       setLoading(false);
     }
@@ -111,7 +147,7 @@ export function useVeloraLookups() {
     void reload();
   }, []);
 
-  return { lookups, loading, reload };
+  return { lookups, loading, error, reload };
 }
 
 export interface LookupColumn {
@@ -124,11 +160,13 @@ interface F11LookupModalProps {
   title: string;
   rows: Array<Record<string, unknown>>;
   columns: LookupColumn[];
+  error?: string | null;
+  onRetry?: () => void;
   onSelect: (row: Record<string, unknown>) => void;
   onClose: () => void;
 }
 
-export function F11LookupModal({ open, title, rows, columns, onSelect, onClose }: F11LookupModalProps) {
+export function F11LookupModal({ open, title, rows, columns, error, onRetry, onSelect, onClose }: F11LookupModalProps) {
   const [query, setQuery] = useState('');
   const [activeIdx, setActiveIdx] = useState(0);
   const rowRefs = useRef<Array<HTMLTableRowElement | null>>([]);
@@ -284,8 +322,20 @@ export function F11LookupModal({ open, title, rows, columns, onSelect, onClose }
             <tbody className="divide-y divide-[var(--velora-border)]">
               {filtered.length === 0 ? (
                 <tr>
-                  <td colSpan={columns.length} className="px-4 py-8 text-center text-[var(--velora-ink-muted)]">
-                    No matching records found.
+                  <td colSpan={columns.length} className="px-4 py-8 text-center">
+                    {error ? (
+                      <div className="inline-flex flex-col items-center gap-2 max-w-md px-4 py-3 rounded-lg border border-red-300 dark:border-red-800 bg-red-50 dark:bg-red-950/50 text-red-800 dark:text-red-200">
+                        <span className="font-bold text-xs">Failed to load master records from database</span>
+                        <span className="text-[11px] font-mono">{error}</span>
+                        {onRetry && (
+                          <button type="button" onClick={onRetry} className="velora-btn-outline !py-1 !px-2.5">
+                            Retry Load
+                          </button>
+                        )}
+                      </div>
+                    ) : (
+                      <span className="text-[var(--velora-ink-muted)]">No matching records found.</span>
+                    )}
                   </td>
                 </tr>
               ) : (

@@ -20,6 +20,7 @@ import {
 import {
   query,
   quoteIdentifier,
+  resolveActualTableName,
   runInTransaction,
   type SqlParam,
 } from '../db/connection.ts';
@@ -139,6 +140,20 @@ veloraRouter.get(
   asyncHandler(async (req: VeloraRequest, res) => {
     const cIds = getAllowedCompanyIds(req);
     const primaryCompanyId = getWriteCompanyId(req);
+    const lookupErrors: Record<string, string> = {};
+
+    const safeLookup = async <T>(key: string, fn: () => Promise<T>, fallback: T): Promise<T> => {
+      try {
+        return await fn();
+      } catch (err) {
+        const msg = err instanceof Error ? err.message : String(err);
+        lookupErrors[key] = msg;
+        console.error(`[Velora /lookups] Failed loading "${key}":`, msg);
+        return fallback;
+      }
+    };
+
+    const emptyRows = { rows: [] as Array<Record<string, unknown>> };
 
     const [
       customersRes,
@@ -159,82 +174,162 @@ veloraRouter.get(
       unitMasterRes,
       uomsRes,
     ] = await Promise.all([
-      query(
-        `SELECT id, code, name, segment, gstin, gst_state_code, city, state, address, tds_tcs_flag, is_above_50l, cumulative_sale_inr,
-                COALESCE(NULLIF(rate_basis, ''), 'Auto') AS rate_basis
-         FROM customers WHERE company_id = ANY($1::text[]) ORDER BY name`,
-        [cIds]
+      safeLookup(
+        'customers',
+        () =>
+          query(
+            `SELECT id, code, name, segment, gstin, gst_state_code, city, state, address, tds_tcs_flag, is_above_50l, cumulative_sale_inr,
+                    COALESCE(NULLIF(rate_basis, ''), 'Auto') AS rate_basis
+             FROM customers WHERE company_id = ANY($1::text[]) ORDER BY name`,
+            [cIds]
+          ),
+        emptyRows
       ),
-      query(
-        `SELECT id, code, name, gstin, substr(COALESCE(gstin, '19'), 1, 2) AS state_code, commission_basis, commission_rate
-         FROM brokers WHERE company_id = ANY($1::text[]) ORDER BY name`,
-        [cIds]
+      safeLookup(
+        'brokers',
+        () =>
+          query(
+            `SELECT id, code, name, gstin, substr(COALESCE(gstin, '19'), 1, 2) AS state_code, commission_basis, commission_rate
+             FROM brokers WHERE company_id = ANY($1::text[]) ORDER BY name`,
+            [cIds]
+          ),
+        emptyRows
       ),
-      listActiveQualities(primaryCompanyId),
-      buildQualityLookupMap(),
-      query(`SELECT id, code, name, standard_bale_weight_kg, pieces_per_bale FROM packaging_types ORDER BY name`),
-      listActivePackingMaster(true),
-      query(`SELECT * FROM sales_allocations WHERE company_id = ANY($1::text[]) AND COALESCE(is_deleted, 0) = 0 ORDER BY allocation_no DESC`, [cIds]),
-      query(
-        `SELECT c.*, cust.name AS customer_name, brk.name AS broker_name, prod.name AS product_name
-         FROM sales_contracts c
-         LEFT JOIN customers cust ON cust.id = c.customer_id
-         LEFT JOIN brokers brk ON brk.id = c.broker_id
-         LEFT JOIN products prod ON prod.id = c.product_id
-         WHERE c.company_id = ANY($1::text[]) AND COALESCE(c.is_deleted, 0) = 0 ORDER BY c.contract_date DESC`,
-        [cIds]
+      safeLookup('qualities', () => listActiveQualities(primaryCompanyId), []),
+      safeLookup('quality_map', () => buildQualityLookupMap(), new Map()),
+      safeLookup(
+        'packaging_types',
+        () =>
+          resolveActualTableName('packaging_types')
+            ? query(`SELECT id, code, name, standard_bale_weight_kg, pieces_per_bale FROM packaging_types ORDER BY name`)
+            : Promise.resolve(emptyRows),
+        emptyRows
       ),
-      query(`SELECT * FROM proforma_invoices WHERE company_id = ANY($1::text[]) AND COALESCE(is_deleted, 0) = 0 ORDER BY prof_inv_no DESC`, [cIds]),
-      query(
-        `SELECT g.*, p.name AS product_name
-         FROM government_orders g
-         LEFT JOIN products p ON p.id = g.product_id
-         WHERE g.company_id = ANY($1::text[]) AND COALESCE(g.is_deleted, 0) = 0
-         ORDER BY g.order_date DESC`,
-        [cIds]
+      safeLookup('packing_master', () => listActivePackingMaster(true), []),
+      safeLookup(
+        'allocations',
+        () =>
+          query(
+            `SELECT * FROM sales_allocations WHERE company_id = ANY($1::text[]) AND COALESCE(is_deleted, 0) = 0 ORDER BY allocation_no DESC`,
+            [cIds]
+          ),
+        emptyRows
       ),
-      query<{
-        id: string;
-        code: string;
-        name: string;
-        gstin: string | null;
-        address: string | null;
-        contact_person: string | null;
-        phone: string | null;
-      }>(
-        `SELECT id, code, name, gstin, address, contact_person, phone
-         FROM transporters
-         WHERE company_id = ANY($1::text[]) AND status = 'Active'
-         ORDER BY name ASC`,
-        [cIds]
+      safeLookup(
+        'contracts',
+        () =>
+          query(
+            `SELECT c.*, cust.name AS customer_name, brk.name AS broker_name, prod.name AS product_name
+             FROM sales_contracts c
+             LEFT JOIN customers cust ON cust.id = c.customer_id
+             LEFT JOIN brokers brk ON brk.id = c.broker_id
+             LEFT JOIN products prod ON prod.id = c.product_id
+             WHERE c.company_id = ANY($1::text[]) AND COALESCE(c.is_deleted, 0) = 0 ORDER BY c.contract_date DESC`,
+            [cIds]
+          ),
+        emptyRows
       ),
-      query<{
-        transporter_name: string | null;
-        transporter_address: string | null;
-        transporter_gstin: string | null;
-      }>(
-        `SELECT transporter_name, transporter_address, transporter_gstin
-         FROM sales_invoices
-         WHERE company_id = ANY($1::text[]) AND COALESCE(is_deleted, 0) = 0 AND NULLIF(TRIM(COALESCE(transporter_name, '')), '') IS NOT NULL
-         ORDER BY COALESCE(last_mod_date, created_at) DESC, id DESC`,
-        [cIds]
+      safeLookup(
+        'proformas',
+        () =>
+          query(
+            `SELECT * FROM proforma_invoices WHERE company_id = ANY($1::text[]) AND COALESCE(is_deleted, 0) = 0 ORDER BY prof_inv_no DESC`,
+            [cIds]
+          ),
+        emptyRows
       ),
-      query(
-        `SELECT si.*, COALESCE(NULLIF(si.party_name, ''), cust.name) AS party_name
-         FROM sales_invoices si
-         LEFT JOIN customers cust ON cust.id = si.customer_id
-         WHERE si.company_id = ANY($1::text[]) AND COALESCE(si.is_deleted, 0) = 0
-         ORDER BY si.invoice_date DESC`,
-        [cIds]
+      safeLookup(
+        'pcsos',
+        () =>
+          query(
+            `SELECT g.*, p.name AS product_name
+             FROM government_orders g
+             LEFT JOIN products p ON p.id = g.product_id
+             WHERE g.company_id = ANY($1::text[]) AND COALESCE(g.is_deleted, 0) = 0
+             ORDER BY g.order_date DESC`,
+            [cIds]
+          ),
+        emptyRows
       ),
-      query(`SELECT * FROM iw_entries WHERE company_id = ANY($1::text[]) ORDER BY inv_date DESC`, [cIds]),
-      query(`SELECT * FROM export_arn_entries WHERE company_id = ANY($1::text[]) ORDER BY effective_date DESC`, [cIds]),
-      query(`SELECT id, code, name, unit_type, category, base_factor_kg, sort_order, status FROM unit_master ORDER BY sort_order ASC, name ASC`),
-      query(`SELECT id, code, name, unit_type, category, base_factor_kg, sort_order, status FROM units_of_measure ORDER BY sort_order ASC, name ASC`),
+      safeLookup(
+        'transporters',
+        () =>
+          query<{
+            id: string;
+            code: string;
+            name: string;
+            gstin: string | null;
+            address: string | null;
+            contact_person: string | null;
+            phone: string | null;
+          }>(
+            `SELECT id, code, name, gstin, address, contact_person, phone
+             FROM transporters
+             WHERE company_id = ANY($1::text[]) AND status = 'Active'
+             ORDER BY name ASC`,
+            [cIds]
+          ).then((r) => r.rows),
+        []
+      ),
+      safeLookup(
+        'invoice_transporters',
+        () =>
+          query<{
+            transporter_name: string | null;
+            transporter_address: string | null;
+            transporter_gstin: string | null;
+          }>(
+            `SELECT transporter_name, transporter_address, transporter_gstin
+             FROM sales_invoices
+             WHERE company_id = ANY($1::text[]) AND COALESCE(is_deleted, 0) = 0 AND NULLIF(TRIM(COALESCE(transporter_name, '')), '') IS NOT NULL
+             ORDER BY COALESCE(last_mod_date, created_at) DESC, id DESC`,
+            [cIds]
+          ).then((r) => r.rows),
+        []
+      ),
+      safeLookup(
+        'tax_invoices',
+        () =>
+          query(
+            `SELECT si.*, COALESCE(NULLIF(si.party_name, ''), cust.name) AS party_name
+             FROM sales_invoices si
+             LEFT JOIN customers cust ON cust.id = si.customer_id
+             WHERE si.company_id = ANY($1::text[]) AND COALESCE(si.is_deleted, 0) = 0
+             ORDER BY si.invoice_date DESC`,
+            [cIds]
+          ),
+        emptyRows
+      ),
+      safeLookup(
+        'iw_entries',
+        () => query(`SELECT * FROM iw_entries WHERE company_id = ANY($1::text[]) ORDER BY inv_date DESC`, [cIds]),
+        emptyRows
+      ),
+      safeLookup(
+        'arns',
+        () => query(`SELECT * FROM export_arn_entries WHERE company_id = ANY($1::text[]) ORDER BY effective_date DESC`, [cIds]),
+        emptyRows
+      ),
+      safeLookup(
+        'unit_master',
+        () =>
+          resolveActualTableName('unit_master')
+            ? query(`SELECT id, code, name, unit_type, category, base_factor_kg, sort_order, status FROM unit_master ORDER BY sort_order ASC, name ASC`)
+            : Promise.resolve(emptyRows),
+        emptyRows
+      ),
+      safeLookup(
+        'units_of_measure',
+        () =>
+          resolveActualTableName('units_of_measure')
+            ? query(`SELECT id, code, name, unit_type, category, base_factor_kg, sort_order, status FROM units_of_measure ORDER BY sort_order ASC, name ASC`)
+            : Promise.resolve(emptyRows),
+        emptyRows
+      ),
     ]);
 
     const byName = new Map<string, { id: string; code: string; name: string; gstin: string; address: string }>();
-    for (const r of masterTransportersRes.rows) {
+    for (const r of masterTransportersRes) {
       const name = String(r.name || '').trim();
       if (!name) continue;
       byName.set(name.toLowerCase(), {
@@ -245,7 +340,7 @@ veloraRouter.get(
         address: String(r.address || ''),
       });
     }
-    for (const row of invoiceTransportersRes.rows) {
+    for (const row of invoiceTransportersRes) {
       const name = String(row.transporter_name || '').trim();
       if (!name) continue;
       const key = name.toLowerCase();
@@ -314,6 +409,7 @@ veloraRouter.get(
       arns: arnsRes.rows,
       unit_master: unitMasterRes.rows,
       units_of_measure: uomsRes.rows,
+      errors: Object.keys(lookupErrors).length ? lookupErrors : undefined,
     });
   })
 );

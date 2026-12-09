@@ -64,6 +64,15 @@ erpRouter.get(
   asyncHandler(async (req: VeloraRequest, res) => {
     const cIds = req.user!.allowedCompanyIds;
     const mIds = req.user!.allowedMillIds;
+    const emptyRows = { rows: [] as Array<Record<string, unknown>> };
+    const safeErpLookup = async <T>(label: string, fn: () => Promise<T>, fallback: T): Promise<T> => {
+      try {
+        return await fn();
+      } catch (err) {
+        console.error(`[ERP /lookups] Failed loading "${label}":`, err instanceof Error ? err.message : err);
+        return fallback;
+      }
+    };
 
     const [
       companiesRes,
@@ -96,110 +105,183 @@ erpRouter.get(
       packingMasterRows,
     ] = await Promise.all([
       cIds.length
-        ? query(`SELECT id, code, name, state FROM companies WHERE id = ANY($1::text[]) ORDER BY name`, [cIds])
-        : Promise.resolve({ rows: [] }),
+        ? safeErpLookup('companies', () => query(`SELECT id, code, name, state FROM companies WHERE id = ANY($1::text[]) ORDER BY name`, [cIds]), emptyRows)
+        : Promise.resolve(emptyRows),
       mIds.length
-        ? query(`SELECT id, company_id, code, name FROM mills WHERE id = ANY($1::text[]) ORDER BY name`, [mIds])
-        : Promise.resolve({ rows: [] }),
-      query(`SELECT id, code, label, is_active FROM financial_years ORDER BY start_date DESC`),
+        ? safeErpLookup('mills', () => query(`SELECT id, company_id, code, name FROM mills WHERE id = ANY($1::text[]) ORDER BY name`, [mIds]), emptyRows)
+        : Promise.resolve(emptyRows),
+      safeErpLookup('financial_years', () => query(`SELECT id, code, label, is_active FROM financial_years ORDER BY start_date DESC`), emptyRows),
       cIds.length
-        ? query(`SELECT id, code, name FROM territories WHERE company_id = ANY($1::text[]) ORDER BY name`, [cIds])
-        : Promise.resolve({ rows: [] }),
+        ? safeErpLookup('territories', () => query(`SELECT id, code, name FROM territories WHERE company_id = ANY($1::text[]) ORDER BY name`, [cIds]), emptyRows)
+        : Promise.resolve(emptyRows),
       cIds.length
-        ? query(
-            `SELECT id, company_id, code, name, segment, state, credit_limit_inr, credit_exposure_inr FROM customers WHERE company_id = ANY($1::text[]) ORDER BY name`,
-            [cIds]
+        ? safeErpLookup(
+            'customers',
+            () =>
+              query(
+                `SELECT id, company_id, code, name, segment, state, credit_limit_inr, credit_exposure_inr FROM customers WHERE company_id = ANY($1::text[]) ORDER BY name`,
+                [cIds]
+              ),
+            emptyRows
           )
-        : Promise.resolve({ rows: [] }),
+        : Promise.resolve(emptyRows),
       cIds.length
-        ? query(
-            `SELECT id, company_id, code, name, commission_basis, commission_rate FROM brokers WHERE company_id = ANY($1::text[]) ORDER BY name`,
-            [cIds]
+        ? safeErpLookup(
+            'brokers',
+            () =>
+              query(
+                `SELECT id, company_id, code, name, commission_basis, commission_rate FROM brokers WHERE company_id = ANY($1::text[]) ORDER BY name`,
+                [cIds]
+              ),
+            emptyRows
           )
-        : Promise.resolve({ rows: [] }),
+        : Promise.resolve(emptyRows),
       cIds.length
-        ? listActiveQualities(cIds[0]).then((rows) => ({ rows }))
+        ? safeErpLookup('products', () => listActiveQualities(cIds[0]).then((rows) => ({ rows })), { rows: [] })
         : Promise.resolve({ rows: [] }),
-      query(`SELECT id, code, name, category FROM product_grades ORDER BY name`),
-      query(`SELECT id, code, name, category FROM product_specifications ORDER BY name`),
-      query(`SELECT id, code, name, unit_type, category, base_factor_kg, sort_order, status FROM unit_master ORDER BY sort_order ASC, name ASC`),
-      query(`SELECT id, code, name, unit_type, category, base_factor_kg, sort_order, status FROM units_of_measure ORDER BY sort_order ASC, name ASC`),
-      query(`SELECT id, code, name, credit_days FROM payment_terms ORDER BY name`),
-      query(`SELECT id, code, name, incoterm FROM commercial_terms ORDER BY name`),
+      safeErpLookup('product_grades', () => query(`SELECT id, code, name, category FROM product_grades ORDER BY name`), emptyRows),
+      safeErpLookup('product_specifications', () => query(`SELECT id, code, name, category FROM product_specifications ORDER BY name`), emptyRows),
+      safeErpLookup(
+        'unit_master',
+        () => query(`SELECT id, code, name, unit_type, category, base_factor_kg, sort_order, status FROM unit_master ORDER BY sort_order ASC, name ASC`),
+        emptyRows
+      ),
+      safeErpLookup(
+        'units_of_measure',
+        () => query(`SELECT id, code, name, unit_type, category, base_factor_kg, sort_order, status FROM units_of_measure ORDER BY sort_order ASC, name ASC`),
+        emptyRows
+      ),
+      safeErpLookup('payment_terms', () => query(`SELECT id, code, name, credit_days FROM payment_terms ORDER BY name`), emptyRows),
+      safeErpLookup('commercial_terms', () => query(`SELECT id, code, name, incoterm FROM commercial_terms ORDER BY name`), emptyRows),
       cIds.length
-        ? query(
-            `SELECT id, company_id, mill_id, document_number, customer_id, product_id, pending_qty_mt, rate_per_mt, status FROM sales_contracts WHERE company_id = ANY($1::text[]) ORDER BY contract_date DESC`,
-            [cIds]
+        ? safeErpLookup(
+            'sales_contracts',
+            () =>
+              query(
+                `SELECT id, company_id, mill_id, document_number, customer_id, product_id, pending_qty_mt, rate_per_mt, status FROM sales_contracts WHERE company_id = ANY($1::text[]) ORDER BY contract_date DESC`,
+                [cIds]
+              ),
+            emptyRows
           )
-        : Promise.resolve({ rows: [] }),
+        : Promise.resolve(emptyRows),
       cIds.length
-        ? query(
-            `SELECT id, company_id, mill_id, document_number, contract_id, customer_id, product_id, open_qty_mt, status FROM sales_orders WHERE company_id = ANY($1::text[]) ORDER BY order_date DESC`,
-            [cIds]
+        ? safeErpLookup(
+            'sales_orders',
+            () =>
+              query(
+                `SELECT id, company_id, mill_id, document_number, contract_id, customer_id, product_id, open_qty_mt, status FROM sales_orders WHERE company_id = ANY($1::text[]) ORDER BY order_date DESC`,
+                [cIds]
+              ),
+            emptyRows
           )
-        : Promise.resolve({ rows: [] }),
+        : Promise.resolve(emptyRows),
       cIds.length
-        ? query(
-            `SELECT id, company_id, mill_id, batch_number AS name, product_id, available_qty_mt FROM inventory_batches WHERE company_id = ANY($1::text[]) ORDER BY batch_number DESC`,
-            [cIds]
+        ? safeErpLookup(
+            'inventory_batches',
+            () =>
+              query(
+                `SELECT id, company_id, mill_id, batch_number AS name, product_id, available_qty_mt FROM inventory_batches WHERE company_id = ANY($1::text[]) ORDER BY batch_number DESC`,
+                [cIds]
+              ),
+            emptyRows
           )
-        : Promise.resolve({ rows: [] }),
+        : Promise.resolve(emptyRows),
       cIds.length
-        ? query(`SELECT id, code, name FROM transporters WHERE company_id = ANY($1::text[]) ORDER BY name`, [cIds])
-        : Promise.resolve({ rows: [] }),
+        ? safeErpLookup('transporters', () => query(`SELECT id, code, name FROM transporters WHERE company_id = ANY($1::text[]) ORDER BY name`, [cIds]), emptyRows)
+        : Promise.resolve(emptyRows),
       cIds.length
-        ? query(
-            `SELECT id, document_number AS name, customer_id, product_id, dispatched_qty_mt, invoiced FROM dispatches WHERE company_id = ANY($1::text[]) ORDER BY dispatch_date DESC`,
-            [cIds]
+        ? safeErpLookup(
+            'dispatches',
+            () =>
+              query(
+                `SELECT id, document_number AS name, customer_id, product_id, dispatched_qty_mt, invoiced FROM dispatches WHERE company_id = ANY($1::text[]) ORDER BY dispatch_date DESC`,
+                [cIds]
+              ),
+            emptyRows
           )
-        : Promise.resolve({ rows: [] }),
+        : Promise.resolve(emptyRows),
       cIds.length
-        ? query(
-            `SELECT id, document_number AS name, customer_id, total_invoice_inr, outstanding_inr FROM sales_invoices WHERE company_id = ANY($1::text[]) AND COALESCE(is_deleted, 0) = 0 ORDER BY invoice_date DESC`,
-            [cIds]
+        ? safeErpLookup(
+            'sales_invoices',
+            () =>
+              query(
+                `SELECT id, document_number AS name, customer_id, total_invoice_inr, outstanding_inr FROM sales_invoices WHERE company_id = ANY($1::text[]) AND COALESCE(is_deleted, 0) = 0 ORDER BY invoice_date DESC`,
+                [cIds]
+              ),
+            emptyRows
           )
-        : Promise.resolve({ rows: [] }),
+        : Promise.resolve(emptyRows),
       cIds.length
-        ? query(
-            `SELECT id, document_number AS name, customer_id, product_id, rate_per_mt FROM quotations WHERE company_id = ANY($1::text[]) ORDER BY quote_date DESC`,
-            [cIds]
+        ? safeErpLookup(
+            'quotations',
+            () =>
+              query(
+                `SELECT id, document_number AS name, customer_id, product_id, rate_per_mt FROM quotations WHERE company_id = ANY($1::text[]) ORDER BY quote_date DESC`,
+                [cIds]
+              ),
+            emptyRows
           )
-        : Promise.resolve({ rows: [] }),
+        : Promise.resolve(emptyRows),
       cIds.length
-        ? query(
-            `SELECT id, document_number AS name, customer_id, product_id FROM enquiries WHERE company_id = ANY($1::text[]) ORDER BY enquiry_date DESC`,
-            [cIds]
+        ? safeErpLookup(
+            'enquiries',
+            () =>
+              query(
+                `SELECT id, document_number AS name, customer_id, product_id FROM enquiries WHERE company_id = ANY($1::text[]) ORDER BY enquiry_date DESC`,
+                [cIds]
+              ),
+            emptyRows
           )
-        : Promise.resolve({ rows: [] }),
+        : Promise.resolve(emptyRows),
       cIds.length
-        ? query(
-            `SELECT id, document_number AS name, mill_id, product_id FROM production_plans WHERE company_id = ANY($1::text[]) ORDER BY start_date DESC`,
-            [cIds]
+        ? safeErpLookup(
+            'production_plans',
+            () =>
+              query(
+                `SELECT id, document_number AS name, mill_id, product_id FROM production_plans WHERE company_id = ANY($1::text[]) ORDER BY start_date DESC`,
+                [cIds]
+              ),
+            emptyRows
           )
-        : Promise.resolve({ rows: [] }),
+        : Promise.resolve(emptyRows),
       cIds.length
-        ? query(`SELECT id, code, name, godown_type FROM godowns WHERE company_id = ANY($1::text[]) ORDER BY code`, [cIds])
-        : Promise.resolve({ rows: [] }),
+        ? safeErpLookup('godowns', () => query(`SELECT id, code, name, godown_type FROM godowns WHERE company_id = ANY($1::text[]) ORDER BY code`, [cIds]), emptyRows)
+        : Promise.resolve(emptyRows),
       cIds.length
-        ? query(
-            `SELECT id, document_number AS name, jco_indent_number, agency_name, allocated_bales, loading_supervision_required, pdlsc_status FROM government_orders WHERE company_id = ANY($1::text[]) AND COALESCE(is_deleted, 0) = 0 ORDER BY order_date DESC`,
-            [cIds]
+        ? safeErpLookup(
+            'government_orders',
+            () =>
+              query(
+                `SELECT id, document_number AS name, jco_indent_number, agency_name, allocated_bales, loading_supervision_required, pdlsc_status FROM government_orders WHERE company_id = ANY($1::text[]) AND COALESCE(is_deleted, 0) = 0 ORDER BY order_date DESC`,
+                [cIds]
+              ),
+            emptyRows
           )
-        : Promise.resolve({ rows: [] }),
+        : Promise.resolve(emptyRows),
       cIds.length
-        ? query(
-            `SELECT id, document_number AS name, customer_id, product_id, ordered_bales, status FROM delivery_orders WHERE company_id = ANY($1::text[]) ORDER BY do_date DESC`,
-            [cIds]
+        ? safeErpLookup(
+            'delivery_orders',
+            () =>
+              query(
+                `SELECT id, document_number AS name, customer_id, product_id, ordered_bales, status FROM delivery_orders WHERE company_id = ANY($1::text[]) ORDER BY do_date DESC`,
+                [cIds]
+              ),
+            emptyRows
           )
-        : Promise.resolve({ rows: [] }),
+        : Promise.resolve(emptyRows),
       cIds.length
-        ? query(
-            `SELECT id, document_number AS name, barcode_qr, lot_number, stock_status FROM bales WHERE company_id = ANY($1::text[]) ORDER BY press_date DESC LIMIT 200`,
-            [cIds]
+        ? safeErpLookup(
+            'bales',
+            () =>
+              query(
+                `SELECT id, document_number AS name, barcode_qr, lot_number, stock_status FROM bales WHERE company_id = ANY($1::text[]) ORDER BY press_date DESC LIMIT 200`,
+                [cIds]
+              ),
+            emptyRows
           )
-        : Promise.resolve({ rows: [] }),
-      query(`SELECT * FROM currencies ORDER BY code`),
-      listActivePackingMaster(true),
+        : Promise.resolve(emptyRows),
+      safeErpLookup('currencies', () => query(`SELECT * FROM currencies ORDER BY code`), emptyRows),
+      safeErpLookup('packing_master', () => listActivePackingMaster(true), []),
     ]);
 
     res.json({

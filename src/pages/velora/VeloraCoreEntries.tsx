@@ -79,7 +79,7 @@ type LookupSpec = {
 // ============================================================================
 export function SalesAllocationPage({ onNavigate }: VeloraPageProps) {
   const { notify, can } = useAuth();
-  const { lookups, reload: reloadLookups } = useVeloraLookups();
+  const { lookups, error: lookupsError, reload: reloadLookups } = useVeloraLookups();
   const [rows, setRows] = useState<Array<Record<string, unknown>>>([]);
   const [nextNo, setNextNo] = useState('G/26-27/00293');
   const [idx, setIdx] = useState<number>(-1);
@@ -865,6 +865,8 @@ export function SalesAllocationPage({ onNavigate }: VeloraPageProps) {
         title={lookupModal?.title || ''}
         rows={lookupModal?.rows || []}
         columns={lookupModal?.columns || []}
+        error={lookupsError}
+        onRetry={() => void reloadLookups()}
         onSelect={(r) => lookupModal?.onSelect(r)}
         onClose={() => setLookupModal(null)}
       />
@@ -877,7 +879,7 @@ export function SalesAllocationPage({ onNavigate }: VeloraPageProps) {
 // ============================================================================
 export function SalesContractPage({ onNavigate }: VeloraPageProps) {
   const { notify, can } = useAuth();
-  const { lookups, reload: reloadLookups } = useVeloraLookups();
+  const { lookups, error: lookupsError, reload: reloadLookups } = useVeloraLookups();
   const [rows, setRows] = useState<Array<Record<string, unknown>>>([]);
   const [nextNo, setNextNo] = useState('C/26-27/00295');
   const [idx, setIdx] = useState<number>(-1);
@@ -1602,6 +1604,8 @@ export function SalesContractPage({ onNavigate }: VeloraPageProps) {
         title={lookupModal?.title || ''}
         rows={lookupModal?.rows || []}
         columns={lookupModal?.columns || []}
+        error={lookupsError}
+        onRetry={() => void reloadLookups()}
         onSelect={(r) => lookupModal?.onSelect(r)}
         onClose={() => setLookupModal(null)}
       />
@@ -1614,7 +1618,7 @@ export function SalesContractPage({ onNavigate }: VeloraPageProps) {
 // ============================================================================
 export function ProformaInvoicePage({ onNavigate }: VeloraPageProps) {
   const { notify, can } = useAuth();
-  const { lookups, reload: reloadLookups } = useVeloraLookups();
+  const { lookups, error: lookupsError, reload: reloadLookups } = useVeloraLookups();
   const [rows, setRows] = useState<Array<Record<string, unknown>>>([]);
   const [nextNo, setNextNo] = useState('H/26-27/00311');
   const [idx, setIdx] = useState<number>(-1);
@@ -2519,6 +2523,8 @@ export function ProformaInvoicePage({ onNavigate }: VeloraPageProps) {
         title={lookupModal?.title || ''}
         rows={lookupModal?.rows || []}
         columns={lookupModal?.columns || []}
+        error={lookupsError}
+        onRetry={() => void reloadLookups()}
         onSelect={(r) => lookupModal?.onSelect(r)}
         onClose={() => setLookupModal(null)}
       />
@@ -2568,7 +2574,7 @@ const readOnlyMonoInputCls = 'velora-readonly-input';
 
 export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
   const { notify, can } = useAuth();
-  const { lookups, reload: reloadLookups } = useVeloraLookups();
+  const { lookups, error: lookupsError, reload: reloadLookups } = useVeloraLookups();
   const [rows, setRows] = useState<Array<Record<string, unknown>>>([]);
   const [nextLocalNo, setNextLocalNo] = useState('GH/26-27/0430');
   const [nextGovernmentNo, setNextGovernmentNo] = useState('JC/26-27/0001');
@@ -4500,6 +4506,8 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
         title={lookupModal?.title || ''}
         rows={lookupModal?.rows || []}
         columns={lookupModal?.columns || []}
+        error={lookupsError}
+        onRetry={() => void reloadLookups()}
         onSelect={(r) => lookupModal?.onSelect(r)}
         onClose={() => setLookupModal(null)}
       />

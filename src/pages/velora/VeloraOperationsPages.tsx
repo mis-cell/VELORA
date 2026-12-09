@@ -421,7 +421,7 @@ export function ContractUploadPage() {
 // ============================================================================
 export function PcsoOrderEntryPage() {
   const { notify, can } = useAuth();
-  const { lookups } = useVeloraLookups();
+  const { lookups, error: lookupsError, reload: reloadLookups } = useVeloraLookups();
   const canEdit = can('VELORA_PCSO_ENTRY', 'edit');
   const canDelete = can('VELORA_PCSO_ENTRY', 'delete');
   const [rows, setRows] = useState<Array<Record<string, unknown>>>([]);
@@ -900,6 +900,8 @@ export function PcsoOrderEntryPage() {
         title={lookupModal?.title || ''}
         rows={lookupModal?.rows || []}
         columns={lookupModal?.columns || []}
+        error={lookupsError}
+        onRetry={() => void reloadLookups()}
         onSelect={(r) => lookupModal?.onSelect(r)}
         onClose={() => setLookupModal(null)}
       />
@@ -2110,7 +2112,7 @@ export function ExportArnPage() {
 // ============================================================================
 export function PackStockEntryPage() {
   const { notify } = useAuth();
-  const { lookups } = useVeloraLookups();
+  const { lookups, error: lookupsError, reload: reloadLookups } = useVeloraLookups();
   const [rows, setRows] = useState<Array<Record<string, unknown>>>([]);
   const [busy, setBusy] = useState(false);
   const [lookupModal, setLookupModal] = useState<LookupSpec>(null);
@@ -2359,6 +2361,8 @@ export function PackStockEntryPage() {
         title={lookupModal?.title || ''}
         rows={lookupModal?.rows || []}
         columns={lookupModal?.columns || []}
+        error={lookupsError}
+        onRetry={() => void reloadLookups()}
         onSelect={(r) => lookupModal?.onSelect(r)}
         onClose={() => setLookupModal(null)}
       />
