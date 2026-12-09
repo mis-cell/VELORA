@@ -176,13 +176,23 @@ veloraRouter.get(
     ] = await Promise.all([
       safeLookup(
         'customers',
-        () =>
-          query(
-            `SELECT id, code, name, segment, gstin, gst_state_code, city, state, address, tds_tcs_flag, is_above_50l, cumulative_sale_inr,
-                    COALESCE(NULLIF(rate_basis, ''), 'Auto') AS rate_basis
-             FROM customers WHERE company_id = ANY($1::text[]) ORDER BY name`,
-            [cIds]
-          ),
+        async () => {
+          try {
+            return await query(
+              `SELECT id, code, name, segment, gstin, gst_state_code, city, state, address, tds_tcs_flag, is_above_50l, cumulative_sale_inr,
+                      COALESCE(NULLIF(rate_basis, ''), 'Auto') AS rate_basis
+               FROM customers WHERE company_id = ANY($1::text[]) ORDER BY name`,
+              [cIds]
+            );
+          } catch {
+            return await query(
+              `SELECT id, code, name, segment, gstin, gst_state_code, city, state, address, tds_tcs_flag, is_above_50l, cumulative_sale_inr,
+                      'Auto'::text AS rate_basis
+               FROM customers WHERE company_id = ANY($1::text[]) ORDER BY name`,
+              [cIds]
+            );
+          }
+        },
         emptyRows
       ),
       safeLookup(

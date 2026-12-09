@@ -102,45 +102,69 @@ export function useVeloraLookups() {
   const reload = async () => {
     setLoading(true);
     setError(null);
+    let next: VeloraLookups | null = null;
+    let errMsg: string | null = null;
+
     try {
       const data = await apiGet<VeloraLookups>('/velora/lookups');
-      const next: VeloraLookups = { ...data };
-      // Defensive secondary fallback if lookups returned partial errors or empty qualities/packing
-      if ((!next.qualities || next.qualities.length === 0) && (!next.products || next.products.length === 0)) {
-        try {
-          const prodRes = await apiGet<{ rows: VeloraLookups['products'] }>('/entities/products', { status: 'Active' });
-          if (prodRes.rows?.length) {
-            next.products = prodRes.rows;
-            next.qualities = prodRes.rows;
-          }
-        } catch {
-          // keep primary lookup error if any
-        }
-      }
-      if (!next.packing_master || next.packing_master.length === 0) {
-        try {
-          const pmRes = await apiGet<{ rows: VeloraLookups['packing_master'] }>('/velora/packing-master', { includeInactive: 'false' });
-          if (pmRes.rows?.length) {
-            next.packing_master = pmRes.rows;
-          }
-        } catch {
-          // keep primary lookup error if any
-        }
-      }
-      setLookups(next);
+      next = { ...data };
       if (data.errors && Object.keys(data.errors).length > 0) {
-        const firstErr = Object.entries(data.errors)
+        errMsg = Object.entries(data.errors)
           .slice(0, 2)
           .map(([k, v]) => `${k}: ${v}`)
           .join(' | ');
-        setError(firstErr);
       }
     } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Unable to load master lookups from database.';
-      setError(msg);
-    } finally {
-      setLoading(false);
+      errMsg = err instanceof Error ? err.message : 'Unable to load master lookups from database.';
     }
+
+    // Defensive fallback if /velora/lookups failed (e.g., before backend restart) or returned empty
+    if (!next) {
+      next = {
+        customers: [],
+        brokers: [],
+        products: [],
+        qualities: [],
+        packaging_types: [],
+        packing_master: [],
+        allocations: [],
+        contracts: [],
+        proformas: [],
+        pcsos: [],
+        tax_invoices: [],
+        iw_entries: [],
+        arns: [],
+        unit_master: [],
+        units_of_measure: [],
+      };
+    }
+
+    if ((!next.qualities || next.qualities.length === 0) && (!next.products || next.products.length === 0)) {
+      try {
+        const prodRes = await apiGet<{ rows: VeloraLookups['products'] }>('/entities/products', { status: 'Active' });
+        if (prodRes.rows?.length) {
+          next.products = prodRes.rows;
+          next.qualities = prodRes.rows;
+        }
+      } catch {
+        // keep primary error if any
+      }
+    }
+
+    if (!next.packing_master || next.packing_master.length === 0) {
+      try {
+        const pmRes = await apiGet<{ rows: VeloraLookups['packing_master'] }>('/velora/packing-master', { includeInactive: 'false' });
+        if (pmRes.rows?.length) {
+          next.packing_master = pmRes.rows;
+        }
+      } catch {
+        // keep primary error if any
+      }
+    }
+
+    setLookups(next);
+    setError(errMsg);
+    setLoading(false);
   };
 
   useEffect(() => {
