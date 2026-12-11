@@ -12,15 +12,19 @@ import { Router } from 'express';
 import type pg from 'pg';
 import {
   buildClassifiedUnitSets,
+  computeDefaultPShtMt,
   computeTaxInvoiceMaterialValuation,
+  computeTaxInvoiceTaxableAmount,
   isBaleUnit,
+  isKgQuantityUnit,
   isUnitRowActive,
   normalizeRateBasis,
-  resolveTaxInvoiceRateBasis,
+  resolveTaxInvoiceQualityType,
   type UnitLookupEntry,
   type UnitMasterRecord,
 } from '../../shared/uomCalculations.ts';
 import {
+  getTableColumnNames,
   query,
   quoteIdentifier,
   resolveActualTableName,
@@ -1435,6 +1439,7 @@ veloraRouter.get(
       const q = qualityMap.get(String(r.product_id || ''));
       return {
         ...r,
+        quality_type: resolveTaxInvoiceQualityType(r.quality_type, r.packing_code, r.packing_name),
         prod_name: r.prod_name || q?.name || r.quality_name || null,
         quality_name: r.quality_name || q?.name || r.prod_name || null,
       };
@@ -1558,7 +1563,7 @@ async function validateTaxInvoiceFields(
   b: Record<string, unknown>,
   dispatch: Record<string, string | undefined>,
   saleChannel: string,
-  existing?: { packing_unit?: string | null; unit_name?: string | null; quantity_unit?: string | null }
+  existing?: { packing_unit?: string | null; unit_name?: string | null; quantity_unit?: string | null; p_sht_mt?: number | null }
 ): Promise<TaxInvoiceValidationResult> {
   const { measurementMap, physicalMap } = await resolveActiveUnits();
 
@@ -1630,10 +1635,16 @@ async function validateTaxInvoiceFields(
 
   const netWt =
     b.net_weight_mt !== undefined || b.billed_qty_mt !== undefined ? Number(b.net_weight_mt ?? b.billed_qty_mt ?? 0) : 0;
-  const pShtMt = b.p_sht_mt !== undefined && b.p_sht_mt !== null && b.p_sht_mt !== '' ? Number(b.p_sht_mt) : 0;
-  if (!Number.isFinite(netWt) || netWt < 0 || !Number.isFinite(pShtMt) || pShtMt < 0) {
+  const rawPSht =
+    b.p_sht_mt !== undefined && b.p_sht_mt !== null && b.p_sht_mt !== ''
+      ? Number(b.p_sht_mt)
+      : b.p_sht_mt === undefined && existing?.p_sht_mt !== undefined && existing?.p_sht_mt !== null
+      ? Number(existing.p_sht_mt)
+      : computeDefaultPShtMt(netWt);
+  if (!Number.isFinite(netWt) || netWt < 0 || !Number.isFinite(rawPSht) || rawPSht < 0) {
     return { ok: false, error: 'Net Weight and P/SHT must be valid non-negative weights in M.T.' };
   }
+  const pShtMt = roundDecimal(rawPSht, 4);
   const grossWt = roundDecimal(netWt + pShtMt, 3);
 
   const colourCode = dispatch.colour_code ? String(dispatch.colour_code).trim() : '';
@@ -1739,11 +1750,15 @@ veloraRouter.post(
       rateBasis: requestedBasis,
       customerRateBasis: custRow?.rate_basis,
       rateUom,
+      qualityType: b.quality_type,
+      packingCode: b.packing_code,
+      packingName: b.packing_name,
       packingQty: validated.packingQty,
       packingUnit: validated.packingUnit,
       noOfUnit: validated.noOfUnit,
       unitName: validated.unitName,
       quantityMyp: validated.quantityMyp,
+      quantityUnit: validated.quantityUnit,
       netWeightMt: netWt,
       pShtMt: validated.pShtMt,
       rateValue: rateVal,
@@ -1762,9 +1777,14 @@ veloraRouter.post(
     const otherSigned = String(b.other_charges_sign || '+') === '-' ? -(Number(b.other_charges_val) || 0) : Number(b.other_charges_val) || 0;
     const discountAmt = Number(b.discount_amount) || 0;
     const taxable =
-      b.taxable_value_inr !== undefined
-        ? Number(b.taxable_value_inr) || 0
-        : roundDecimal(Math.max(0, matVal + pShtVal + validated.handlingVal + otherSigned - discountAmt), 2);
+      b.taxable_value_inr !== undefined && b.taxable_value_inr !== null && b.taxable_value_inr !== ''
+        ? roundDecimal(Math.max(0, Number(b.taxable_value_inr) || 0), 2)
+        : computeTaxInvoiceTaxableAmount({
+            materialValue: matVal,
+            handlingCharge: validated.handlingVal,
+            otherChargesSigned: otherSigned,
+            discountAmount: discountAmt,
+          });
     const cgst = Number(b.cgst_inr) || 0;
     const sgst = Number(b.sgst_inr) || 0;
     const igst = Number(b.igst_inr) || 0;
@@ -1811,6 +1831,12 @@ veloraRouter.post(
       ...invoiceDispatchFields.map(({ key }) => dispatch[key] ?? null),
     ];
 
+    const salesInvoiceCols = new Set(await getTableColumnNames('sales_invoices'));
+    if (salesInvoiceCols.has('quality_type')) {
+      staticCols.push('quality_type');
+      staticVals.push(valuation.qualityType);
+    }
+
     const placeholders = staticCols.map((_, i) => `$${i + 1}`).join(', ');
     const created = await runInTransaction(async (tx) => {
       const insRes = await tx.query(
@@ -1841,7 +1867,10 @@ veloraRouter.post(
       companyId,
       requestId: req.requestId,
     });
-    res.status(201).json(created);
+    res.status(201).json({
+      ...created,
+      quality_type: created.quality_type || valuation.qualityType,
+    });
   })
 );
 
@@ -1858,16 +1887,19 @@ veloraRouter.put(
       customer_id: string;
       party_name: string | null;
       allocation_no: string | null;
+      packing_code: string | null;
+      packing_name: string | null;
       packing_unit: string | null;
       unit_name: string | null;
       quantity_unit: string | null;
+      p_sht_mt: number | null;
       rate_basis: string | null;
       rate_uom: string | null;
       total_invoice_inr: number | null;
       paid_amount_inr: number | null;
       status: string | null;
     }>(
-      `SELECT id, company_id, document_number, sale_channel, customer_id, party_name, allocation_no, packing_unit, unit_name, quantity_unit, rate_basis, rate_uom, total_invoice_inr, paid_amount_inr, status
+      `SELECT id, company_id, document_number, sale_channel, customer_id, party_name, allocation_no, packing_code, packing_name, packing_unit, unit_name, quantity_unit, p_sht_mt, rate_basis, rate_uom, total_invoice_inr, paid_amount_inr, status
        FROM sales_invoices
        WHERE id = $1 AND company_id = ANY($2::text[]) AND COALESCE(is_deleted, 0) = 0`,
       [req.params.id, cIds]
@@ -1935,11 +1967,15 @@ veloraRouter.put(
       rateBasis: requestedBasis,
       customerRateBasis: custRow?.rate_basis,
       rateUom,
+      qualityType: b.quality_type,
+      packingCode: b.packing_code !== undefined ? b.packing_code : existing.packing_code,
+      packingName: b.packing_name !== undefined ? b.packing_name : existing.packing_name,
       packingQty: validated.packingQty,
       packingUnit: validated.packingUnit,
       noOfUnit: validated.noOfUnit,
       unitName: validated.unitName,
       quantityMyp: validated.quantityMyp,
+      quantityUnit: validated.quantityUnit,
       netWeightMt: netWt,
       pShtMt: validated.pShtMt,
       rateValue: rateVal,
@@ -1958,9 +1994,14 @@ veloraRouter.put(
     const otherSigned = String(b.other_charges_sign || '+') === '-' ? -(Number(b.other_charges_val) || 0) : Number(b.other_charges_val) || 0;
     const discountAmt = Number(b.discount_amount) || 0;
     const taxable =
-      b.taxable_value_inr !== undefined
-        ? Number(b.taxable_value_inr) || 0
-        : roundDecimal(Math.max(0, matVal + pShtVal + validated.handlingVal + otherSigned - discountAmt), 2);
+      b.taxable_value_inr !== undefined && b.taxable_value_inr !== null && b.taxable_value_inr !== ''
+        ? roundDecimal(Math.max(0, Number(b.taxable_value_inr) || 0), 2)
+        : computeTaxInvoiceTaxableAmount({
+            materialValue: matVal,
+            handlingCharge: validated.handlingVal,
+            otherChargesSigned: otherSigned,
+            discountAmount: discountAmt,
+          });
     const cgst = Number(b.cgst_inr) || 0;
     const sgst = Number(b.sgst_inr) || 0;
     const igst = Number(b.igst_inr) || 0;
@@ -2041,6 +2082,10 @@ veloraRouter.put(
       ['last_mod_date', `${invDate} ${new Date().toTimeString().slice(0, 5)}`],
     ];
 
+    const salesInvoiceCols = new Set(await getTableColumnNames('sales_invoices'));
+    if (salesInvoiceCols.has('quality_type')) {
+      assignments.push(['quality_type', valuation.qualityType]);
+    }
     if (b.customer_id) assignments.push(['customer_id', String(b.customer_id)]);
     if (b.product_id) assignments.push(['product_id', String(b.product_id)]);
     if (b.remarks !== undefined) assignments.push(['remarks', String(b.remarks ?? '')]);
@@ -2108,7 +2153,10 @@ veloraRouter.put(
       requestId: req.requestId,
     });
 
-    res.json(updated);
+    res.json({
+      ...updated,
+      quality_type: updated.quality_type || valuation.qualityType,
+    });
   })
 );
 
@@ -3148,7 +3196,7 @@ veloraRouter.get(
         `C.N. NO / DATE : ${String(inv.consignment_no || '—')} (${String(inv.consignment_date || '—')})  |  AR3/AR4 : ${String(inv.ar_no || '—')} (${String(inv.ar_date || '—')})`,
         `QUALITY / HSN  : ${String(inv.quality_name || inv.prod_name || '')} (HSN ${String(inv.hsn_code || inv.prod_hsn || '63051040')})`,
         `PACKING        : ${packingDisplay.padEnd(28)} NO. OF UNIT : ${Number(inv.no_of_unit || 0)} ${String(inv.unit_name || 'Bales')}`,
-        `QUANTITY (MYP) : ${`${quantityVal} ${quantityUnit}`.padEnd(28)} RATE BASIS  : ${resolveTaxInvoiceRateBasis(inv.rate_basis, inv.unit_name)}`,
+        `QUANTITY (MYP) : ${`${quantityVal} ${quantityUnit}`.padEnd(28)} QUALITY TYPE: ${resolveTaxInvoiceQualityType(inv.quality_type, inv.packing_code, inv.packing_name)} (${isKgQuantityUnit(quantityUnit) ? 'Yarn Qty/1000' : 'Std Rate/100'})`,
         '-'.repeat(86),
         `NET WT (MT)    : ${Number(inv.net_weight_mt || inv.billed_qty_mt || 0).toFixed(3)}   P/SHT (MT) : ${Number(inv.p_sht_mt || 0).toFixed(3)}   GROSS WT (MT) : ${Number(inv.gross_weight_mt || 0).toFixed(3)}`,
         `RATE           : INR ${Number(inv.rate_value || inv.rate_per_mt || 0).toFixed(2).padEnd(20)} MATERIAL VAL : INR ${Number(inv.material_value || inv.gross_value_inr || 0).toFixed(2)}`,

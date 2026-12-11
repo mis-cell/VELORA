@@ -1336,6 +1336,7 @@ CREATE TABLE IF NOT EXISTS public."sales_invoices" (
   "broker_gstin" TEXT,
   "broker_state_code" TEXT,
   "quality_name" TEXT,
+  "quality_type" TEXT DEFAULT 'Actual',
   "packing_code" TEXT,
   "packing_name" TEXT,
   "packing_qty" DOUBLE PRECISION DEFAULT 0,
