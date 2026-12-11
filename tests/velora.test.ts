@@ -51,7 +51,9 @@ import {
 } from '../src/server/services/packingMaster.ts';
 import { ALL_50_MIS_REPORTS, generateMisReport } from '../src/server/services/reports.ts';
 import { formatINR, formatPercentage, roundDecimal, safePercentage, sanitizeCsvCell } from '../src/shared/formatters.ts';
+import { PACKING_UNITS, TAX_INVOICE_QUANTITY_UNITS } from '../src/shared/proformaDetails.ts';
 import { REQUIREMENTS_250 } from '../src/shared/traceability.ts';
+import { buildClassifiedUnitSets, classifyUnitRecord } from '../src/shared/uomCalculations.ts';
 
 let passed = 0;
 async function test(name: string, fn: () => void | Promise<void>) {
@@ -330,6 +332,51 @@ async function run() {
     assert.equal(REQUIREMENTS_250.length, 250);
     assert.equal(REQUIREMENTS_250[0].id, 1);
     assert.equal(REQUIREMENTS_250[249].id, 250);
+  });
+
+  // 8. Tax Invoice Unit Classification (Physical Packing vs Measurement)
+  await test('Unit classification forces Bales into Physical Packing even if DB unit_type is mislabeled and prevents leaking into Measurement UOMs', () => {
+    assert.equal(classifyUnitRecord({ name: 'Bales', code: 'BALES', unit_type: 'Measurement' }), 'physical');
+    assert.equal(classifyUnitRecord({ name: 'Bale', code: 'BALE', unit_type: 'Measurement' }), 'physical');
+    assert.equal(classifyUnitRecord({ name: 'Meter', code: 'MTR', unit_type: 'Measurement' }), 'measurement');
+
+    const classified = buildClassifiedUnitSets(
+      [
+        { name: 'Bales', code: 'BALE', unit_type: 'Measurement', category: 'General', status: 'Active', sort_order: 1 },
+        { name: 'Bale', code: 'BALE', unit_type: null as unknown as string, category: null as unknown as string, status: null, sort_order: 2 },
+        { name: 'Meter', code: 'MTR', unit_type: 'Measurement', category: 'Length', status: 'Active', sort_order: 3 },
+        { name: 'Pieces', code: 'PCS', unit_type: 'Measurement', category: 'Count', status: null, sort_order: 4 },
+        { name: 'Rolls', code: 'ROLL', unit_type: 'Physical Packing', category: 'Packaging', status: 'Active', sort_order: 5 },
+      ],
+      PACKING_UNITS,
+      TAX_INVOICE_QUANTITY_UNITS
+    );
+
+    assert.equal(classified.physicalMap.get('bales'), 'Bales');
+    assert.equal(classified.physicalMap.get('bale'), 'Bales');
+    assert.equal(classified.physicalMap.get('roll'), 'Rolls');
+    assert.equal(classified.physicalMap.get('rolls'), 'Rolls');
+    assert.equal(classified.measurementMap.has('bales'), false);
+    assert.equal(classified.measurementMap.has('bale'), false);
+    assert.equal(classified.measurementUnits.includes('Bales'), false);
+    assert.equal(classified.measurementUnits.includes('Bale'), false);
+    assert.equal(classified.measurementMap.get('mtr'), 'Meter');
+    assert.equal(classified.measurementMap.get('pcs'), 'Pieces');
+  });
+
+  await test('Inactive Physical Packing unit is excluded from active physical units and maps', () => {
+    const classified = buildClassifiedUnitSets(
+      [
+        { name: 'Bales', code: 'BALES', unit_type: 'Physical Packing', category: 'Packaging', status: 'Active', sort_order: 1 },
+        { name: 'Truss', code: 'TRUSS', unit_type: 'Physical Packing', category: 'Packaging', status: 'Inactive', sort_order: 2 },
+      ],
+      PACKING_UNITS,
+      TAX_INVOICE_QUANTITY_UNITS
+    );
+
+    assert.equal(classified.physicalMap.get('bales'), 'Bales');
+    assert.equal(classified.physicalMap.has('truss'), false);
+    assert.equal(classified.physicalUnits.includes('Truss'), false);
   });
 
   // 7. Isolated PostgreSQL Integration Suite (only when VELORA_TEST_DATABASE_URL or VELORA_TEST_DATABASE is set)

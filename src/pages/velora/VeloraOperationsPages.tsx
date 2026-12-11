@@ -274,9 +274,7 @@ export function WayBillPage() {
 // ============================================================================
 export function ContractUploadPage() {
   const { notify } = useAuth();
-  const [csvText, setCsvText] = useState(
-    'our_contract_no,party_contract_no,contract_date,sale_type,party_name,quality_name,quantity_mt,rate_per_mt\nC/26-27/00301,PC/KRISHI/26-99,2026-12-01,Local,Krishi Agro Commodities Pvt Ltd,B-Twill Sacking Bags 580g,45.0,119200\nC/26-27/00302,PC/RTM/26-44,2026-12-02,Export,Rotterdam EcoPack BV,Hessian Cloth 10oz / 40" Export Prime,32.5,136500'
-  );
+  const [csvText, setCsvText] = useState('');
   const [busy, setBusy] = useState(false);
   const [resultMsg, setResultMsg] = useState<string | null>(null);
 
@@ -361,6 +359,7 @@ export function ContractUploadPage() {
                 rows={5}
                 className={`${monoInputCls} !h-auto py-1.5 leading-relaxed`}
                 value={csvText}
+                placeholder={'our_contract_no,party_contract_no,contract_date,sale_type,party_name,quality_name,quantity_mt,rate_per_mt'}
                 onChange={(e) => setCsvText(e.target.value)}
               />
             </FieldRow>
@@ -1540,16 +1539,19 @@ export function FreightEntryPage() {
 // ============================================================================
 // 11. JC TDS (GSTR7) RECEIVED ENTRY
 // ============================================================================
-const GST_GROUPS = [
-  { name: 'Food Corporation of India (Punjab)', code: 'GRP-FCI', gstn: '03AAACF0365N1Z2' },
-  { name: 'PUNSUP Chandigarh', code: 'GRP-PUNSUP', gstn: '03AAACP7841E1Z9' },
-  { name: 'HAFED Haryana', code: 'GRP-HAFED', gstn: '06AAACH1042B1Z7' },
-  { name: 'West Bengal Essential Commodities Supply Corp', code: 'GRP-WBECSC', gstn: '19AAACW2210D1Z3' },
-];
-
 export function JcTdsPage() {
   const { notify } = useAuth();
-  const [filterYear, setFilterYear] = useState(2026);
+  const { lookups } = useVeloraLookups();
+  const customerGroups = useMemo(
+    () =>
+      (lookups?.customers || []).map((c) => ({
+        name: String(c.name || ''),
+        code: String(c.code || ''),
+        gstn: String(c.gstin || ''),
+      })),
+    [lookups?.customers]
+  );
+  const [filterYear, setFilterYear] = useState(new Date().getFullYear());
   const [filterMonth, setFilterMonth] = useState('');
   const [rows, setRows] = useState<Array<Record<string, unknown>>>([]);
   const [busy, setBusy] = useState(false);
@@ -1759,28 +1761,37 @@ export function JcTdsPage() {
           >
             <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
               <FieldRow label="Group Name" className="md:col-span-6">
-                <select
+                <input
+                  list="jc-tds-customer-groups"
                   className={inputCls}
                   value={form.group_name}
+                  placeholder="Enter or pick Government agency / buyer..."
                   onChange={(e) => {
-                    const g = GST_GROUPS.find((x) => x.name === e.target.value);
+                    const g = customerGroups.find((x) => x.name === e.target.value);
                     setIsDirty(true);
                     setForm({
                       ...form,
                       group_name: e.target.value,
-                      group_code: g?.code || '',
-                      gstn_no: g?.gstn || '',
+                      group_code: g?.code || form.group_code,
+                      gstn_no: g?.gstn || form.gstn_no,
                     });
                   }}
-                >
-                  <option value="">Select GST Group</option>
-                  {GST_GROUPS.map((g) => (
-                    <option key={g.code} value={g.name}>{g.name}</option>
+                />
+                <datalist id="jc-tds-customer-groups">
+                  {customerGroups.map((g) => (
+                    <option key={g.code || g.name} value={g.name} />
                   ))}
-                </select>
+                </datalist>
               </FieldRow>
               <FieldRow label="Group Code" className="md:col-span-3">
-                <input readOnly className={readOnlyInputCls} value={form.group_code} />
+                <input
+                  className={monoInputCls}
+                  value={form.group_code}
+                  onChange={(e) => {
+                    setIsDirty(true);
+                    setForm({ ...form, group_code: e.target.value });
+                  }}
+                />
               </FieldRow>
               <FieldRow label="GSTN No" className="md:col-span-3">
                 <input

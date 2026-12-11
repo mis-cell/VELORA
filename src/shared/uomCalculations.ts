@@ -152,6 +152,180 @@ export function isPackagingUom(uom: unknown, unitEntries?: UnitLookupEntry[]): b
   return getUomCategory(uom, unitEntries) === 'Packaging';
 }
 
+export interface UnitMasterRecord extends UnitLookupEntry {
+  status?: string | null;
+  sort_order?: number | null;
+}
+
+export type UnitRole = 'physical' | 'measurement';
+
+export interface ClassifiedUnitSets {
+  measurementUnits: string[];
+  physicalUnits: string[];
+  measurementMap: Map<string, string>;
+  physicalMap: Map<string, string>;
+}
+
+const PHYSICAL_ONLY_UNIT_KEYS = new Set([
+  'bale',
+  'bales',
+  'truss',
+  'trusses',
+  'roll',
+  'rolls',
+  'bundle',
+  'bundles',
+]);
+
+const PHYSICAL_ALIAS_PAIRS: ReadonlyArray<readonly [string, string]> = [
+  ['bale', 'bales'],
+  ['roll', 'rolls'],
+  ['bundle', 'bundles'],
+  ['truss', 'trusses'],
+];
+
+const MEASUREMENT_ALIAS_GROUPS: ReadonlyArray<readonly string[]> = [
+  ['meter', 'meters', 'metre', 'metres', 'mtr', 'mtrs', 'm'],
+  ['pieces', 'piece', 'pcs', 'pc'],
+  ['yards', 'yard', 'yds', 'yd'],
+  ['kg', 'kgs', 'kilogram', 'kilograms'],
+  ['metric ton', 'metric tons', 'metric tonne', 'metric tonnes', 'm.ton', 'mton', 'm.t.', 'm.t', 'mt'],
+  ['quintal', 'quintals', 'qtl'],
+];
+
+export function isUnitRowActive(status: unknown): boolean {
+  const s = normKey(status);
+  if (!s) return true;
+  return s === 'active' || s === '1' || s === 'true' || s === 'y' || s === 'yes';
+}
+
+export function classifyUnitRecord(entry: Pick<UnitLookupEntry, 'code' | 'name' | 'unit_type' | 'category'>): UnitRole {
+  const nameKey = normKey(entry.name);
+  const codeKey = normKey(entry.code);
+  const typeKey = normKey(entry.unit_type);
+  const catKey = normKey(entry.category);
+
+  // Known physical container units (Bales, Truss, Rolls, Bundles) must always be Physical Packing
+  // and must never leak into Measurement (Packing Unit / Quantity Unit) dropdowns.
+  if (PHYSICAL_ONLY_UNIT_KEYS.has(nameKey) || PHYSICAL_ONLY_UNIT_KEYS.has(codeKey)) {
+    return 'physical';
+  }
+  if (typeKey.includes('physical') || typeKey.includes('packing')) {
+    return 'physical';
+  }
+  if (catKey === 'packaging' || catKey === 'physical packing') {
+    return 'physical';
+  }
+  if (nameKey === 'piece' && !typeKey.includes('measurement')) {
+    return 'physical';
+  }
+  return 'measurement';
+}
+
+export function buildClassifiedUnitSets(
+  rows: ReadonlyArray<UnitMasterRecord>,
+  measurementDefaults: ReadonlyArray<string>,
+  physicalDefaults: ReadonlyArray<string>
+): ClassifiedUnitSets {
+  const measurementByName = new Map<string, { name: string; code: string; sort_order: number }>();
+  const physicalByName = new Map<string, { name: string; code: string; sort_order: number }>();
+  const inactiveMeasurement = new Set<string>();
+  const inactivePhysical = new Set<string>();
+
+  for (const r of rows) {
+    const name = String(r.name || '').trim();
+    if (!name) continue;
+    const key = name.toLowerCase();
+    const role = classifyUnitRecord(r);
+    if (!isUnitRowActive(r.status)) {
+      if (role === 'physical') inactivePhysical.add(key);
+      else inactiveMeasurement.add(key);
+      continue;
+    }
+    const sort = Number.isFinite(Number(r.sort_order)) ? Number(r.sort_order) : 99;
+    const code = normKey(r.code);
+    const targetMap = role === 'physical' ? physicalByName : measurementByName;
+    const existing = targetMap.get(key);
+    if (!existing || sort < existing.sort_order) {
+      targetMap.set(key, { name, code, sort_order: sort });
+    }
+  }
+
+  const measurementMap = new Map<string, string>();
+  const physicalMap = new Map<string, string>();
+
+  const registerPhysicalAliases = (canonicalName: string, code = '') => {
+    const key = canonicalName.toLowerCase();
+    if (!physicalMap.has(key)) physicalMap.set(key, canonicalName);
+    if (code && !physicalMap.has(code)) physicalMap.set(code, canonicalName);
+    for (const [singular, plural] of PHYSICAL_ALIAS_PAIRS) {
+      if (key === singular || key === plural || code === singular || code === plural) {
+        if (!physicalMap.has(singular)) physicalMap.set(singular, canonicalName);
+        if (!physicalMap.has(plural)) physicalMap.set(plural, canonicalName);
+      }
+    }
+  };
+
+  const registerMeasurementAliases = (canonicalName: string, code = '') => {
+    const key = canonicalName.toLowerCase();
+    if (!measurementMap.has(key)) measurementMap.set(key, canonicalName);
+    if (code && !PHYSICAL_ONLY_UNIT_KEYS.has(code) && !measurementMap.has(code)) {
+      measurementMap.set(code, canonicalName);
+    }
+    for (const group of MEASUREMENT_ALIAS_GROUPS) {
+      if (group.includes(key) || (code && group.includes(code))) {
+        for (const alias of group) {
+          if (alias === 'piece' && key !== 'piece') continue;
+          if (!measurementMap.has(alias)) measurementMap.set(alias, canonicalName);
+        }
+      }
+    }
+  };
+
+  const sortedPhysical = Array.from(physicalByName.values()).sort(
+    (a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name)
+  );
+  for (const item of sortedPhysical) {
+    registerPhysicalAliases(item.name, item.code);
+  }
+  for (const def of physicalDefaults) {
+    const key = def.toLowerCase();
+    if (!physicalMap.has(key) && !inactivePhysical.has(key)) {
+      physicalByName.set(key, { name: def, code: '', sort_order: 900 + physicalByName.size });
+      registerPhysicalAliases(def);
+    }
+  }
+
+  const sortedMeasurement = Array.from(measurementByName.values()).sort(
+    (a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name)
+  );
+  for (const item of sortedMeasurement) {
+    registerMeasurementAliases(item.name, item.code);
+  }
+  for (const def of measurementDefaults) {
+    const key = def.toLowerCase();
+    if (!measurementMap.has(key) && !inactiveMeasurement.has(key)) {
+      measurementByName.set(key, { name: def, code: '', sort_order: 900 + measurementByName.size });
+      registerMeasurementAliases(def);
+    }
+  }
+
+  const physicalUnits = Array.from(physicalByName.values())
+    .sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name))
+    .map((x) => x.name);
+
+  const measurementUnits = Array.from(measurementByName.values())
+    .sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name))
+    .map((x) => x.name);
+
+  return {
+    measurementUnits,
+    physicalUnits,
+    measurementMap,
+    physicalMap,
+  };
+}
+
 export function convertWeightFromMt(
   weightMt: number,
   targetUom: unknown,

@@ -35,23 +35,23 @@ export function DynamicPricingEngine() {
 
   // Dynamic Rate Engine state
   const [productId, setProductId] = useState('');
-  const [qtyMt, setQtyMt] = useState(120);
-  const [freightPerMt, setFreightPerMt] = useState(1450);
-  const [qualityPremium, setQualityPremium] = useState(600);
+  const [qtyMt, setQtyMt] = useState(0);
+  const [freightPerMt, setFreightPerMt] = useState(0);
+  const [qualityPremium, setQualityPremium] = useState(0);
   const [channel, setChannel] = useState('Domestic');
   const [result, setResult] = useState<PricingResponse | null>(null);
   const [busy, setBusy] = useState(false);
 
   // Commercial Jute Calculator state (PCS -> Full Bales + Loose Bags + Std MT + GST)
-  const [contractPcs, setContractPcs] = useState(125250);
+  const [contractPcs, setContractPcs] = useState(0);
   const [pcsPerBale, setPcsPerBale] = useState(500);
   const [weightPerBagG, setWeightPerBagG] = useState(580);
   const [rateMode, setRateMode] = useState<'per_1000_bags' | 'per_mt'>('per_1000_bags');
-  const [unitRate, setUnitRate] = useState(69500);
-  const [discountPct, setDiscountPct] = useState(1.25);
-  const [taxableFreight, setTaxableFreight] = useState(42000);
+  const [unitRate, setUnitRate] = useState(0);
+  const [discountPct, setDiscountPct] = useState(0);
+  const [taxableFreight, setTaxableFreight] = useState(0);
   const [gstPct, setGstPct] = useState(5);
-  const [dispatchedBales, setDispatchedBales] = useState(145);
+  const [dispatchedBales, setDispatchedBales] = useState(0);
 
   useEffect(() => {
     if (!productId && products.length > 0) {

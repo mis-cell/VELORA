@@ -11,11 +11,14 @@ import crypto from 'node:crypto';
 import { Router } from 'express';
 import type pg from 'pg';
 import {
+  buildClassifiedUnitSets,
   computeTaxInvoiceMaterialValuation,
   isBaleUnit,
+  isUnitRowActive,
   normalizeRateBasis,
   resolveTaxInvoiceRateBasis,
   type UnitLookupEntry,
+  type UnitMasterRecord,
 } from '../../shared/uomCalculations.ts';
 import {
   query,
@@ -1529,47 +1532,26 @@ type TaxInvoiceValidationResult =
 
 async function loadActiveUnitEntries(): Promise<UnitLookupEntry[]> {
   const [umRes, uomRes] = await Promise.all([
-    query<UnitLookupEntry>(`SELECT code, name, unit_type, category, base_factor_kg FROM unit_master WHERE status = 'Active'`),
-    query<UnitLookupEntry>(`SELECT code, name, unit_type, category, base_factor_kg FROM units_of_measure WHERE status = 'Active'`),
+    query<UnitMasterRecord>(`SELECT code, name, unit_type, category, base_factor_kg, status FROM unit_master`),
+    query<UnitMasterRecord>(`SELECT code, name, unit_type, category, base_factor_kg, status FROM units_of_measure`),
   ]);
-  return [...umRes.rows, ...uomRes.rows];
+  return [...umRes.rows, ...uomRes.rows].filter((r) => isUnitRowActive(r.status));
 }
 
 async function resolveActiveUnits() {
-  const [umRes, uomRes, allUmRes] = await Promise.all([
-    query<{ code: string; name: string; unit_type: string; status: string }>(
-      `SELECT code, name, unit_type, status FROM unit_master WHERE status = 'Active'`
+  const [umRes, uomRes] = await Promise.all([
+    query<UnitMasterRecord>(
+      `SELECT code, name, unit_type, category, base_factor_kg, sort_order, status FROM unit_master ORDER BY sort_order ASC, name ASC`
     ),
-    query<{ code: string; name: string; unit_type: string; status: string }>(
-      `SELECT code, name, unit_type, status FROM units_of_measure WHERE status = 'Active'`
+    query<UnitMasterRecord>(
+      `SELECT code, name, unit_type, category, base_factor_kg, sort_order, status FROM units_of_measure ORDER BY sort_order ASC, name ASC`
     ),
-    query<{ name: string; status: string }>(`SELECT name, status FROM unit_master`),
   ]);
-
-  const measurementMap = new Map<string, string>();
-  const physicalMap = new Map<string, string>();
-  const allUnitNames = new Set(allUmRes.rows.map((r) => String(r.name || '').trim().toLowerCase()));
-
-  for (const r of [...umRes.rows, ...uomRes.rows]) {
-    const name = String(r.name || '').trim();
-    if (!name) continue;
-    if (r.unit_type === 'Physical Packing') {
-      if (!physicalMap.has(name.toLowerCase())) physicalMap.set(name.toLowerCase(), name);
-    } else {
-      if (!measurementMap.has(name.toLowerCase())) measurementMap.set(name.toLowerCase(), name);
-    }
-  }
-  for (const u of PACKING_UNITS) {
-    if (!measurementMap.has(u.toLowerCase()) && !allUnitNames.has(u.toLowerCase())) {
-      measurementMap.set(u.toLowerCase(), u);
-    }
-  }
-  for (const u of TAX_INVOICE_QUANTITY_UNITS) {
-    if (!physicalMap.has(u.toLowerCase()) && !allUnitNames.has(u.toLowerCase())) {
-      physicalMap.set(u.toLowerCase(), u);
-    }
-  }
-  return { measurementMap, physicalMap };
+  return buildClassifiedUnitSets(
+    [...umRes.rows, ...uomRes.rows],
+    PACKING_UNITS,
+    TAX_INVOICE_QUANTITY_UNITS
+  );
 }
 
 async function validateTaxInvoiceFields(

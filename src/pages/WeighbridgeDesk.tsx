@@ -35,10 +35,10 @@ export function WeighbridgeDesk() {
   const [loading, setLoading] = useState(true);
 
   const [dispatchId, setDispatchId] = useState('');
-  const [vehicleNo, setVehicleNo] = useState('WB-11-D-8842');
-  const [grossKg, setGrossKg] = useState(32450);
-  const [tareKg, setTareKg] = useState(12480);
-  const [standardKg, setStandardKg] = useState(20000);
+  const [vehicleNo, setVehicleNo] = useState('');
+  const [grossKg, setGrossKg] = useState(0);
+  const [tareKg, setTareKg] = useState(0);
+  const [standardKg, setStandardKg] = useState(0);
   const [tolerancePct, setTolerancePct] = useState(1.5);
   const [submitting, setSubmitting] = useState(false);
 

@@ -35,6 +35,7 @@ import { apiDelete, apiGet, apiPost, apiPut } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { formatINR, roundDecimal } from '../../shared/formatters';
 import {
+  buildClassifiedUnitSets,
   computeTaxInvoiceMaterialValuation,
   isBaleUnit,
   normalizeRateBasis,
@@ -2623,47 +2624,28 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
     return Array.from(byName.values()).sort((a, b) => a.name.localeCompare(b.name));
   }, [lookups?.transporters, rows]);
 
-  const activeMeasurementUnits = useMemo(() => {
-    const merged = [
-      ...(lookups?.unit_master || []),
-      ...(lookups?.units_of_measure || []),
-    ].filter((u) => u.status === 'Active' && (u.unit_type === 'Measurement' || !u.unit_type));
-    const byName = new Map<string, { name: string; sort_order: number }>();
-    for (const u of merged) {
-      const name = String(u.name || '').trim();
-      if (!name) continue;
-      const existing = byName.get(name.toLowerCase());
-      const sort = Number(u.sort_order ?? 99);
-      if (!existing || sort < existing.sort_order) {
-        byName.set(name.toLowerCase(), { name, sort_order: sort });
-      }
-    }
-    const list = Array.from(byName.values())
-      .sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name))
-      .map((x) => x.name);
-    return list.length > 0 ? list : [...PACKING_UNITS];
-  }, [lookups]);
+  const classifiedUnitSets = useMemo(
+    () =>
+      buildClassifiedUnitSets(
+        [...(lookups?.unit_master || []), ...(lookups?.units_of_measure || [])],
+        PACKING_UNITS,
+        TAX_INVOICE_QUANTITY_UNITS
+      ),
+    [lookups?.unit_master, lookups?.units_of_measure]
+  );
 
-  const activePhysicalPackingUnits = useMemo(() => {
-    const merged = [
-      ...(lookups?.unit_master || []),
-      ...(lookups?.units_of_measure || []),
-    ].filter((u) => u.status === 'Active' && u.unit_type === 'Physical Packing');
-    const byName = new Map<string, { name: string; sort_order: number }>();
-    for (const u of merged) {
-      const name = String(u.name || '').trim();
-      if (!name) continue;
-      const existing = byName.get(name.toLowerCase());
-      const sort = Number(u.sort_order ?? 99);
-      if (!existing || sort < existing.sort_order) {
-        byName.set(name.toLowerCase(), { name, sort_order: sort });
-      }
-    }
-    const list = Array.from(byName.values())
-      .sort((a, b) => a.sort_order - b.sort_order || a.name.localeCompare(b.name))
-      .map((x) => x.name);
-    return list.length > 0 ? list : [...TAX_INVOICE_QUANTITY_UNITS];
-  }, [lookups]);
+  const activeMeasurementUnits = classifiedUnitSets.measurementUnits;
+  const activePhysicalPackingUnits = classifiedUnitSets.physicalUnits;
+
+  const defaultMeasurementUnit = useMemo(
+    () => activeMeasurementUnits.find((u) => /^(meter|metre|mtr)/i.test(u)) || activeMeasurementUnits[0] || 'Meter',
+    [activeMeasurementUnits]
+  );
+
+  const defaultPhysicalUnit = useMemo(
+    () => activePhysicalPackingUnits.find((u) => /^bales?$/i.test(u)) || activePhysicalPackingUnits[0] || 'Bales',
+    [activePhysicalPackingUnits]
+  );
 
   const getTodayIsoDate = () => {
     const d = new Date();
@@ -2715,11 +2697,11 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
     packing_code: '',
     packing_name: '',
     packing_qty: 0,
-    packing_unit: 'Meter',
+    packing_unit: defaultMeasurementUnit,
     no_of_unit: 0,
-    unit_name: 'Bales',
+    unit_name: defaultPhysicalUnit,
     quantity_myp: 0,
-    quantity_unit: 'Meter',
+    quantity_unit: defaultMeasurementUnit,
     net_weight_mt: 0,
     p_sht_unit: 'MT' as 'MT' | 'Kg',
     p_sht_input: 0,
@@ -2803,6 +2785,24 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
   useEffect(() => {
     void loadData();
   }, []);
+
+  useEffect(() => {
+    if (form.id || idx !== -1) return;
+    setForm((prev) => {
+      const nextPack = measurementSelectOptions.includes(prev.packing_unit) ? prev.packing_unit : defaultMeasurementUnit;
+      const nextQty = measurementSelectOptions.includes(prev.quantity_unit) ? prev.quantity_unit : nextPack;
+      const nextPhys = physicalUnitSelectOptions.includes(prev.unit_name) ? prev.unit_name : defaultPhysicalUnit;
+      if (nextPack === prev.packing_unit && nextQty === prev.quantity_unit && nextPhys === prev.unit_name) {
+        return prev;
+      }
+      return {
+        ...prev,
+        packing_unit: nextPack,
+        quantity_unit: nextQty,
+        unit_name: nextPhys,
+      };
+    });
+  }, [form.id, idx, defaultMeasurementUnit, defaultPhysicalUnit, activeMeasurementUnits, activePhysicalPackingUnits]);
 
   const recalcInvoice = (
     next: typeof form,
@@ -3757,13 +3757,14 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                         onSelect: (r) => {
                           const rawUom = String(r.uom || '').trim().toLowerCase();
                           const nextUnit =
-                            rawUom === 'mtr' || rawUom.startsWith('met')
+                            classifiedUnitSets.measurementMap.get(rawUom) ||
+                            (rawUom === 'mtr' || rawUom.startsWith('met')
                               ? measurementSelectOptions.find((u) => u.toLowerCase().startsWith('met')) || form.packing_unit
                               : rawUom === 'pcs' || rawUom.startsWith('pie')
                               ? measurementSelectOptions.find((u) => u.toLowerCase().startsWith('pie')) || form.packing_unit
                               : rawUom === 'yds' || rawUom.startsWith('yar')
                               ? measurementSelectOptions.find((u) => u.toLowerCase().startsWith('yar')) || form.packing_unit
-                              : measurementSelectOptions.find((u) => u.toLowerCase() === rawUom) || form.packing_unit;
+                              : measurementSelectOptions.find((u) => u.toLowerCase() === rawUom) || form.packing_unit);
                           const nextPackQty = Number(r.qty || 0);
                           setIsDirty(true);
                           setForm((p) =>
