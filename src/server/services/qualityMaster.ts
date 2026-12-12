@@ -5,6 +5,7 @@ import {
   refreshSchemaMetadata,
   resolveActualTableName,
 } from '../db/connection.ts';
+import { computeQualityWeightPerBaleMt } from '../../shared/uomCalculations.ts';
 
 export interface QualityMasterItem {
   id: string;
@@ -19,8 +20,46 @@ export interface QualityMasterItem {
   primary_uom: string;
   secondary_uom: string;
   kg_per_secondary_unit: number;
+  unit_per_bale: number;
+  unit: string;
+  gsm: number;
+  width: number;
+  weight_ton_per_bale: number;
   source: 'qulity_master' | 'products';
 }
+
+interface QualitySpecDefaults {
+  unit_per_bale: number;
+  unit: string;
+  gsm: number;
+  width: number;
+  weight_ton_per_bale: number;
+}
+
+const AUTHORITATIVE_QULITY_SPECS: Record<string, QualitySpecDefaults> = {
+  '123': { unit_per_bale: 500, unit: 'Piece', gsm: 580, width: 0, weight_ton_per_bale: 0.29 },
+  '124': { unit_per_bale: 500, unit: 'Piece', gsm: 580, width: 0, weight_ton_per_bale: 0.29 },
+  '152': { unit_per_bale: 0, unit: 'Actual', gsm: 0, width: 0, weight_ton_per_bale: 0 },
+  '178': { unit_per_bale: 500, unit: 'Piece', gsm: 580, width: 0, weight_ton_per_bale: 0.29 },
+  '223': { unit_per_bale: 0, unit: 'Actual', gsm: 0, width: 0, weight_ton_per_bale: 0 },
+  '248': { unit_per_bale: 1000, unit: 'Meter', gsm: 442.9, width: 96.52, weight_ton_per_bale: 0.428 },
+  '322': { unit_per_bale: 0, unit: 'Actual', gsm: 0, width: 0, weight_ton_per_bale: 0 },
+  '385': { unit_per_bale: 0, unit: 'Actual', gsm: 0, width: 0, weight_ton_per_bale: 0 },
+  '455': { unit_per_bale: 0, unit: 'Actual', gsm: 0, width: 0, weight_ton_per_bale: 0 },
+  '493': { unit_per_bale: 1000, unit: 'Meter', gsm: 442.9, width: 76.2, weight_ton_per_bale: 0.338 },
+  '495': { unit_per_bale: 1000, unit: 'Meter', gsm: 442.9, width: 86.36, weight_ton_per_bale: 0.383 },
+  '505': { unit_per_bale: 400, unit: 'Piece', gsm: 1134, width: 111.76, weight_ton_per_bale: 0.454 },
+  '580': { unit_per_bale: 0, unit: 'Actual', gsm: 0, width: 0, weight_ton_per_bale: 0 },
+  '1259': { unit_per_bale: 0, unit: 'Actual', gsm: 0, width: 0, weight_ton_per_bale: 0 },
+  '1274': { unit_per_bale: 0, unit: 'Actual', gsm: 0, width: 0, weight_ton_per_bale: 0 },
+  '1561': { unit_per_bale: 0, unit: 'Actual', gsm: 0, width: 0, weight_ton_per_bale: 0 },
+  '1619': { unit_per_bale: 0, unit: 'Actual', gsm: 0, width: 0, weight_ton_per_bale: 0 },
+  '1646': { unit_per_bale: 0, unit: 'Actual', gsm: 0, width: 0, weight_ton_per_bale: 0 },
+  '1714': { unit_per_bale: 0, unit: 'Actual', gsm: 0, width: 0, weight_ton_per_bale: 0 },
+  '2658': { unit_per_bale: 500, unit: 'Piece', gsm: 530, width: 0, weight_ton_per_bale: 0.265 },
+  '2946': { unit_per_bale: 0, unit: 'Actual', gsm: 0, width: 0, weight_ton_per_bale: 0 },
+  '2983': { unit_per_bale: 1000, unit: 'Meter', gsm: 259, width: 101.6, weight_ton_per_bale: 0.264 },
+};
 
 interface QualityMetaDefaults {
   category: string;
@@ -155,6 +194,50 @@ function mapQulityRow(row: Record<string, unknown>, meta: QulityTableMeta): Qual
   const primUomCol = meta.colsLower.get('primary_uom');
   const secUomCol = meta.colsLower.get('secondary_uom');
   const kgCol = meta.colsLower.get('kg_per_secondary_unit');
+  const unitPerBaleCol =
+    meta.colsLower.get('unit_per_bale') ||
+    meta.colsLower.get('unit / bale') ||
+    meta.colsLower.get('unit_bale') ||
+    meta.colsLower.get('unitperbale');
+  const unitCol = meta.colsLower.get('unit') || meta.colsLower.get('uom');
+  const gsmCol = meta.colsLower.get('gsm');
+  const widthCol = meta.colsLower.get('width');
+  const weightTonPerBaleCol =
+    meta.colsLower.get('weight_ton_per_bale') ||
+    meta.colsLower.get('weight(ton) / bales') ||
+    meta.colsLower.get('weight_per_bale') ||
+    meta.colsLower.get('weighttonperbale');
+
+  const specFallback = AUTHORITATIVE_QULITY_SPECS[idStr];
+  const unitPerBale =
+    unitPerBaleCol && row[unitPerBaleCol] !== null && row[unitPerBaleCol] !== undefined
+      ? Number(row[unitPerBaleCol]) || 0
+      : specFallback?.unit_per_bale ?? 0;
+  const unit =
+    unitCol && row[unitCol] !== null && row[unitCol] !== undefined && String(row[unitCol]).trim() !== ''
+      ? String(row[unitCol]).trim()
+      : specFallback?.unit ?? 'Actual';
+  const gsm =
+    gsmCol && row[gsmCol] !== null && row[gsmCol] !== undefined
+      ? Number(row[gsmCol]) || 0
+      : specFallback?.gsm ?? 0;
+  const width =
+    widthCol && row[widthCol] !== null && row[widthCol] !== undefined
+      ? Number(row[widthCol]) || 0
+      : specFallback?.width ?? 0;
+
+  const computedWeightTonPerBale = computeQualityWeightPerBaleMt({
+    unit,
+    unitPerBale,
+    gsm,
+    width,
+  });
+  const weightTonPerBale =
+    weightTonPerBaleCol && row[weightTonPerBaleCol] !== null && row[weightTonPerBaleCol] !== undefined
+      ? Number(row[weightTonPerBaleCol]) || computedWeightTonPerBale
+      : computedWeightTonPerBale > 0
+      ? computedWeightTonPerBale
+      : specFallback?.weight_ton_per_bale ?? 0;
 
   const numericId = /^\d+$/.test(idStr) ? Number(idStr) : idStr;
 
@@ -173,7 +256,14 @@ function mapQulityRow(row: Record<string, unknown>, meta: QulityTableMeta): Qual
     kg_per_secondary_unit:
       kgCol && row[kgCol] !== null && row[kgCol] !== undefined && Number(row[kgCol]) > 0
         ? Number(row[kgCol])
+        : weightTonPerBale > 0
+        ? Math.round(weightTonPerBale * 1000)
         : defaults.kg_per_secondary_unit,
+    unit_per_bale: unitPerBale,
+    unit,
+    gsm,
+    width,
+    weight_ton_per_bale: weightTonPerBale,
     source: 'qulity_master',
   };
 }
@@ -233,6 +323,7 @@ export async function listActiveQualities(companyId?: string): Promise<QualityMa
       if (seenIds.has(id) || seenCodes.has(code.toLowerCase())) continue;
       seenIds.add(id);
       seenCodes.add(code.toLowerCase());
+      const spec = AUTHORITATIVE_QULITY_SPECS[code];
       result.push({
         id,
         code,
@@ -246,6 +337,11 @@ export async function listActiveQualities(companyId?: string): Promise<QualityMa
         primary_uom: String(r.primary_uom || 'MT'),
         secondary_uom: String(r.secondary_uom || 'BALE'),
         kg_per_secondary_unit: Number(r.kg_per_secondary_unit ?? 290),
+        unit_per_bale: spec?.unit_per_bale ?? 0,
+        unit: spec?.unit ?? 'Actual',
+        gsm: spec?.gsm ?? 0,
+        width: spec?.width ?? 0,
+        weight_ton_per_bale: spec?.weight_ton_per_bale ?? 0,
         source: 'products',
       });
     }
@@ -309,6 +405,7 @@ export async function resolveQualityRecord(
     if (r) {
       const name = String(r.name || '');
       const code = String(r.code || r.id || '');
+      const spec = AUTHORITATIVE_QULITY_SPECS[code];
       return {
         id: String(r.id),
         code,
@@ -322,6 +419,11 @@ export async function resolveQualityRecord(
         primary_uom: String(r.primary_uom || 'MT'),
         secondary_uom: String(r.secondary_uom || 'BALE'),
         kg_per_secondary_unit: Number(r.kg_per_secondary_unit ?? 290),
+        unit_per_bale: spec?.unit_per_bale ?? 0,
+        unit: spec?.unit ?? 'Actual',
+        gsm: spec?.gsm ?? 0,
+        width: spec?.width ?? 0,
+        weight_ton_per_bale: spec?.weight_ton_per_bale ?? 0,
         source: 'products',
       };
     }

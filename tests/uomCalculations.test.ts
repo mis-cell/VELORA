@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import {
   computeDefaultPShtMt,
+  computeNetWeightFromQualityBales,
+  computeQualityWeightPerBaleMt,
   computeTaxInvoiceMaterialValuation,
   computeTaxInvoiceTaxableAmount,
   convertUomQuantity,
@@ -199,6 +201,28 @@ test('Rate basis normalization handles case and variant inputs', () => {
   assert.equal(normalizeRateBasis('weight-wise'), 'Weight');
   assert.equal(normalizeRateBasis(''), 'Auto');
   assert.equal(normalizeRateBasis(undefined), 'Auto');
+});
+
+test('Quality Master ROUNDUP Weight(Ton)/Bales formula and Net Weight = Weight(Ton)/Bales × No. of Unit', () => {
+  // Piece: ROUNDUP(UnitPerBale * GSM / 1,000,000, 3)
+  assert.equal(computeQualityWeightPerBaleMt({ unit: 'Piece', unitPerBale: 500, gsm: 580, width: 0 }), 0.29);
+  assert.equal(computeQualityWeightPerBaleMt({ unit: 'Piece', unitPerBale: 400, gsm: 1134, width: 111.76 }), 0.454);
+  assert.equal(computeQualityWeightPerBaleMt({ unit: 'Piece', unitPerBale: 500, gsm: 530, width: 0 }), 0.265);
+
+  // Meter: ROUNDUP(UnitPerBale * GSM * Width / 100,000,000, 3)
+  assert.equal(computeQualityWeightPerBaleMt({ unit: 'Meter', unitPerBale: 1000, gsm: 442.9, width: 96.52 }), 0.428);
+  assert.equal(computeQualityWeightPerBaleMt({ unit: 'Meter', unitPerBale: 1000, gsm: 442.9, width: 76.2 }), 0.338);
+  assert.equal(computeQualityWeightPerBaleMt({ unit: 'Meter', unitPerBale: 1000, gsm: 442.9, width: 86.36 }), 0.383);
+  assert.equal(computeQualityWeightPerBaleMt({ unit: 'Meter', unitPerBale: 1000, gsm: 259, width: 101.6 }), 0.264);
+
+  // Actual: 0
+  assert.equal(computeQualityWeightPerBaleMt({ unit: 'Actual', unitPerBale: 0, gsm: 0, width: 0 }), 0);
+
+  // Net Weight (M.T.) = Weight(Ton)/Bales × No. of Unit
+  assert.equal(computeNetWeightFromQualityBales(0.29, 20), 5.8);
+  assert.equal(computeNetWeightFromQualityBales(0.428, 15), 6.42);
+  assert.equal(computeNetWeightFromQualityBales(0.454, 10), 4.54);
+  assert.equal(computeNetWeightFromQualityBales(0, 20), 0);
 });
 
 console.log(`\nAll ${passed} Tax Invoice & UOM tests passed!`);

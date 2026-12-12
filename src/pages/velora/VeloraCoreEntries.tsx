@@ -37,6 +37,8 @@ import { formatINR, roundDecimal } from '../../shared/formatters';
 import {
   buildClassifiedUnitSets,
   computeDefaultPShtMt,
+  computeNetWeightFromQualityBales,
+  computeQualityWeightPerBaleMt,
   computeTaxInvoiceMaterialValuation,
   computeTaxInvoiceTaxableAmount,
   isBaleUnit,
@@ -2700,6 +2702,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
     product_id: '',
     quality_name: '',
     quality_type: 'Actual' as QualityCalculationType,
+    quality_weight_per_bale: 0,
     hsn_code: '63051040',
     packing_code: '',
     packing_name: '',
@@ -2743,6 +2746,24 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
   };
 
   const [form, setForm] = useState(() => blankForm('GH/26-27/0430', 'Local'));
+
+  const resolveQualityWeightPerBale = (productId?: string, qualityName?: string): number => {
+    const list = (lookups?.qualities?.length ? lookups.qualities : lookups?.products) || [];
+    const pid = String(productId || '').trim();
+    const qName = String(qualityName || '').trim().toLowerCase();
+    const match =
+      (pid ? list.find((item) => String(item.id) === pid || String(item.code) === pid) : undefined) ||
+      (qName ? list.find((item) => String(item.name || '').trim().toLowerCase() === qName) : undefined);
+    if (!match) return 0;
+    const explicit = Number(match.weight_ton_per_bale || 0);
+    if (explicit > 0) return explicit;
+    return computeQualityWeightPerBaleMt({
+      unit: match.unit,
+      unitPerBale: match.unit_per_bale,
+      gsm: match.gsm,
+      width: match.width,
+    });
+  };
 
   const getNextDocNoForChannel = (
     channel: string,
@@ -2991,6 +3012,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
       product_id: String(r.product_id || ''),
       quality_name: String(r.quality_name || r.prod_name || ''),
       quality_type: resolveTaxInvoiceQualityType(r.quality_type, r.packing_code, r.packing_name),
+      quality_weight_per_bale: resolveQualityWeightPerBale(String(r.product_id || ''), String(r.quality_name || r.prod_name || '')),
       hsn_code: String(r.hsn_code || '63051040'),
       packing_code: String(r.packing_code || ''),
       packing_name: String(r.packing_name || ''),
@@ -3092,8 +3114,9 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
       return;
     }
 
+    const { quality_weight_per_bale: _qwb, ...formFields } = form;
     const payload = {
-      ...form,
+      ...formFields,
       quantity_unit: form.packing_unit,
       shipping_party_name: form.party_name,
       gross_weight_mt: roundDecimal(Number(form.net_weight_mt || 0) + Number(form.p_sht_mt || 0), 3),
@@ -3477,6 +3500,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                               product_id: String(r.product_id || ''),
                               quality_name: String(r.quality_name || ''),
                               quality_type: resolveTaxInvoiceQualityType(undefined, r.packing_code, r.packing_name),
+                              quality_weight_per_bale: resolveQualityWeightPerBale(String(r.product_id || ''), String(r.quality_name || '')),
                               packing_code: String(r.packing_code || ''),
                               packing_name: String(r.packing_name || ''),
                               packing_qty: packQtyVal,
@@ -3774,7 +3798,15 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                 <FieldRow label="Quality Name" required className="lg:col-span-4">
                   <F11TriggerInput
                     value={form.quality_name}
-                    onChange={(v) => { setIsDirty(true); setForm({ ...form, quality_name: v }); }}
+                    onChange={(v) => {
+                      setIsDirty(true);
+                      setForm((p) => ({
+                        ...p,
+                        quality_name: v,
+                        product_id: v.trim() === '' ? '' : p.product_id,
+                        quality_weight_per_bale: v.trim() === '' ? 0 : p.quality_weight_per_bale,
+                      }));
+                    }}
                     onOpenLookup={() =>
                       setLookupModal({
                         title: 'Jute Quality / Product Master',
@@ -3782,21 +3814,46 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                         columns: [
                           { key: 'code', label: 'Quality ID' },
                           { key: 'name', label: 'Quality Name' },
+                          { key: 'unit_per_bale', label: 'Unit / BALE' },
+                          { key: 'unit', label: 'Unit' },
+                          { key: 'gsm', label: 'GSM' },
+                          { key: 'width', label: 'Width' },
+                          { key: 'weight_ton_per_bale', label: 'Weight(Ton) / Bales' },
                           { key: 'hsn_code', label: 'HSN' },
-                          { key: 'standard_rate_inr', label: 'Std Rate' },
                         ],
                         onSelect: (r) => {
+                          const wtPerBale =
+                            Number(r.weight_ton_per_bale || 0) > 0
+                              ? Number(r.weight_ton_per_bale)
+                              : computeQualityWeightPerBaleMt({
+                                  unit: r.unit,
+                                  unitPerBale: r.unit_per_bale,
+                                  gsm: r.gsm,
+                                  width: r.width,
+                                });
                           setIsDirty(true);
                           setManualTaxableOverride(false);
-                          setForm((p) =>
-                            recalcInvoice({
+                          setForm((p) => {
+                            const nextNetWt =
+                              wtPerBale > 0
+                                ? computeNetWeightFromQualityBales(wtPerBale, Number(p.no_of_unit || 0))
+                                : p.net_weight_mt;
+                            const nextPShtMt =
+                              wtPerBale > 0 && !manualPShtOverride
+                                ? computeDefaultPShtMt(nextNetWt)
+                                : p.p_sht_mt;
+                            return recalcInvoice({
                               ...p,
                               product_id: String(r.id),
                               quality_name: String(r.name),
+                              quality_weight_per_bale: wtPerBale,
                               hsn_code: String(r.hsn_code || '63051040'),
                               rate_value: Number(r.standard_rate_inr || 0) > 0 ? Number(r.standard_rate_inr) : p.rate_value,
-                            })
-                          );
+                              net_weight_mt: nextNetWt,
+                              p_sht_mt: nextPShtMt,
+                              p_sht_input: p.p_sht_unit === 'Kg' ? roundDecimal(nextPShtMt * 1000, 2) : nextPShtMt,
+                            });
+                          });
                         },
                       })
                     }
@@ -3944,13 +4001,29 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                         const safeNo = Number.isFinite(val) && val >= 0 ? val : 0;
                         setIsDirty(true);
                         setManualTaxableOverride(false);
-                        setForm((p) =>
-                          recalcInvoice({
+                        setForm((p) => {
+                          const wtPerBale =
+                            Number(p.quality_weight_per_bale || 0) > 0
+                              ? Number(p.quality_weight_per_bale)
+                              : resolveQualityWeightPerBale(p.product_id, p.quality_name);
+                          const nextNetWt =
+                            wtPerBale > 0
+                              ? computeNetWeightFromQualityBales(wtPerBale, safeNo)
+                              : p.net_weight_mt;
+                          const nextPShtMt =
+                            wtPerBale > 0 && !manualPShtOverride
+                              ? computeDefaultPShtMt(nextNetWt)
+                              : p.p_sht_mt;
+                          return recalcInvoice({
                             ...p,
+                            quality_weight_per_bale: wtPerBale,
                             no_of_unit: safeNo,
                             quantity_myp: Number(p.packing_qty || 0) > 0 ? roundDecimal(Number(p.packing_qty || 0) * safeNo, 3) : p.quantity_myp,
-                          })
-                        );
+                            net_weight_mt: nextNetWt,
+                            p_sht_mt: nextPShtMt,
+                            p_sht_input: p.p_sht_unit === 'Kg' ? roundDecimal(nextPShtMt * 1000, 2) : nextPShtMt,
+                          });
+                        });
                       }}
                     />
                   </FieldRow>

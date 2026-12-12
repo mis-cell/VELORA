@@ -39,6 +39,11 @@ export interface VeloraLookups {
     primary_uom: string;
     secondary_uom: string;
     kg_per_secondary_unit: number;
+    unit_per_bale?: number;
+    unit?: string;
+    gsm?: number;
+    width?: number;
+    weight_ton_per_bale?: number;
   }>;
   qualities?: VeloraLookups['products'];
   packaging_types: Array<{

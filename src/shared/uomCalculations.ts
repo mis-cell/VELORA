@@ -432,6 +432,40 @@ export function computeDefaultPShtMt(netWeightMt: number): number {
   return safeNet > 0 ? roundDecimal(safeNet * 0.0075, 4) : 0;
 }
 
+/**
+ * Matches Excel: ROUNDUP(IF(Unit="Piece", UnitPerBale*GSM/1000000, IF(Unit="Meter", UnitPerBale*GSM*Width/100000000, 0)), 3)
+ */
+export function computeQualityWeightPerBaleMt(input: {
+  unit?: unknown;
+  unitPerBale?: unknown;
+  gsm?: unknown;
+  width?: unknown;
+}): number {
+  const unitKey = normKey(input.unit);
+  const unitPerBale = Math.max(0, Number(input.unitPerBale) || 0);
+  const gsm = Math.max(0, Number(input.gsm) || 0);
+  const width = Math.max(0, Number(input.width) || 0);
+
+  let raw = 0;
+  if (unitKey === 'piece' || unitKey === 'pieces' || unitKey === 'pcs' || unitKey === 'pc') {
+    raw = (unitPerBale * gsm) / 1_000_000;
+  } else if (unitKey === 'meter' || unitKey === 'meters' || unitKey === 'metre' || unitKey === 'metres' || unitKey === 'mtr') {
+    raw = (unitPerBale * gsm * width) / 100_000_000;
+  } else {
+    return 0;
+  }
+
+  if (raw <= 0 || !Number.isFinite(raw)) return 0;
+  return Math.ceil(raw * 1000 - 1e-9) / 1000;
+}
+
+export function computeNetWeightFromQualityBales(weightTonPerBale: number, noOfUnit: number): number {
+  const safeWeight = Math.max(0, Number(weightTonPerBale) || 0);
+  const safeUnits = Math.max(0, Number(noOfUnit) || 0);
+  if (safeWeight <= 0 || safeUnits <= 0) return 0;
+  return roundDecimal(safeWeight * safeUnits, 3);
+}
+
 export function computeTaxInvoiceTaxableAmount(input: {
   materialValue: number;
   handlingCharge?: number;
