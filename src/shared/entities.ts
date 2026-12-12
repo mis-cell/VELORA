@@ -203,6 +203,8 @@ export const ENTITY_CONFIGS: Record<string, EntityConfig> = {
       { key: 'gstin', label: 'GSTIN', type: 'text' },
       { key: 'pan', label: 'PAN', type: 'text', hideInTable: true },
       { key: 'kyc_status', label: 'KYC Status', type: 'select', options: ['Verified', 'Pending', 'Under Review'], defaultValue: 'Verified' },
+      { key: 'address1', label: 'Address 1', type: 'text', hideInTable: true },
+      { key: 'address2', label: 'Address 2', type: 'text', hideInTable: true },
       { key: 'city', label: 'City', type: 'text' },
       { key: 'state', label: 'State', type: 'text', defaultValue: 'West Bengal' },
       { key: 'country', label: 'Country', type: 'text', defaultValue: 'India', hideInTable: true },

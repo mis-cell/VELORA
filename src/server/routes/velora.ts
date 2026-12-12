@@ -186,18 +186,33 @@ veloraRouter.get(
         async () => {
           try {
             return await query(
-              `SELECT id, code, name, segment, gstin, gst_state_code, city, state, address, tds_tcs_flag, is_above_50l, cumulative_sale_inr,
+              `SELECT id, code, name, segment, gstin, gst_state_code, city, state,
+                      address1, address2,
+                      NULLIF(TRIM(CONCAT_WS(', ', NULLIF(address1, ''), CASE WHEN LOWER(COALESCE(address2, '')) = LOWER(COALESCE(address1, '')) THEN NULL ELSE NULLIF(address2, '') END)), '') AS address,
+                      tds_tcs_flag, is_above_50l, cumulative_sale_inr,
                       COALESCE(NULLIF(rate_basis, ''), 'Auto') AS rate_basis
                FROM customers WHERE company_id = ANY($1::text[]) ORDER BY name`,
               [cIds]
             );
           } catch {
-            return await query(
-              `SELECT id, code, name, segment, gstin, gst_state_code, city, state, address, tds_tcs_flag, is_above_50l, cumulative_sale_inr,
-                      'Auto'::text AS rate_basis
-               FROM customers WHERE company_id = ANY($1::text[]) ORDER BY name`,
-              [cIds]
-            );
+            try {
+              return await query(
+                `SELECT id, code, name, segment, gstin, gst_state_code, city, state,
+                        address1, address2,
+                        NULLIF(TRIM(CONCAT_WS(', ', NULLIF(address1, ''), CASE WHEN LOWER(COALESCE(address2, '')) = LOWER(COALESCE(address1, '')) THEN NULL ELSE NULLIF(address2, '') END)), '') AS address,
+                        tds_tcs_flag, is_above_50l, cumulative_sale_inr,
+                        'Auto'::text AS rate_basis
+                 FROM customers WHERE company_id = ANY($1::text[]) ORDER BY name`,
+                [cIds]
+              );
+            } catch {
+              return await query(
+                `SELECT id, code, name, segment, gstin, gst_state_code, city, state, address, tds_tcs_flag, is_above_50l, cumulative_sale_inr,
+                        'Auto'::text AS rate_basis
+                 FROM customers WHERE company_id = ANY($1::text[]) ORDER BY name`,
+                [cIds]
+              );
+            }
           }
         },
         emptyRows
@@ -3145,7 +3160,9 @@ veloraRouter.get(
                 COALESCE(NULLIF(si.quantity_unit, ''), NULLIF(si.packing_unit, ''), 'Meter') AS quantity_unit,
                 COALESCE(NULLIF(si.party_name, ''), c.name) AS party_name,
                 COALESCE(NULLIF(si.shipping_party_name, ''), NULLIF(si.party_name, ''), c.name) AS shipping_party_name,
-                c.gstin AS cust_gstin, c.address AS cust_address, c.city AS cust_city, c.state AS cust_state,
+                c.gstin AS cust_gstin,
+                NULLIF(TRIM(CONCAT_WS(', ', NULLIF(c.address1, ''), CASE WHEN LOWER(COALESCE(c.address2, '')) = LOWER(COALESCE(c.address1, '')) THEN NULL ELSE NULLIF(c.address2, '') END)), '') AS cust_address,
+                c.city AS cust_city, c.state AS cust_state,
                 p.name AS prod_name, p.hsn_code AS prod_hsn
          FROM sales_invoices si
          LEFT JOIN customers c ON c.id = si.customer_id
@@ -3153,6 +3170,21 @@ veloraRouter.get(
          WHERE si.company_id = ANY($1::text[]) AND COALESCE(si.is_deleted, 0) = 0 AND si.sale_channel = $2
          ORDER BY si.invoice_date ASC, si.document_number ASC`,
         [cIds, channel]
+      ).catch(() =>
+        query<Record<string, unknown>>(
+          `SELECT si.*,
+                  COALESCE(NULLIF(si.quantity_unit, ''), NULLIF(si.packing_unit, ''), 'Meter') AS quantity_unit,
+                  COALESCE(NULLIF(si.party_name, ''), c.name) AS party_name,
+                  COALESCE(NULLIF(si.shipping_party_name, ''), NULLIF(si.party_name, ''), c.name) AS shipping_party_name,
+                  c.gstin AS cust_gstin, c.address AS cust_address, c.city AS cust_city, c.state AS cust_state,
+                  p.name AS prod_name, p.hsn_code AS prod_hsn
+           FROM sales_invoices si
+           LEFT JOIN customers c ON c.id = si.customer_id
+           LEFT JOIN products p ON p.id = si.product_id
+           WHERE si.company_id = ANY($1::text[]) AND COALESCE(si.is_deleted, 0) = 0 AND si.sale_channel = $2
+           ORDER BY si.invoice_date ASC, si.document_number ASC`,
+          [cIds, channel]
+        )
       ),
       buildQualityLookupMap(),
     ]);
