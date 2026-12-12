@@ -39,10 +39,13 @@ import {
   computeDefaultPShtMt,
   computeNetWeightFromQualityBales,
   computeQualityWeightPerBaleMt,
+  computeTaxInvoiceBrandingPrice,
+  computeTaxInvoiceGstSplit,
   computeTaxInvoiceMaterialValuation,
   computeTaxInvoiceTaxableAmount,
   isBaleUnit,
   isKgQuantityUnit,
+  normalizeBuyerStateCode,
   normalizeRateBasis,
   resolveTaxInvoiceQualityType,
   type QualityCalculationType,
@@ -2601,6 +2604,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
   } | null>(null);
   const [manualTaxableOverride, setManualTaxableOverride] = useState(false);
   const [manualPShtOverride, setManualPShtOverride] = useState(false);
+  const [manualTcsOverride, setManualTcsOverride] = useState(false);
 
   const savedTransporters = useMemo(() => {
     const byName = new Map<string, { id: string; code: string; name: string; address: string; gstin: string }>();
@@ -2728,14 +2732,14 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
     other_charges_val: 0,
     total_dollar: 0,
     conversion_rate: 1,
-    branding_charge_ps: channel === 'Government' ? 50 : 0,
+    branding_charge_ps: 0,
     discount_amount: 0,
     fob_value: 0,
     taxable_value_inr: 0,
     gst_percent: channel === 'Export' ? 0 : 5,
-    cgst_pct: 2.5,
+    cgst_pct: 0,
     cgst_inr: 0,
-    sgst_pct: 2.5,
+    sgst_pct: 0,
     sgst_inr: 0,
     igst_pct: 0,
     igst_inr: 0,
@@ -2807,6 +2811,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
     if (idx === -1) {
       setManualTaxableOverride(false);
       setManualPShtOverride(false);
+      setManualTcsOverride(false);
       setForm(blankForm(localNo, 'Local', preset));
     }
     return { rows: fetchedRows, nextLocalNo: localNo, nextGovernmentNo: govtNo, nextExportNo: exportNo, preset };
@@ -2838,7 +2843,14 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
     next: typeof form,
     buyerAbove50L = above50L,
     preserveStoredGross = false,
-    options?: { manualMaterialValue?: boolean; manualPShtValue?: boolean; manualTaxableValue?: boolean; preserveManualTaxable?: boolean }
+    options?: {
+      manualMaterialValue?: boolean;
+      manualPShtValue?: boolean;
+      manualTaxableValue?: boolean;
+      preserveManualTaxable?: boolean;
+      manualTcsValue?: boolean;
+      preserveManualTcs?: boolean;
+    }
   ) => {
     const netWt = Number(next.net_weight_mt || 0);
     const pShtMt = Number(next.p_sht_mt || 0);
@@ -2849,11 +2861,11 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
       : handlingType === ''
       ? 0
       : Number(next.handling_charge_val || 0);
-    const brandingPrice = next.sale_channel === 'Government' ? 50 : Number(next.branding_charge_ps || 0);
 
     const packingQty = Number(next.packing_qty || 0);
     const noOfUnit = Number(next.no_of_unit || 0);
-    const qtyMyp = Number(next.quantity_myp || 0);
+    const qtyMyp = Math.max(0, Number.isFinite(Number(next.quantity_myp)) ? Number(next.quantity_myp) : 0);
+    const brandingPrice = computeTaxInvoiceBrandingPrice(next.sale_channel, qtyMyp);
     const rate = Number(next.rate_value || 0);
     const custRecord = next.customer_id
       ? lookups?.customers.find((c) => c.id === next.customer_id)
@@ -2880,37 +2892,38 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
     });
     const hasAutoMatVal = (next.sale_channel === 'Export' && Number(next.total_dollar || 0) > 0) || rate > 0;
     const matVal = options?.manualMaterialValue
-      ? Number(next.material_value || 0)
+      ? Math.max(0, roundDecimal(Number(next.material_value) || 0, 2))
       : hasAutoMatVal
       ? valuation.materialValue
-      : Number(next.material_value || 0);
+      : Math.max(0, roundDecimal(Number(next.material_value) || 0, 2));
 
     const pShtVal = options?.manualPShtValue
-      ? Number(next.p_sht_value || 0)
+      ? Math.max(0, roundDecimal(Number(next.p_sht_value) || 0, 2))
       : rate > 0
       ? valuation.pShtValue
-      : Number(next.p_sht_value || 0);
+      : Math.max(0, roundDecimal(Number(next.p_sht_value) || 0, 2));
 
     const otherSigned = next.other_charges_sign === '-' ? -Number(next.other_charges_val || 0) : Number(next.other_charges_val || 0);
     const keepManualTaxable = options?.manualTaxableValue || (options?.preserveManualTaxable && manualTaxableOverride);
     const taxable = keepManualTaxable
-      ? Math.max(0, roundDecimal(Number(next.taxable_value_inr || 0), 2))
+      ? Math.max(0, roundDecimal(Number(next.taxable_value_inr) || 0, 2))
       : computeTaxInvoiceTaxableAmount({
           materialValue: matVal,
           handlingCharge: handlingVal,
+          brandingCharge: brandingPrice,
           otherChargesSigned: otherSigned,
           discountAmount: Number(next.discount_amount || 0),
         });
-    const isWb = String(next.party_state_code || '') === '19' || String(next.party_state || '').toLowerCase().includes('west bengal');
-    const gstPct = next.sale_channel === 'Export' ? 0 : Number(next.gst_percent || 0);
-    const cgstPct = isWb ? gstPct / 2 : 0;
-    const sgstPct = isWb ? gstPct / 2 : 0;
-    const igstPct = isWb ? 0 : gstPct;
-    const cgstAmt = roundDecimal((taxable * cgstPct) / 100, 2);
-    const sgstAmt = roundDecimal((taxable * sgstPct) / 100, 2);
-    const igstAmt = roundDecimal((taxable * igstPct) / 100, 2);
-    const tcsAmt = buyerAbove50L && next.sale_channel !== 'Export' ? roundDecimal((taxable + cgstAmt + sgstAmt + igstAmt) * 0.001, 2) : Number(next.tcs_amount || 0);
-    const total = roundDecimal(taxable + cgstAmt + sgstAmt + igstAmt + tcsAmt, 2);
+
+    const keepManualTcs = Boolean(options?.manualTcsValue || (options?.preserveManualTcs && manualTcsOverride));
+    const gstSplit = computeTaxInvoiceGstSplit({
+      saleChannel: next.sale_channel,
+      buyerStateCode: next.party_state_code,
+      gstPercent: next.gst_percent,
+      taxableAmount: taxable,
+      tcsAmount: next.tcs_amount,
+      above50L: buyerAbove50L && !keepManualTcs,
+    });
 
     return {
       ...next,
@@ -2921,14 +2934,15 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
       material_value: matVal,
       p_sht_value: pShtVal,
       taxable_value_inr: taxable,
-      cgst_pct: cgstPct,
-      cgst_inr: cgstAmt,
-      sgst_pct: sgstPct,
-      sgst_inr: sgstAmt,
-      igst_pct: igstPct,
-      igst_inr: igstAmt,
-      tcs_amount: tcsAmt,
-      total_invoice_inr: total,
+      gst_percent: gstSplit.gstPercent,
+      cgst_pct: gstSplit.cgstPct,
+      cgst_inr: gstSplit.cgstAmt,
+      sgst_pct: gstSplit.sgstPct,
+      sgst_inr: gstSplit.sgstAmt,
+      igst_pct: gstSplit.igstPct,
+      igst_inr: gstSplit.igstAmt,
+      tcs_amount: gstSplit.tcsAmt,
+      total_invoice_inr: gstSplit.totalInvoiceAmt,
     };
   };
 
@@ -2940,7 +2954,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
     const sgstPct = Number(r.sgst_pct || 0);
     const igstPct = Number(r.igst_pct || 0);
     const savedDispatch = readInvoiceDispatchDetails(r);
-    const buyerStateCode = String(r.party_state_code || (r.party_gstin ? String(r.party_gstin).slice(0, 2) : '') || '');
+    const buyerStateCode = normalizeBuyerStateCode(r.party_state_code ?? (r.party_gstin ? String(r.party_gstin).slice(0, 2) : ''));
     if (!savedDispatch.shipping_state_code && buyerStateCode) {
       savedDispatch.shipping_state_code = buyerStateCode;
     }
@@ -2956,25 +2970,43 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
     const handlingVal = Object.hasOwn(HANDLING_TRANSPORT_RATES, handlingType)
       ? HANDLING_TRANSPORT_RATES[handlingType as keyof typeof HANDLING_TRANSPORT_RATES]
       : Number(r.handling_charge_val || 0);
+    const brandingPrice = computeTaxInvoiceBrandingPrice(mappedChannel, quantityMyp);
     const matVal = Number(r.material_value || r.gross_value_inr || 0);
     const otherSigned = String(r.other_charges_sign || '+') === '-' ? -Number(r.other_charges_val || 0) : Number(r.other_charges_val || 0);
     const discAmt = Number(r.discount_amount || r.discount_value_inr || 0);
     const expectedTaxable = computeTaxInvoiceTaxableAmount({
       materialValue: matVal,
       handlingCharge: handlingVal,
+      brandingCharge: brandingPrice,
       otherChargesSigned: otherSigned,
       discountAmount: discAmt,
     });
-    const storedTaxable = Number(r.taxable_value_inr || 0);
+    const storedTaxable = roundDecimal(Math.max(0, Number(r.taxable_value_inr || 0)), 2);
+    const loadedGstPct = mappedChannel === 'Export' ? 0 : roundDecimal(cgstPct + sgstPct + igstPct, 2);
+    const storedTcs = roundDecimal(Math.max(0, Number(r.tcs_amount || 0)), 2);
+    const isBuyer50L = Boolean(r.is_above_50l);
+    const gstSplit = computeTaxInvoiceGstSplit({
+      saleChannel: mappedChannel,
+      buyerStateCode,
+      gstPercent: loadedGstPct,
+      taxableAmount: storedTaxable,
+      tcsAmount: storedTcs,
+      above50L: false,
+    });
+    const expectedAutoTcs =
+      isBuyer50L && mappedChannel !== 'Export'
+        ? roundDecimal((storedTaxable + gstSplit.totalGstAmt) * 0.001, 2)
+        : 0;
 
     setSavedOriginalUnits({
       packing_unit: packingUnit,
       quantity_unit: quantityUnit,
       unit_name: unitName,
     });
-    setAbove50L(Boolean(r.is_above_50l));
+    setAbove50L(isBuyer50L);
     setManualPShtOverride(true);
     setManualTaxableOverride(Math.abs(storedTaxable - expectedTaxable) > 0.01);
+    setManualTcsOverride(isBuyer50L ? Math.abs(storedTcs - expectedAutoTcs) > 0.01 : storedTcs > 0);
     setIsDirty(false);
     setForm({
       id: String(r.id || ''),
@@ -3038,19 +3070,19 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
       other_charges_val: Number(r.other_charges_val || 0),
       total_dollar: Number(r.total_dollar || 0),
       conversion_rate: Number(r.conversion_rate || r.exchange_rate || 1),
-      branding_charge_ps: mappedChannel === 'Government' ? 50 : Number(r.branding_charge_ps || 0),
+      branding_charge_ps: brandingPrice,
       discount_amount: discAmt,
       fob_value: Number(r.fob_value || 0),
       taxable_value_inr: storedTaxable,
-      gst_percent: cgstPct + sgstPct + igstPct,
-      cgst_pct: cgstPct,
-      cgst_inr: Number(r.cgst_inr || 0),
-      sgst_pct: sgstPct,
-      sgst_inr: Number(r.sgst_inr || 0),
-      igst_pct: igstPct,
-      igst_inr: Number(r.igst_inr || 0),
-      tcs_amount: Number(r.tcs_amount || 0),
-      total_invoice_inr: Number(r.total_invoice_inr || 0),
+      gst_percent: gstSplit.gstPercent,
+      cgst_pct: gstSplit.cgstPct,
+      cgst_inr: gstSplit.cgstAmt,
+      sgst_pct: gstSplit.sgstPct,
+      sgst_inr: gstSplit.sgstAmt,
+      igst_pct: gstSplit.igstPct,
+      igst_inr: gstSplit.igstAmt,
+      tcs_amount: gstSplit.tcsAmt,
+      total_invoice_inr: gstSplit.totalInvoiceAmt,
       is_misc: Boolean(r.is_misc),
     });
   };
@@ -3114,13 +3146,17 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
       return;
     }
 
-    const { quality_weight_per_bale: _qwb, ...formFields } = form;
+    const normalizedForm = recalcInvoice(form, above50L, false, {
+      preserveManualTaxable: true,
+      preserveManualTcs: true,
+    });
+    const { quality_weight_per_bale: _qwb, ...formFields } = normalizedForm;
     const payload = {
       ...formFields,
-      quantity_unit: form.packing_unit,
-      shipping_party_name: form.party_name,
-      gross_weight_mt: roundDecimal(Number(form.net_weight_mt || 0) + Number(form.p_sht_mt || 0), 3),
-      branding_charge_ps: form.sale_channel === 'Government' ? 50 : Number(form.branding_charge_ps || 0),
+      quantity_unit: normalizedForm.packing_unit,
+      shipping_party_name: normalizedForm.party_name,
+      gross_weight_mt: roundDecimal(Number(normalizedForm.net_weight_mt || 0) + Number(normalizedForm.p_sht_mt || 0), 3),
+      branding_charge_ps: computeTaxInvoiceBrandingPrice(normalizedForm.sale_channel, normalizedForm.quantity_myp),
     };
 
     setBusy(true);
@@ -3146,6 +3182,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
         setSavedOriginalUnits(null);
         setManualTaxableOverride(false);
         setManualPShtOverride(false);
+        setManualTcsOverride(false);
         setForm(blankForm(nextDoc, ch, nextPreset));
         setIdx(-1);
       } else {
@@ -3265,6 +3302,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
           setAbove50L(false);
           setManualTaxableOverride(false);
           setManualPShtOverride(false);
+          setManualTcsOverride(false);
           setForm(blankForm(nextLocalNo, 'Local', lastDispatchDefaults));
           setIsDirty(false);
           setFormMode('create');
@@ -3354,6 +3392,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
           setSavedOriginalUnits(null);
           setManualTaxableOverride(false);
           setManualPShtOverride(false);
+          setManualTcsOverride(false);
           setForm(blankForm(nextLocalNo, 'Local'));
           setIsDirty(false);
         }}
@@ -3407,11 +3446,10 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                           sale_channel: ch,
                           document_number: doc,
                           gst_percent: ch === 'Export' ? 0 : p.sale_channel === 'Export' ? 5 : p.gst_percent,
-                          branding_charge_ps: ch === 'Government' ? 50 : p.sale_channel === 'Government' && p.branding_charge_ps === 50 ? 0 : p.branding_charge_ps,
                         },
                         above50L,
                         false,
-                        { preserveManualTaxable: true }
+                        { preserveManualTaxable: true, preserveManualTcs: true }
                       )
                     );
                   }}
@@ -3461,13 +3499,14 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                         setIsDirty(true);
                         const profDetails = readProformaDetails(r.details);
                         const profDispatch = readInvoiceDispatchDetails(profDetails);
-                        const buyerStateCode = String(cust?.gst_state_code || (cust?.gstin ? cust.gstin.slice(0, 2) : '') || '');
+                        const buyerStateCode = normalizeBuyerStateCode(cust?.gst_state_code || (cust?.gstin ? cust.gstin.slice(0, 2) : ''));
                         const partyName = String(r.party_name || '');
                         const rawQtyUnit = String(r.qty_uom || 'Bales');
                         const mappedUnit = activePhysicalPackingUnits.includes(rawQtyUnit) ? rawQtyUnit : (activePhysicalPackingUnits[0] || 'Bales');
                         const noOfUnitVal = Number(r.quantity || 0);
                         setManualTaxableOverride(false);
                         setManualPShtOverride(false);
+                        setManualTcsOverride(false);
                         setForm((p) => {
                           const packQtyVal = Number(profDetails.packing_quantity || p.packing_qty || 0);
                           const netWtVal = Number(r.net_weight_mt || 0);
@@ -3626,11 +3665,12 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                       ],
                       onSelect: (r) => {
                         const is50L = Boolean(r.is_above_50l);
-                        const buyerStateCode = String(r.gst_state_code || (r.gstin ? String(r.gstin).slice(0, 2) : '') || '');
+                        const buyerStateCode = normalizeBuyerStateCode(r.gst_state_code || (r.gstin ? String(r.gstin).slice(0, 2) : ''));
                         const partyName = String(r.name || '');
                         const partyAddress = String(r.address || `${r.city || ''}, ${r.state || ''}`);
                         const partyBasis = normalizeRateBasis(r.rate_basis);
                         setAbove50L(is50L);
+                        setManualTcsOverride(false);
                         setIsDirty(true);
                         setForm((p) => {
                           const baleUnit = physicalUnitSelectOptions.find((u) => isBaleUnit(u));
@@ -3689,7 +3729,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                 <input className={inputCls} value={form.party_city} onChange={(e) => { setIsDirty(true); setForm({ ...form, party_city: e.target.value }); }} />
               </FieldRow>
               <FieldRow label="State" className="lg:col-span-3">
-                <input className={inputCls} value={form.party_state} onChange={(e) => { setIsDirty(true); setForm((p) => recalcInvoice({ ...p, party_state: e.target.value })); }} />
+                <input className={inputCls} value={form.party_state} onChange={(e) => { setIsDirty(true); setForm((p) => ({ ...p, party_state: e.target.value })); }} />
               </FieldRow>
               <FieldRow label="Buyer State Code" className="lg:col-span-3">
                 <select
@@ -3713,7 +3753,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                         },
                         above50L,
                         false,
-                        { preserveManualTaxable: true }
+                        { preserveManualTaxable: true, preserveManualTcs: true }
                       );
                     });
                   }}
@@ -4164,22 +4204,17 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                 />
               </FieldRow>
               <FieldRow
-                label={form.sale_channel === 'Government' ? 'Branding Price (₹) · Gov Fixed' : 'Branding Price (₹)'}
+                label={form.sale_channel === 'Government' ? 'Branding Price (₹) · Qty × 0.50' : 'Branding Price (₹)'}
                 className="lg:col-span-3"
               >
                 <NumericInput
                   step="0.01"
                   min={0}
-                  readOnly={form.sale_channel === 'Government'}
-                  tabIndex={form.sale_channel === 'Government' ? -1 : undefined}
+                  readOnly
+                  tabIndex={-1}
                   aria-label="Branding Price"
-                  className={form.sale_channel === 'Government' ? readOnlyMonoInputCls : monoInputCls}
-                  value={form.sale_channel === 'Government' ? '50.00' : form.branding_charge_ps}
-                  onChange={(e) => {
-                    if (form.sale_channel === 'Government') return;
-                    setIsDirty(true);
-                    setForm({ ...form, branding_charge_ps: Number(e.target.value) || 0 });
-                  }}
+                  className={readOnlyMonoInputCls}
+                  value={Number(form.branding_charge_ps || 0).toFixed(2)}
                 />
               </FieldRow>
             </div>
@@ -4355,6 +4390,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                 <FieldRow label="Taxable Amount (Rs.)" className="lg:col-span-3">
                   <NumericInput
                     step="0.01"
+                    min={0}
                     aria-label="Taxable Amount (Rs.)"
                     className={monoInputCls}
                     value={form.taxable_value_inr}
@@ -4367,7 +4403,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                           { ...p, taxable_value_inr: Number.isFinite(val) && val >= 0 ? val : 0 },
                           above50L,
                           false,
-                          { manualTaxableValue: true }
+                          { manualTaxableValue: true, preserveManualTcs: true }
                         )
                       );
                     }}
@@ -4375,6 +4411,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                 </FieldRow>
                 <FieldRow label="GST Percent" className="lg:col-span-2">
                   <select
+                    aria-label="GST Percent"
                     className={inputCls}
                     value={form.gst_percent}
                     onChange={(e) => {
@@ -4384,7 +4421,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                           { ...p, gst_percent: Number(e.target.value) || 0 },
                           above50L,
                           false,
-                          { preserveManualTaxable: true }
+                          { preserveManualTaxable: true, preserveManualTcs: true }
                         )
                       );
                     }}
@@ -4396,7 +4433,27 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                   </select>
                 </FieldRow>
                 <FieldRow label="TCS Amount" className="lg:col-span-3">
-                  <NumericInput step="0.01" className={monoInputCls} value={form.tcs_amount} onChange={(e) => { setIsDirty(true); setForm({ ...form, tcs_amount: Number(e.target.value) || 0 }); }} />
+                  <NumericInput
+                    step="0.01"
+                    min={0}
+                    aria-label="TCS Amount"
+                    className={monoInputCls}
+                    value={form.tcs_amount}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      const safeTcs = Number.isFinite(val) && val >= 0 ? roundDecimal(val, 2) : 0;
+                      setIsDirty(true);
+                      setManualTcsOverride(true);
+                      setForm((p) =>
+                        recalcInvoice(
+                          { ...p, tcs_amount: safeTcs },
+                          above50L,
+                          false,
+                          { preserveManualTaxable: true, manualTcsValue: true }
+                        )
+                      );
+                    }}
+                  />
                 </FieldRow>
               </div>
 
@@ -4408,24 +4465,73 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2">
                   <FieldRow label="CGST (%) / Amt." className="lg:col-span-3">
                     <div className="flex gap-1.5">
-                      <NumericInput step="0.01" className={`${monoInputCls} max-w-[68px] shrink-0`} value={form.cgst_pct} onChange={(e) => { setIsDirty(true); setForm({ ...form, cgst_pct: Number(e.target.value) || 0 }); }} />
-                      <NumericInput step="0.01" className={monoInputCls} value={form.cgst_inr} onChange={(e) => { setIsDirty(true); setForm({ ...form, cgst_inr: Number(e.target.value) || 0 }); }} />
+                      <NumericInput
+                        step="0.01"
+                        readOnly
+                        tabIndex={-1}
+                        aria-label="CGST Percent"
+                        className={`${readOnlyMonoInputCls} max-w-[68px] shrink-0`}
+                        value={form.cgst_pct}
+                      />
+                      <NumericInput
+                        step="0.01"
+                        readOnly
+                        tabIndex={-1}
+                        aria-label="CGST Amount"
+                        className={readOnlyMonoInputCls}
+                        value={Number(form.cgst_inr || 0).toFixed(2)}
+                      />
                     </div>
                   </FieldRow>
                   <FieldRow label="SGST (%) / Amt." className="lg:col-span-3">
                     <div className="flex gap-1.5">
-                      <NumericInput step="0.01" className={`${monoInputCls} max-w-[68px] shrink-0`} value={form.sgst_pct} onChange={(e) => { setIsDirty(true); setForm({ ...form, sgst_pct: Number(e.target.value) || 0 }); }} />
-                      <NumericInput step="0.01" className={monoInputCls} value={form.sgst_inr} onChange={(e) => { setIsDirty(true); setForm({ ...form, sgst_inr: Number(e.target.value) || 0 }); }} />
+                      <NumericInput
+                        step="0.01"
+                        readOnly
+                        tabIndex={-1}
+                        aria-label="SGST Percent"
+                        className={`${readOnlyMonoInputCls} max-w-[68px] shrink-0`}
+                        value={form.sgst_pct}
+                      />
+                      <NumericInput
+                        step="0.01"
+                        readOnly
+                        tabIndex={-1}
+                        aria-label="SGST Amount"
+                        className={readOnlyMonoInputCls}
+                        value={Number(form.sgst_inr || 0).toFixed(2)}
+                      />
                     </div>
                   </FieldRow>
                   <FieldRow label="IGST (%) / Amt." className="lg:col-span-3">
                     <div className="flex gap-1.5">
-                      <NumericInput step="0.01" className={`${monoInputCls} max-w-[68px] shrink-0`} value={form.igst_pct} onChange={(e) => { setIsDirty(true); setForm({ ...form, igst_pct: Number(e.target.value) || 0 }); }} />
-                      <NumericInput step="0.01" className={monoInputCls} value={form.igst_inr} onChange={(e) => { setIsDirty(true); setForm({ ...form, igst_inr: Number(e.target.value) || 0 }); }} />
+                      <NumericInput
+                        step="0.01"
+                        readOnly
+                        tabIndex={-1}
+                        aria-label="IGST Percent"
+                        className={`${readOnlyMonoInputCls} max-w-[68px] shrink-0`}
+                        value={form.igst_pct}
+                      />
+                      <NumericInput
+                        step="0.01"
+                        readOnly
+                        tabIndex={-1}
+                        aria-label="IGST Amount"
+                        className={readOnlyMonoInputCls}
+                        value={Number(form.igst_inr || 0).toFixed(2)}
+                      />
                     </div>
                   </FieldRow>
                   <FieldRow label="Total Invoice Amount (Rs.)" className="lg:col-span-3">
-                    <NumericInput step="0.01" className={`${calcInputCls} text-[var(--velora-coral)]`} value={form.total_invoice_inr} onChange={(e) => { setIsDirty(true); setForm({ ...form, total_invoice_inr: Number(e.target.value) || 0 }); }} />
+                    <NumericInput
+                      step="0.01"
+                      readOnly
+                      tabIndex={-1}
+                      aria-label="Total Invoice Amount (Rs.)"
+                      className={`${calcInputCls} text-[var(--velora-coral)]`}
+                      value={Number(form.total_invoice_inr || 0).toFixed(2)}
+                    />
                   </FieldRow>
                 </div>
               </div>
@@ -4437,13 +4543,22 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                   {
                     label: 'Addl. Charges',
                     value: formatINR(
-                      form.handling_charge_val +
-                        (form.other_charges_sign === '-' ? -form.other_charges_val : form.other_charges_val) -
-                        form.discount_amount
+                      roundDecimal(
+                        Number(form.handling_charge_val || 0) +
+                          Number(form.branding_charge_ps || 0) +
+                          (form.other_charges_sign === '-' ? -Number(form.other_charges_val || 0) : Number(form.other_charges_val || 0)) -
+                          Number(form.discount_amount || 0),
+                        2
+                      )
                     ),
                   },
                   { label: 'Taxable Value', value: formatINR(form.taxable_value_inr), emphasis: 'ocean' },
-                  { label: 'Total GST', value: formatINR(form.cgst_inr + form.sgst_inr + form.igst_inr) },
+                  {
+                    label: 'Total GST',
+                    value: formatINR(
+                      roundDecimal(Number(form.cgst_inr || 0) + Number(form.sgst_inr || 0) + Number(form.igst_inr || 0), 2)
+                    ),
+                  },
                   { label: 'TCS Amount', value: formatINR(form.tcs_amount), emphasis: 'muted' },
                 ]}
                 totalLabel="Total Invoice Value"

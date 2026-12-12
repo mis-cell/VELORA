@@ -1,4 +1,7 @@
 import { roundDecimal } from './formatters.ts';
+import { GST_STATE_CODES } from './proformaDetails.ts';
+
+const VALID_GST_STATE_CODES = new Set(GST_STATE_CODES.map((s) => s.code));
 
 export type RateBasis = 'Auto' | 'Bale' | 'Weight';
 export type UomCategory = 'Weight' | 'Length' | 'Count' | 'Packaging' | 'Other';
@@ -466,24 +469,136 @@ export function computeNetWeightFromQualityBales(weightTonPerBale: number, noOfU
   return roundDecimal(safeWeight * safeUnits, 3);
 }
 
+export function computeTaxInvoiceBrandingPrice(
+  saleChannel: unknown,
+  quantityMyp: unknown
+): number {
+  const channel = String(saleChannel || '').trim().toLowerCase();
+  if (channel !== 'government') return 0;
+  const qty = Number(quantityMyp);
+  if (!Number.isFinite(qty) || qty <= 0) return 0;
+  return roundDecimal(qty * 0.5, 2);
+}
+
+export function normalizeBuyerStateCode(stateCode: unknown): string {
+  if (stateCode === null || stateCode === undefined) return '';
+  const trimmed = String(stateCode).trim();
+  if (!trimmed) return '';
+  if (!/^\d{1,2}$/.test(trimmed)) return '';
+  const padded = trimmed.padStart(2, '0');
+  return VALID_GST_STATE_CODES.has(padded) ? padded : '';
+}
+
+export interface TaxInvoiceGstSplitInput {
+  saleChannel: unknown;
+  buyerStateCode: unknown;
+  gstPercent: unknown;
+  taxableAmount: unknown;
+  tcsAmount?: unknown;
+  above50L?: boolean;
+}
+
+export interface TaxInvoiceGstSplitResult {
+  normalizedBuyerStateCode: string;
+  isWestBengal: boolean;
+  isExport: boolean;
+  hasValidBuyerState: boolean;
+  gstPercent: number;
+  cgstPct: number;
+  sgstPct: number;
+  igstPct: number;
+  cgstAmt: number;
+  sgstAmt: number;
+  igstAmt: number;
+  totalGstAmt: number;
+  tcsAmt: number;
+  totalInvoiceAmt: number;
+}
+
+export function computeTaxInvoiceGstSplit(
+  input: TaxInvoiceGstSplitInput
+): TaxInvoiceGstSplitResult {
+  const channelKey = String(input.saleChannel || '').trim().toLowerCase();
+  const isExport = channelKey === 'export';
+  const normalizedBuyerStateCode = normalizeBuyerStateCode(input.buyerStateCode);
+  const hasValidBuyerState = normalizedBuyerStateCode !== '';
+  const isWestBengal = normalizedBuyerStateCode === '19';
+
+  const rawTaxable = Number(input.taxableAmount);
+  const taxable = Number.isFinite(rawTaxable) && rawTaxable > 0 ? roundDecimal(rawTaxable, 2) : 0;
+
+  const rawGstPct = Number(input.gstPercent);
+  const gstPercent = isExport
+    ? 0
+    : Number.isFinite(rawGstPct) && rawGstPct >= 0
+    ? roundDecimal(rawGstPct, 2)
+    : 0;
+
+  let cgstPct = 0;
+  let sgstPct = 0;
+  let igstPct = 0;
+
+  // Apply GST strictly when non-Export and Buyer State Code is valid (never auto-apply IGST on blank/invalid state code)
+  if (!isExport && hasValidBuyerState && gstPercent > 0) {
+    if (isWestBengal) {
+      cgstPct = roundDecimal(gstPercent / 2, 2);
+      sgstPct = roundDecimal(gstPercent / 2, 2);
+      igstPct = 0;
+    } else {
+      cgstPct = 0;
+      sgstPct = 0;
+      igstPct = gstPercent;
+    }
+  }
+
+  // All CGST, SGST, IGST amounts are computed exclusively on Taxable Amount
+  const cgstAmt = cgstPct > 0 ? roundDecimal((taxable * cgstPct) / 100, 2) : 0;
+  const sgstAmt = sgstPct > 0 ? roundDecimal((taxable * sgstPct) / 100, 2) : 0;
+  const igstAmt = igstPct > 0 ? roundDecimal((taxable * igstPct) / 100, 2) : 0;
+  const totalGstAmt = roundDecimal(cgstAmt + sgstAmt + igstAmt, 2);
+
+  const rawTcs = Number(input.tcsAmount);
+  const manualTcs = Number.isFinite(rawTcs) && rawTcs > 0 ? roundDecimal(rawTcs, 2) : 0;
+  const tcsAmt =
+    input.above50L && !isExport
+      ? roundDecimal((taxable + totalGstAmt) * 0.001, 2)
+      : manualTcs;
+
+  const totalInvoiceAmt = roundDecimal(taxable + totalGstAmt + tcsAmt, 2);
+
+  return {
+    normalizedBuyerStateCode,
+    isWestBengal,
+    isExport,
+    hasValidBuyerState,
+    gstPercent,
+    cgstPct,
+    sgstPct,
+    igstPct,
+    cgstAmt,
+    sgstAmt,
+    igstAmt,
+    totalGstAmt,
+    tcsAmt,
+    totalInvoiceAmt,
+  };
+}
+
 export function computeTaxInvoiceTaxableAmount(input: {
   materialValue: number;
   handlingCharge?: number;
+  brandingCharge?: number;
   otherChargesSigned?: number;
   discountAmount?: number;
 }): number {
-  // Material Value and Taxable Amount start equal; only additional charges / discounts adjust Taxable Amount.
+  const mat = Number.isFinite(Number(input.materialValue)) ? Number(input.materialValue) : 0;
+  const handling = Number.isFinite(Number(input.handlingCharge)) ? Number(input.handlingCharge) : 0;
+  const branding = Number.isFinite(Number(input.brandingCharge)) ? Number(input.brandingCharge) : 0;
+  const other = Number.isFinite(Number(input.otherChargesSigned)) ? Number(input.otherChargesSigned) : 0;
+  const discount = Number.isFinite(Number(input.discountAmount)) ? Number(input.discountAmount) : 0;
+  // Material Value + Handling + applicable Branding + Other Charges - Discount.
   // P/Sht Value is never added to Taxable Amount.
-  return Math.max(
-    0,
-    roundDecimal(
-      (Number(input.materialValue) || 0) +
-        (Number(input.handlingCharge) || 0) +
-        (Number(input.otherChargesSigned) || 0) -
-        (Number(input.discountAmount) || 0),
-      2
-    )
-  );
+  return Math.max(0, roundDecimal(mat + handling + branding + other - discount, 2));
 }
 
 export interface TaxInvoiceValuationInput {

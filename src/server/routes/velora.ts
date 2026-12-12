@@ -13,11 +13,14 @@ import type pg from 'pg';
 import {
   buildClassifiedUnitSets,
   computeDefaultPShtMt,
+  computeTaxInvoiceBrandingPrice,
+  computeTaxInvoiceGstSplit,
   computeTaxInvoiceMaterialValuation,
   computeTaxInvoiceTaxableAmount,
   isBaleUnit,
   isKgQuantityUnit,
   isUnitRowActive,
+  normalizeBuyerStateCode,
   normalizeRateBasis,
   resolveTaxInvoiceQualityType,
   type UnitLookupEntry,
@@ -1675,7 +1678,28 @@ async function validateTaxInvoiceFields(
     handlingVal = 0;
   }
 
-  const brandingCharge = saleChannel === 'Government' ? 50 : Number(b.branding_charge_ps) || 0;
+  const brandingCharge = computeTaxInvoiceBrandingPrice(saleChannel, quantityMyp);
+
+  const nonNegFields: Array<[string, unknown]> = [
+    ['Rate', b.rate_value],
+    ['Material Value', b.material_value ?? b.gross_value_inr],
+    ['P/Sht Value', b.p_sht_value],
+    ['Other Charges', b.other_charges_val],
+    ['Discount', b.discount_amount],
+    ['Taxable Amount', b.taxable_value_inr],
+    ['GST Percent', b.gst_percent],
+    ['TCS Amount', b.tcs_amount],
+  ];
+  for (const [label, raw] of nonNegFields) {
+    if (raw === undefined || raw === null || raw === '') continue;
+    const num = Number(raw);
+    if (!Number.isFinite(num) || num < 0) {
+      return { ok: false, error: `${label} must be a valid non-negative number.` };
+    }
+  }
+  if (b.gst_percent !== undefined && b.gst_percent !== null && b.gst_percent !== '' && Number(b.gst_percent) > 100) {
+    return { ok: false, error: 'GST Percent cannot exceed 100%.' };
+  }
 
   return {
     ok: true,
@@ -1724,8 +1748,14 @@ veloraRouter.post(
       return;
     }
 
-    const custRes = await query<{ id: string; name: string; gst_state_code: string | null; rate_basis: string | null }>(
-      `SELECT id, name, gst_state_code, rate_basis FROM customers WHERE id = $1 AND company_id = ANY($2::text[])`,
+    const custRes = await query<{
+      id: string;
+      name: string;
+      gst_state_code: string | null;
+      rate_basis: string | null;
+      is_above_50l: number | boolean | null;
+    }>(
+      `SELECT id, name, gst_state_code, rate_basis, is_above_50l FROM customers WHERE id = $1 AND company_id = ANY($2::text[])`,
       [customerId, cIds]
     );
     const custRow = custRes.rows[0];
@@ -1746,10 +1776,10 @@ veloraRouter.post(
     const invDate = String(b.invoice_date || new Date().toISOString().slice(0, 10));
     const partyName = b.party_name !== undefined && String(b.party_name) !== '' ? String(b.party_name) : custRow?.name || null;
     const shippingPartyName = partyName;
-    const buyerStateCode =
-      b.party_state_code !== undefined && String(b.party_state_code).trim() !== ''
-        ? String(b.party_state_code).trim()
-        : custRow?.gst_state_code || null;
+    const rawBuyerState =
+      b.party_state_code !== undefined ? b.party_state_code : custRow?.gst_state_code ?? null;
+    const normalizedBuyerState = normalizeBuyerStateCode(rawBuyerState);
+    const buyerStateCode = normalizedBuyerState || null;
     if (!dispatch.shipping_state_code && buyerStateCode) {
       dispatch.shipping_state_code = buyerStateCode;
     }
@@ -1786,25 +1816,39 @@ veloraRouter.post(
     const rateBasis = valuation.rateBasis;
     const matVal =
       b.material_value !== undefined || b.gross_value_inr !== undefined
-        ? Number(b.material_value ?? b.gross_value_inr) || 0
+        ? roundDecimal(Math.max(0, Number(b.material_value ?? b.gross_value_inr) || 0), 2)
         : valuation.materialValue;
-    const pShtVal = b.p_sht_value !== undefined ? Number(b.p_sht_value) || 0 : valuation.pShtValue;
+    const pShtVal = b.p_sht_value !== undefined ? roundDecimal(Math.max(0, Number(b.p_sht_value) || 0), 2) : valuation.pShtValue;
     const otherSigned = String(b.other_charges_sign || '+') === '-' ? -(Number(b.other_charges_val) || 0) : Number(b.other_charges_val) || 0;
-    const discountAmt = Number(b.discount_amount) || 0;
+    const discountAmt = roundDecimal(Math.max(0, Number(b.discount_amount) || 0), 2);
     const taxable =
       b.taxable_value_inr !== undefined && b.taxable_value_inr !== null && b.taxable_value_inr !== ''
         ? roundDecimal(Math.max(0, Number(b.taxable_value_inr) || 0), 2)
         : computeTaxInvoiceTaxableAmount({
             materialValue: matVal,
             handlingCharge: validated.handlingVal,
+            brandingCharge: validated.brandingCharge,
             otherChargesSigned: otherSigned,
             discountAmount: discountAmt,
           });
-    const cgst = Number(b.cgst_inr) || 0;
-    const sgst = Number(b.sgst_inr) || 0;
-    const igst = Number(b.igst_inr) || 0;
-    const tcs = Number(b.tcs_amount) || 0;
-    const totalInv = Number(b.total_invoice_inr) || roundDecimal(taxable + cgst + sgst + igst + tcs, 2);
+    const rawGstPct =
+      b.gst_percent !== undefined && b.gst_percent !== null && b.gst_percent !== ''
+        ? Number(b.gst_percent)
+        : (Number(b.cgst_pct) || 0) + (Number(b.sgst_pct) || 0) + (Number(b.igst_pct) || 0);
+    const hasExplicitTcs = b.tcs_amount !== undefined && b.tcs_amount !== null && b.tcs_amount !== '';
+    const gstSplit = computeTaxInvoiceGstSplit({
+      saleChannel,
+      buyerStateCode,
+      gstPercent: rawGstPct,
+      taxableAmount: taxable,
+      tcsAmount: hasExplicitTcs ? Number(b.tcs_amount) : 0,
+      above50L: !hasExplicitTcs && Boolean(custRow?.is_above_50l),
+    });
+    const cgst = gstSplit.cgstAmt;
+    const sgst = gstSplit.sgstAmt;
+    const igst = gstSplit.igstAmt;
+    const tcs = gstSplit.tcsAmt;
+    const totalInv = gstSplit.totalInvoiceAmt;
 
     const staticCols = [
       'id', 'company_id', 'mill_id', 'financial_year_id', 'document_number', 'invoice_date', 'due_date', 'sale_channel',
@@ -1840,7 +1884,7 @@ veloraRouter.post(
       rateVal, Number(b.rate_type_pct) || 100, rateBasis, rateUom ?? valuation.effectiveRateUom, matVal,
       validated.handlingType, validated.handlingVal, String(b.other_charges_sign || '+'), Number(b.other_charges_val) || 0,
       Number(b.total_dollar) || 0, Number(b.conversion_rate) || 1, validated.brandingCharge, discountAmt, Number(b.fob_value) || 0,
-      Number(b.cgst_pct) || 0, Number(b.sgst_pct) || 0, Number(b.igst_pct) || 0, tcs,
+      gstSplit.cgstPct, gstSplit.sgstPct, gstSplit.igstPct, tcs,
       `${invDate} ${new Date().toTimeString().slice(0, 5)}`, b.is_misc ? 1 : 0, String(b.remarks ?? ''),
       new Date().toISOString(),
       ...invoiceDispatchFields.map(({ key }) => dispatch[key] ?? null),
@@ -1901,6 +1945,7 @@ veloraRouter.put(
       sale_channel: string;
       customer_id: string;
       party_name: string | null;
+      party_state_code: string | null;
       allocation_no: string | null;
       packing_code: string | null;
       packing_name: string | null;
@@ -1910,11 +1955,15 @@ veloraRouter.put(
       p_sht_mt: number | null;
       rate_basis: string | null;
       rate_uom: string | null;
+      cgst_pct: number | null;
+      sgst_pct: number | null;
+      igst_pct: number | null;
+      tcs_amount: number | null;
       total_invoice_inr: number | null;
       paid_amount_inr: number | null;
       status: string | null;
     }>(
-      `SELECT id, company_id, document_number, sale_channel, customer_id, party_name, allocation_no, packing_code, packing_name, packing_unit, unit_name, quantity_unit, p_sht_mt, rate_basis, rate_uom, total_invoice_inr, paid_amount_inr, status
+      `SELECT id, company_id, document_number, sale_channel, customer_id, party_name, party_state_code, allocation_no, packing_code, packing_name, packing_unit, unit_name, quantity_unit, p_sht_mt, rate_basis, rate_uom, cgst_pct, sgst_pct, igst_pct, tcs_amount, total_invoice_inr, paid_amount_inr, status
        FROM sales_invoices
        WHERE id = $1 AND company_id = ANY($2::text[]) AND COALESCE(is_deleted, 0) = 0`,
       [req.params.id, cIds]
@@ -1941,8 +1990,14 @@ veloraRouter.put(
     }
 
     const targetCustomerId = (b.customer_id as string) || existing.customer_id;
-    const custRes = await query<{ id: string; name: string; rate_basis: string | null }>(
-      `SELECT id, name, rate_basis FROM customers WHERE id = $1 AND company_id = ANY($2::text[])`,
+    const custRes = await query<{
+      id: string;
+      name: string;
+      gst_state_code: string | null;
+      rate_basis: string | null;
+      is_above_50l: number | boolean | null;
+    }>(
+      `SELECT id, name, gst_state_code, rate_basis, is_above_50l FROM customers WHERE id = $1 AND company_id = ANY($2::text[])`,
       [targetCustomerId, cIds]
     );
     const custRow = custRes.rows[0];
@@ -1956,6 +2011,12 @@ veloraRouter.put(
         ? String(b.party_name)
         : existing.party_name || custRow?.name || null;
     const shippingPartyName = partyName;
+    const rawBuyerState =
+      b.party_state_code !== undefined
+        ? b.party_state_code
+        : existing.party_state_code ?? custRow?.gst_state_code ?? null;
+    const normalizedBuyerState = normalizeBuyerStateCode(rawBuyerState);
+    const buyerStateCode = normalizedBuyerState || null;
     const allocationNo =
       b.allocation_no === undefined
         ? existing.allocation_no
@@ -2003,25 +2064,42 @@ veloraRouter.put(
     const rateBasis = valuation.rateBasis;
     const matVal =
       b.material_value !== undefined || b.gross_value_inr !== undefined
-        ? Number(b.material_value ?? b.gross_value_inr) || 0
+        ? roundDecimal(Math.max(0, Number(b.material_value ?? b.gross_value_inr) || 0), 2)
         : valuation.materialValue;
-    const pShtVal = b.p_sht_value !== undefined ? Number(b.p_sht_value) || 0 : valuation.pShtValue;
+    const pShtVal = b.p_sht_value !== undefined ? roundDecimal(Math.max(0, Number(b.p_sht_value) || 0), 2) : valuation.pShtValue;
     const otherSigned = String(b.other_charges_sign || '+') === '-' ? -(Number(b.other_charges_val) || 0) : Number(b.other_charges_val) || 0;
-    const discountAmt = Number(b.discount_amount) || 0;
+    const discountAmt = roundDecimal(Math.max(0, Number(b.discount_amount) || 0), 2);
     const taxable =
       b.taxable_value_inr !== undefined && b.taxable_value_inr !== null && b.taxable_value_inr !== ''
         ? roundDecimal(Math.max(0, Number(b.taxable_value_inr) || 0), 2)
         : computeTaxInvoiceTaxableAmount({
             materialValue: matVal,
             handlingCharge: validated.handlingVal,
+            brandingCharge: validated.brandingCharge,
             otherChargesSigned: otherSigned,
             discountAmount: discountAmt,
           });
-    const cgst = Number(b.cgst_inr) || 0;
-    const sgst = Number(b.sgst_inr) || 0;
-    const igst = Number(b.igst_inr) || 0;
-    const tcs = Number(b.tcs_amount) || 0;
-    const totalInv = Number(b.total_invoice_inr) || roundDecimal(taxable + cgst + sgst + igst + tcs, 2);
+    const rawGstPct =
+      b.gst_percent !== undefined && b.gst_percent !== null && b.gst_percent !== ''
+        ? Number(b.gst_percent)
+        : b.cgst_pct !== undefined || b.sgst_pct !== undefined || b.igst_pct !== undefined
+        ? (Number(b.cgst_pct) || 0) + (Number(b.sgst_pct) || 0) + (Number(b.igst_pct) || 0)
+        : (Number(existing.cgst_pct) || 0) + (Number(existing.sgst_pct) || 0) + (Number(existing.igst_pct) || 0);
+    const hasExplicitTcs = b.tcs_amount !== undefined && b.tcs_amount !== null && b.tcs_amount !== '';
+    const tcsSeed = hasExplicitTcs ? Number(b.tcs_amount) : Number(existing.tcs_amount ?? 0);
+    const gstSplit = computeTaxInvoiceGstSplit({
+      saleChannel,
+      buyerStateCode,
+      gstPercent: rawGstPct,
+      taxableAmount: taxable,
+      tcsAmount: tcsSeed,
+      above50L: !hasExplicitTcs && existing.tcs_amount === null && Boolean(custRow?.is_above_50l),
+    });
+    const cgst = gstSplit.cgstAmt;
+    const sgst = gstSplit.sgstAmt;
+    const igst = gstSplit.igstAmt;
+    const tcs = gstSplit.tcsAmt;
+    const totalInv = gstSplit.totalInvoiceAmt;
     const prevTotalInv = Number(existing.total_invoice_inr || 0);
     const nextOutstanding = roundDecimal(Math.max(0, totalInv - Number(existing.paid_amount_inr || 0)), 2);
 
@@ -2043,7 +2121,7 @@ veloraRouter.put(
       ['pcso_date', optStr(b.pcso_date)],
       ['party_name', partyName],
       ['party_gstin', optStr(b.party_gstin)],
-      ['party_state_code', optStr(b.party_state_code)],
+      ['party_state_code', buyerStateCode],
       ['party_address', optStr(b.party_address)],
       ['party_city', optStr(b.party_city)],
       ['party_state', optStr(b.party_state)],
@@ -2085,11 +2163,11 @@ veloraRouter.put(
       ['discount_amount', discountAmt],
       ['fob_value', Number(b.fob_value) || 0],
       ['taxable_value_inr', taxable],
-      ['cgst_pct', Number(b.cgst_pct) || 0],
+      ['cgst_pct', gstSplit.cgstPct],
       ['cgst_inr', cgst],
-      ['sgst_pct', Number(b.sgst_pct) || 0],
+      ['sgst_pct', gstSplit.sgstPct],
       ['sgst_inr', sgst],
-      ['igst_pct', Number(b.igst_pct) || 0],
+      ['igst_pct', gstSplit.igstPct],
       ['igst_inr', igst],
       ['tcs_amount', tcs],
       ['total_invoice_inr', totalInv],

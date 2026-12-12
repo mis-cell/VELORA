@@ -3,6 +3,8 @@ import {
   computeDefaultPShtMt,
   computeNetWeightFromQualityBales,
   computeQualityWeightPerBaleMt,
+  computeTaxInvoiceBrandingPrice,
+  computeTaxInvoiceGstSplit,
   computeTaxInvoiceMaterialValuation,
   computeTaxInvoiceTaxableAmount,
   convertUomQuantity,
@@ -10,6 +12,7 @@ import {
   convertWeightToMt,
   isBaleUnit,
   isKgQuantityUnit,
+  normalizeBuyerStateCode,
   normalizeRateBasis,
   resolveTaxInvoiceQualityType,
   resolveTaxInvoiceRateBasis,
@@ -223,6 +226,133 @@ test('Quality Master ROUNDUP Weight(Ton)/Bales formula and Net Weight = Weight(T
   assert.equal(computeNetWeightFromQualityBales(0.428, 15), 6.42);
   assert.equal(computeNetWeightFromQualityBales(0.454, 10), 4.54);
   assert.equal(computeNetWeightFromQualityBales(0, 20), 0);
+});
+
+test('Government Sale Type auto-calculates Branding Price = Quantity (MYP) × 0.50 and resets to 0 for Local/Export', () => {
+  assert.equal(computeTaxInvoiceBrandingPrice('Government', 10000), 5000);
+  assert.equal(computeTaxInvoiceBrandingPrice('government', 500), 250);
+  assert.equal(computeTaxInvoiceBrandingPrice('Government', 123.45), 61.73);
+  assert.equal(computeTaxInvoiceBrandingPrice('Government', 0), 0);
+  assert.equal(computeTaxInvoiceBrandingPrice('Government', -10), 0);
+  assert.equal(computeTaxInvoiceBrandingPrice('Local', 10000), 0);
+  assert.equal(computeTaxInvoiceBrandingPrice('Domestic', 10000), 0);
+  assert.equal(computeTaxInvoiceBrandingPrice('Export', 10000), 0);
+});
+
+test('Taxable Amount includes applicable Government Branding Price once without double-counting', () => {
+  const materialValue = 345000;
+  const brandingCharge = computeTaxInvoiceBrandingPrice('Government', 10000); // 5000
+  assert.equal(brandingCharge, 5000);
+
+  const taxableGov = computeTaxInvoiceTaxableAmount({
+    materialValue,
+    handlingCharge: 20.16,
+    brandingCharge,
+    otherChargesSigned: 1000,
+    discountAmount: 500,
+  });
+  assert.equal(taxableGov, 350520.16);
+
+  const taxableLocal = computeTaxInvoiceTaxableAmount({
+    materialValue,
+    handlingCharge: 20.16,
+    brandingCharge: computeTaxInvoiceBrandingPrice('Local', 10000),
+    otherChargesSigned: 1000,
+    discountAmount: 500,
+  });
+  assert.equal(taxableLocal, 345520.16);
+});
+
+test('Buyer State Code normalization handles string, numeric, and rejects invalid/blank codes', () => {
+  assert.equal(normalizeBuyerStateCode('19'), '19');
+  assert.equal(normalizeBuyerStateCode(19), '19');
+  assert.equal(normalizeBuyerStateCode(' 19 '), '19');
+  assert.equal(normalizeBuyerStateCode('27'), '27');
+  assert.equal(normalizeBuyerStateCode(7), '07');
+  assert.equal(normalizeBuyerStateCode(''), '');
+  assert.equal(normalizeBuyerStateCode(null), '');
+  assert.equal(normalizeBuyerStateCode(undefined), '');
+  assert.equal(normalizeBuyerStateCode('99'), '');
+  assert.equal(normalizeBuyerStateCode('WB'), '');
+});
+
+test('Buyer State Code 19 (West Bengal) splits GST equally into CGST & SGST and zeros IGST', () => {
+  for (const wbCode of ['19', 19, ' 19 ']) {
+    const res = computeTaxInvoiceGstSplit({
+      saleChannel: 'Local',
+      buyerStateCode: wbCode,
+      gstPercent: 5,
+      taxableAmount: 100000,
+      tcsAmount: 0,
+    });
+    assert.equal(res.isWestBengal, true);
+    assert.equal(res.cgstPct, 2.5);
+    assert.equal(res.sgstPct, 2.5);
+    assert.equal(res.igstPct, 0);
+    assert.equal(res.cgstAmt, 2500);
+    assert.equal(res.sgstAmt, 2500);
+    assert.equal(res.igstAmt, 0);
+    assert.equal(res.totalGstAmt, 5000);
+    assert.equal(res.totalInvoiceAmt, 105000);
+  }
+});
+
+test('Other valid Buyer State Codes apply full GST to IGST and zero CGST & SGST', () => {
+  for (const otherCode of ['27', 27, '07', 8]) {
+    const res = computeTaxInvoiceGstSplit({
+      saleChannel: 'Government',
+      buyerStateCode: otherCode,
+      gstPercent: 12,
+      taxableAmount: 100000,
+      tcsAmount: 150,
+    });
+    assert.equal(res.isWestBengal, false);
+    assert.equal(res.hasValidBuyerState, true);
+    assert.equal(res.cgstPct, 0);
+    assert.equal(res.sgstPct, 0);
+    assert.equal(res.igstPct, 12);
+    assert.equal(res.cgstAmt, 0);
+    assert.equal(res.sgstAmt, 0);
+    assert.equal(res.igstAmt, 12000);
+    assert.equal(res.totalGstAmt, 12000);
+    assert.equal(res.totalInvoiceAmt, 112150);
+  }
+});
+
+test('Blank/invalid Buyer State Code and Export sale channel never auto-apply IGST or CGST/SGST', () => {
+  for (const blankCode of ['', null, undefined, '99', 'XX']) {
+    const res = computeTaxInvoiceGstSplit({
+      saleChannel: 'Local',
+      buyerStateCode: blankCode,
+      gstPercent: 5,
+      taxableAmount: 100000,
+      tcsAmount: 0,
+    });
+    assert.equal(res.hasValidBuyerState, false);
+    assert.equal(res.cgstPct, 0);
+    assert.equal(res.sgstPct, 0);
+    assert.equal(res.igstPct, 0);
+    assert.equal(res.cgstAmt, 0);
+    assert.equal(res.sgstAmt, 0);
+    assert.equal(res.igstAmt, 0);
+    assert.equal(res.totalGstAmt, 0);
+    assert.equal(res.totalInvoiceAmt, 100000);
+  }
+
+  const exportRes = computeTaxInvoiceGstSplit({
+    saleChannel: 'Export',
+    buyerStateCode: '19',
+    gstPercent: 18,
+    taxableAmount: 100000,
+    tcsAmount: 0,
+  });
+  assert.equal(exportRes.isExport, true);
+  assert.equal(exportRes.gstPercent, 0);
+  assert.equal(exportRes.cgstPct, 0);
+  assert.equal(exportRes.sgstPct, 0);
+  assert.equal(exportRes.igstPct, 0);
+  assert.equal(exportRes.totalGstAmt, 0);
+  assert.equal(exportRes.totalInvoiceAmt, 100000);
 });
 
 console.log(`\nAll ${passed} Tax Invoice & UOM tests passed!`);

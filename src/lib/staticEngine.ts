@@ -8,6 +8,12 @@ import { invoiceDispatchFields, readInvoiceDispatchDetails } from '../shared/pro
 import { ENTITY_CONFIGS } from '../shared/entities';
 import { roundDecimal, safePercentage } from '../shared/formatters';
 import { ALL_SUBMODULES, MODULE_TREE, PERMISSION_ACTIONS } from '../shared/modules';
+import {
+  computeTaxInvoiceBrandingPrice,
+  computeTaxInvoiceGstSplit,
+  computeTaxInvoiceTaxableAmount,
+  normalizeBuyerStateCode,
+} from '../shared/uomCalculations';
 
 const STORAGE_KEY = 'velora_gh_pages_state_v3';
 
@@ -1916,12 +1922,73 @@ export async function handleStaticApiRequest<T>(method: string, rawPath: string,
           });
         }
       };
+      const normalizeStaticTaxInvoice = (base: Row, incoming: Row): Row => {
+        const merged: Row = { ...base, ...incoming, ...dispatchColumns };
+        const rawSale = String(merged.sale_channel || 'Local');
+        const saleChannel = rawSale === 'Local' ? 'Domestic' : ['Domestic', 'Export', 'Government'].includes(rawSale) ? rawSale : 'Domestic';
+        const packingQty = Math.max(0, Number(merged.packing_qty) || 0);
+        const noOfUnit = Math.max(0, Number(merged.no_of_unit) || 0);
+        const calcQty = roundDecimal(packingQty * noOfUnit, 3);
+        const rawQty = Number(merged.quantity_myp);
+        const quantityMyp = Number.isFinite(rawQty) && rawQty > 0 ? rawQty : calcQty;
+        const brandingCharge = computeTaxInvoiceBrandingPrice(saleChannel, quantityMyp);
+        const matVal = roundDecimal(Math.max(0, Number(merged.material_value ?? merged.gross_value_inr) || 0), 2);
+        const handlingVal = Math.max(0, Number(merged.handling_charge_val) || 0);
+        const otherSigned = String(merged.other_charges_sign || '+') === '-'
+          ? -(Number(merged.other_charges_val) || 0)
+          : Number(merged.other_charges_val) || 0;
+        const discountAmt = roundDecimal(Math.max(0, Number(merged.discount_amount) || 0), 2);
+        const hasTaxable = incoming.taxable_value_inr !== undefined && incoming.taxable_value_inr !== null && incoming.taxable_value_inr !== '';
+        const taxable = hasTaxable
+          ? roundDecimal(Math.max(0, Number(incoming.taxable_value_inr) || 0), 2)
+          : computeTaxInvoiceTaxableAmount({
+              materialValue: matVal,
+              handlingCharge: handlingVal,
+              brandingCharge,
+              otherChargesSigned: otherSigned,
+              discountAmount: discountAmt,
+            });
+        const buyerStateCode = normalizeBuyerStateCode(merged.party_state_code) || null;
+        const rawGstPct =
+          merged.gst_percent !== undefined && merged.gst_percent !== null && merged.gst_percent !== ''
+            ? Number(merged.gst_percent)
+            : (Number(merged.cgst_pct) || 0) + (Number(merged.sgst_pct) || 0) + (Number(merged.igst_pct) || 0);
+        const gstSplit = computeTaxInvoiceGstSplit({
+          saleChannel,
+          buyerStateCode,
+          gstPercent: rawGstPct,
+          taxableAmount: taxable,
+          tcsAmount: Number(merged.tcs_amount) || 0,
+        });
+        return {
+          ...merged,
+          sale_channel: saleChannel,
+          quantity_myp: quantityMyp,
+          branding_charge_ps: brandingCharge,
+          party_state_code: buyerStateCode,
+          material_value: matVal,
+          gross_value_inr: matVal,
+          taxable_value_inr: taxable,
+          cgst_pct: gstSplit.cgstPct,
+          sgst_pct: gstSplit.sgstPct,
+          igst_pct: gstSplit.igstPct,
+          cgst_inr: gstSplit.cgstAmt,
+          sgst_inr: gstSplit.sgstAmt,
+          igst_inr: gstSplit.igstAmt,
+          tcs_amount: gstSplit.tcsAmt,
+          total_invoice_inr: gstSplit.totalInvoiceAmt,
+          outstanding_inr: Math.max(0, roundDecimal(gstSplit.totalInvoiceAmt - (Number(merged.paid_amount_inr) || 0), 2)),
+        };
+      };
       if (method === 'POST') {
         const rawSaleType = String(invoicePayload.sale_channel || 'Local');
         const defaultPrefix =
           rawSaleType === 'Export' ? 'EXP/26-27/' : rawSaleType === 'Government' ? 'JC/26-27/' : 'GH/26-27/';
         const docNo = String(invoicePayload.document_number || '').trim() || nextDocForPrefix(defaultPrefix);
-        const rec: Row = { ...invoicePayload, document_number: docNo, ...dispatchColumns, id: `inv-${Date.now()}`, is_deleted: 0, status: 'Posted' };
+        const rec = normalizeStaticTaxInvoice(
+          { id: `inv-${Date.now()}`, is_deleted: 0, status: 'Posted' },
+          { ...invoicePayload, document_number: docNo }
+        );
         getEntities(st, 'sales_invoices').push(rec);
         syncStaticTransporter();
         saveState(st);
@@ -1930,7 +1997,9 @@ export async function handleStaticApiRequest<T>(method: string, rawPath: string,
       if (method === 'PUT' && id) {
         const list = getEntities(st, 'sales_invoices');
         const idx = list.findIndex((r) => r.id === id);
-        if (idx >= 0) list[idx] = { ...list[idx], ...invoicePayload, ...dispatchColumns };
+        if (idx >= 0) {
+          list[idx] = normalizeStaticTaxInvoice(list[idx], invoicePayload);
+        }
         if (dispatch_details !== undefined) syncStaticTransporter();
         saveState(st);
         return list[idx] as T;
