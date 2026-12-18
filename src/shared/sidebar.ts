@@ -25,13 +25,15 @@ function stage(code: string, name: string, icon: string, ...items: string[]): Mo
   };
 }
 
+export const MASTER_DATA = [
+  'MASTER_UNIT', 'MASTER_UOM', 'MASTER_GRADES', 'MASTER_PRODUCTS', 'MASTER_SPECS',
+  'MASTER_PACKAGING', 'MASTER_GODOWNS', 'EXEC_TERRITORIES', 'MASTER_CUSTOMERS',
+  'MASTER_BROKERS', 'MASTER_PRICE_COND', 'MASTER_PAY_TERMS', 'MASTER_COMM_TERMS',
+];
+
 export const SIDEBAR = [
   stage('EXEC', 'Dashboards & Worklist', 'LayoutDashboard',
     'EXEC_DASHBOARD', 'EXEC_COMMAND', 'BI_WORKFLOWS'),
-  stage('MASTER', 'Master Data', 'Database',
-    'MASTER_UNIT', 'MASTER_UOM', 'MASTER_GRADES', 'MASTER_PRODUCTS', 'MASTER_SPECS',
-    'MASTER_PACKAGING', 'MASTER_GODOWNS', 'EXEC_TERRITORIES', 'MASTER_CUSTOMERS',
-    'MASTER_BROKERS', 'MASTER_PRICE_COND', 'MASTER_PAY_TERMS', 'MASTER_COMM_TERMS'),
   stage('PLAN', 'Sales Planning & Rates', 'Tag',
     'EXEC_MARKET_INTEL', 'EXEC_FORECAST', 'EXEC_BUDGETS', 'EXEC_TARGETS',
     'PRICING_MARKET', 'FIN_COST_SHEET', 'PRICING_ENGINE', 'PRICING_DISCOUNTS'),
@@ -64,5 +66,5 @@ export const SIDEBAR = [
   stage('REPORTS', 'Reports & Documents', 'BarChart3',
     'BI_PERCENTAGES', 'BI_MIS_REPORTS', 'BI_DOCUMENTS'),
   stage('ADMIN', 'Administration', 'Shield',
-    'ADMIN_DASHBOARD', 'ADMIN_ROLES', 'ADMIN_USERS', 'ADMIN_AUDIT', 'ADMIN_DB_VIEWER'),
+    ...MASTER_DATA, 'ADMIN_DASHBOARD', 'ADMIN_ROLES', 'ADMIN_USERS', 'ADMIN_AUDIT', 'ADMIN_DB_VIEWER'),
 ];

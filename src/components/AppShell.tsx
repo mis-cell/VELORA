@@ -33,7 +33,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { apiGet, apiPost } from '../lib/api';
-import { SIDEBAR } from '../shared/sidebar';
+import { MASTER_DATA, SIDEBAR } from '../shared/sidebar';
 import { formatDateIN } from '../shared/formatters';
 import { VeloraLogo } from './VeloraLogo';
 
@@ -218,7 +218,7 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
         const groupMatch = g.name.toLowerCase().includes(q);
         const matchingSubs = groupMatch
           ? g.submodules
-          : g.submodules.filter((s) => s.name.toLowerCase().includes(q) || s.description.toLowerCase().includes(q));
+          : g.submodules.filter((s) => (MASTER_DATA.includes(s.code) && 'master data'.includes(q)) || s.name.toLowerCase().includes(q) || s.description.toLowerCase().includes(q));
         return { ...g, submodules: matchingSubs };
       })
       .filter((g) => g.submodules.length > 0);
@@ -307,12 +307,68 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
     }
   };
 
+  const [masterOpen, setMasterOpen] = useState(false);
+  useEffect(() => {
+    if (activeSub && MASTER_DATA.includes(activeSub.code)) setMasterOpen(true);
+  }, [activeSub?.code]);
+
   const handleNavigateSubmodule = (route: string) => {
     onNavigate(route);
     setMobileMenuOpen(false);
     if (autoHide) {
       setHoverExpanded(false);
     }
+  };
+
+  const renderSubmenus = (group: typeof visibleGroups[number], searching = false) => {
+    const renderItem = (sub: typeof group.submodules[number]) => {
+    const isActive = sub.route === currentRoute;
+    return (
+      <button
+        key={sub.code}
+        type="button"
+        aria-current={isActive ? 'page' : undefined}
+        onClick={() => handleNavigateSubmodule(sub.route)}
+        title={sub.description}
+        className={`relative w-full text-left px-2.5 py-1.5 rounded-md text-xs transition-colors flex items-center justify-between gap-2 ${
+          isActive
+            ? 'bg-[var(--velora-primary)] text-white font-bold shadow-xs'
+            : 'text-[var(--velora-ink-secondary)] hover:bg-[var(--velora-primary-tint)] hover:text-[var(--velora-ink-strong)] font-medium'
+        }`}
+      >
+        <span className="min-w-0 whitespace-normal text-left leading-4">{sub.name}</span>
+      </button>
+    );
+    };
+    if (group.code !== 'ADMIN') return group.submodules.map(renderItem);
+
+    const masters = group.submodules.filter(item => MASTER_DATA.includes(item.code));
+    const expanded = searching || masterOpen;
+    return (
+      <>
+        {masters.length > 0 && (
+          <>
+            <button
+              type="button"
+              aria-expanded={expanded}
+              onClick={() => setMasterOpen(open => !open)}
+              disabled={searching}
+              className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-xs font-semibold hover:bg-[var(--velora-primary-tint)]"
+            >
+              <Database className="w-4 h-4 text-[var(--velora-ocean)]" />
+              Master Data
+              {expanded ? <ChevronDown className="ml-auto w-4 h-4" /> : <ChevronRight className="ml-auto w-4 h-4" />}
+            </button>
+            {expanded && (
+              <div className="ml-3 border-l border-[var(--velora-border)] pl-1 space-y-0.5">
+                {masters.map(renderItem)}
+              </div>
+            )}
+          </>
+        )}
+        {group.submodules.filter(item => !MASTER_DATA.includes(item.code)).map(renderItem)}
+      </>
+    );
   };
 
   return (
@@ -454,25 +510,7 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
 
                 {isOpen && (
                   <div className="ml-4 pl-2.5 border-l border-[var(--velora-border)] space-y-0.5 py-0.5">
-                    {group.submodules.map((sub) => {
-                      const isActive = sub.route === currentRoute;
-                      return (
-                        <button
-                          key={sub.code}
-                          type="button"
-                          aria-current={isActive ? 'page' : undefined}
-                          onClick={() => handleNavigateSubmodule(sub.route)}
-                          title={sub.description}
-                          className={`relative w-full text-left px-2.5 py-1.5 rounded-md text-xs transition-colors flex items-center justify-between gap-2 ${
-                            isActive
-                              ? 'bg-[var(--velora-primary)] text-white font-bold shadow-xs'
-                              : 'text-[var(--velora-ink-secondary)] hover:bg-[var(--velora-primary-tint)] hover:text-[var(--velora-ink-strong)] font-medium'
-                          }`}
-                        >
-                          <span className="min-w-0 whitespace-normal text-left leading-4">{sub.name}</span>
-                        </button>
-                      );
-                    })}
+                    {renderSubmenus(group, Boolean(menuFilter.trim()))}
                   </div>
                 )}
               </div>
@@ -553,24 +591,7 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
                     </button>
                     {isOpen && (
                       <div className="pl-3 space-y-0.5">
-                        {group.submodules.map((sub) => {
-                          const isActive = sub.route === currentRoute;
-                          return (
-                            <button
-                              key={sub.code}
-                              type="button"
-                              aria-current={isActive ? 'page' : undefined}
-                              onClick={() => handleNavigateSubmodule(sub.route)}
-                              className={`w-full text-left px-3 py-1.5 rounded-md text-xs transition-colors ${
-                                isActive
-                                  ? 'bg-[var(--velora-primary)] text-white font-bold'
-                                  : 'text-[var(--velora-ink-secondary)] hover:bg-[var(--velora-primary-tint)] font-medium'
-                              }`}
-                            >
-                              {sub.name}
-                            </button>
-                          );
-                        })}
+                        {renderSubmenus(group)}
                       </div>
                     )}
                   </div>
