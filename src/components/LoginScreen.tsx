@@ -59,7 +59,7 @@ export function LoginScreen() {
           <VeloraLogo size="md" surface="dark" showWordmark subtitle="Bally Jute Company Limited" />
           <div className="signin-caption">
             <span>Mill operations</span>
-            <p>Sales, production<br />&amp; dispatch</p>
+            <p>Sales &amp; dispatch</p>
           </div>
         </div>
 
