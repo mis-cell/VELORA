@@ -33,7 +33,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { apiGet, apiPost } from '../lib/api';
-import { MODULE_TREE, getSubmoduleByRoute, type ModuleGroupDef } from '../shared/modules';
+import { SIDEBAR } from '../shared/sidebar';
 import { formatDateIN } from '../shared/formatters';
 import { VeloraLogo } from './VeloraLogo';
 
@@ -133,8 +133,8 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
   const [pwBusy, setPwBusy] = useState(false);
 
   // Filter side menu strictly by user permissions (deny-by-default)
-  const visibleGroups: ModuleGroupDef[] = useMemo(() => {
-    return MODULE_TREE.map((group) => {
+  const visibleGroups = useMemo(() => {
+    return SIDEBAR.map((group) => {
       const visibleSubs = group.submodules.filter((sub) => {
         if (sub.isAdminOnly && !user?.is_admin && user?.role_code !== 'SUPER_ADMIN') return false;
         return can(sub.code, 'access') || can(sub.code, 'view');
@@ -143,14 +143,10 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
     }).filter((g) => g.submodules.length > 0);
   }, [can, user]);
 
-  const activeSub = getSubmoduleByRoute(currentRoute);
-  const activeGroup = useMemo(
-    () =>
-      visibleGroups.find((g) => g.code === activeSub?.parentCode) ||
-      visibleGroups.find((g) => g.submodules.some((s) => s.route === currentRoute)) ||
-      visibleGroups[0],
-    [visibleGroups, activeSub?.parentCode, currentRoute]
+  const activeGroup = visibleGroups.find(group =>
+    group.submodules.some(item => item.route === currentRoute)
   );
+  const activeSub = activeGroup?.submodules.find(item => item.route === currentRoute);
 
   // Accordion open groups in Side Menu
   const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(() => ({
@@ -162,7 +158,7 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
     if (activeSub?.parentCode) {
       setExpandedGroups((prev) => ({ ...prev, [activeSub.parentCode]: true }));
     }
-  }, [activeSub?.parentCode]);
+  }, [activeSub?.parentCode, currentRoute]);
 
   // Persist Auto-Hide preference
   useEffect(() => {
@@ -433,6 +429,7 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
               <div key={group.code} className="space-y-0.5">
                 <button
                   type="button"
+                  aria-expanded={isOpen}
                   onClick={() => toggleGroup(group.code)}
                   className={`w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs font-bold transition-colors ${
                     isGroupActive
@@ -446,7 +443,7 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
                         isGroupActive ? 'text-[var(--velora-primary)] dark:text-[#60A5FA]' : 'text-[var(--velora-ocean)]'
                       }`}
                     />
-                    <span className="truncate">{group.name}</span>
+                    <span className="min-w-0 whitespace-normal text-left leading-4">{group.name}</span>
                   </span>
                   {isOpen ? (
                     <ChevronDown className="w-3.5 h-3.5 text-[var(--velora-ink-muted)] shrink-0" />
@@ -471,7 +468,7 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
                               : 'text-[var(--velora-ink-secondary)] hover:bg-[var(--velora-primary-tint)] hover:text-[var(--velora-ink-strong)] font-medium'
                           }`}
                         >
-                          <span className="truncate">{sub.name}</span>
+                          <span className="min-w-0 whitespace-normal text-left leading-4">{sub.name}</span>
                         </button>
                       );
                     })}
@@ -543,6 +540,7 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
                   <div key={group.code} className="space-y-1">
                     <button
                       type="button"
+                      aria-expanded={isOpen}
                       onClick={() => toggleGroup(group.code)}
                       className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-lg text-xs font-bold text-[var(--velora-ink-strong)] bg-[var(--velora-surface-alt)] border border-[var(--velora-border)]"
                     >
