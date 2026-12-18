@@ -186,7 +186,7 @@ export function BaleManagementPage() {
   return (
     <div className="space-y-5">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="register-heading flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-[var(--velora-ink-strong)] tracking-tight">
             Bale Management &amp; Barcode / QR Register
@@ -217,7 +217,7 @@ export function BaleManagementPage() {
           { label: 'Total Net Finished Stock', value: `${summary.totalNetMt} MT`, sub: 'Computed from Gross − Tare' },
           { label: 'Mean Bag Weight', value: `${summary.avgBagWtG} g`, sub: 'Weighted average across bales' },
         ].map((k) => (
-          <div key={k.label} className="p-3.5 rounded-lg bg-[var(--velora-surface)] border border-[var(--velora-border)] shadow-2xs">
+          <div key={k.label} className="metric-card shadow-2xs">
             <div className="text-[11px] font-semibold uppercase tracking-wide text-[var(--velora-ink-muted)]">{k.label}</div>
             <div className="mt-1 text-lg font-bold font-mono tabular-nums text-[var(--velora-ink-strong)]">{k.value}</div>
             <div className="mt-0.5 text-[11px] text-[var(--velora-ink-muted)]">{k.sub}</div>
@@ -301,7 +301,7 @@ export function BaleManagementPage() {
       {/* Printable Bale Identification Label Modal */}
       {labelBale && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 velora-modal-backdrop flex items-center justify-center p-4">
-          <div className="w-full max-w-lg bg-[var(--velora-surface)] border border-[var(--velora-border-strong)] rounded-xl shadow-2xl overflow-hidden">
+          <div className="w-full max-w-lg bg-[var(--velora-surface)] border border-[var(--velora-border-strong)] workspace-dialog rounded-xl shadow-2xl overflow-hidden">
             <div className="h-1 w-full feather-accent-bar no-print" />
             <div className="px-5 py-3 velora-modal-header flex items-center justify-between no-print">
               <div className="flex items-center gap-2 text-sm font-bold text-[var(--velora-ink-strong)]">

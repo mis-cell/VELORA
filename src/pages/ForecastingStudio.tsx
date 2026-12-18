@@ -110,7 +110,7 @@ export function ForecastingStudio() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="register-heading flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-[var(--velora-ink)] tracking-tight">
             Statistical Sales Forecasting, Demand Planning &amp; Risk Analytics
@@ -182,7 +182,7 @@ export function ForecastingStudio() {
         {/* Forecast Table */}
         {data.forecastRows.length > 0 && (
           <div className="mt-4 overflow-x-auto">
-            <table className="w-full text-xs">
+            <table className="workspace-data w-full text-xs">
               <thead>
                 <tr className="border-b border-[var(--velora-border)] text-[11px] uppercase text-[var(--velora-ink-muted)]">
                   <th className="py-2 text-left">Forecast Month</th>
@@ -223,7 +223,7 @@ export function ForecastingStudio() {
           icon={<AlertTriangle className="w-3.5 h-3.5 text-[var(--velora-coral)]" />}
         >
           <div className="overflow-x-auto">
-            <table className="w-full text-xs">
+            <table className="workspace-data w-full text-xs">
               <thead>
                 <tr className="border-b border-[var(--velora-border)] text-[11px] uppercase text-[var(--velora-ink-muted)]">
                   <th className="py-2 text-left">Contract / Customer</th>
@@ -259,7 +259,7 @@ export function ForecastingStudio() {
           tone="ocean"
         >
           <div className="overflow-x-auto">
-            <table className="w-full text-xs">
+            <table className="workspace-data w-full text-xs">
               <thead>
                 <tr className="border-b border-[var(--velora-border)] text-[11px] uppercase text-[var(--velora-ink-muted)]">
                   <th className="py-2 text-left">Customer</th>

@@ -66,7 +66,7 @@ export function JuteProductDesk() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="register-heading flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-[var(--velora-ink)] tracking-tight">
             Jute Product Category Workbench (Req #59–#63)
@@ -102,24 +102,24 @@ export function JuteProductDesk() {
       {current && (
         <>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-            <div className="p-3.5 rounded-lg bg-[var(--velora-surface)] border border-[var(--velora-border)]">
+            <div className="metric-card">
               <div className="text-[11px] font-semibold uppercase text-[var(--velora-ink-muted)]">Billed Revenue</div>
               <div className="mt-1 text-2xl font-bold font-mono tabular-nums text-[var(--velora-ink)]">{formatINR(current.billedValueInr, numberMode)}</div>
               <div className="mt-1 text-xs text-[var(--velora-ink-muted)]">{formatQuantity(current.billedQtyMt, 'MT')} invoiced</div>
             </div>
-            <div className="p-3.5 rounded-lg bg-[var(--velora-surface)] border border-[var(--velora-border)]">
+            <div className="metric-card">
               <div className="text-[11px] font-semibold uppercase text-[var(--velora-ink-muted)]">Unreserved ATP Stock</div>
               <div className="mt-1 text-2xl font-bold font-mono tabular-nums text-[var(--velora-coral)]">
                 {formatQuantity(current.availableStockMt, 'MT')}
               </div>
               <div className="mt-1 text-xs text-[var(--velora-ink-muted)]">{formatQuantity(current.balesInStock, 'Bales/Packs', 0)}</div>
             </div>
-            <div className="p-3.5 rounded-lg bg-[var(--velora-surface)] border border-[var(--velora-border)]">
+            <div className="metric-card">
               <div className="text-[11px] font-semibold uppercase text-[var(--velora-ink-muted)]">Reserved Stock</div>
               <div className="mt-1 text-2xl font-bold font-mono tabular-nums text-[var(--velora-ink)]">{formatQuantity(current.reservedStockMt, 'MT')}</div>
               <div className="mt-1 text-xs text-[var(--velora-ink-muted)]">Locked for active release orders</div>
             </div>
-            <div className="p-3.5 rounded-lg bg-[var(--velora-surface)] border border-[var(--velora-border)]">
+            <div className="metric-card">
               <div className="text-[11px] font-semibold uppercase text-[var(--velora-ink-muted)]">Open Contract Balance</div>
               <div className="mt-1 text-2xl font-bold font-mono tabular-nums text-[var(--velora-ocean)]">
                 {formatQuantity(current.pendingContractMt, 'MT')}
@@ -136,7 +136,7 @@ export function JuteProductDesk() {
             bodyClassName="p-0"
           >
             <div className="overflow-x-auto">
-              <table className="w-full text-xs">
+              <table className="workspace-data w-full text-xs">
                 <thead>
                   <tr className="bg-[var(--velora-surface-tint)] border-b border-[var(--velora-border)] text-[11px] uppercase text-[var(--velora-ink-muted)]">
                     <th className="px-4 py-2.5 text-left">SKU / Product</th>

@@ -84,7 +84,7 @@ export function GovernmentJuteSmartPage() {
   return (
     <div className="space-y-5">
       {/* Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="register-heading flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-[var(--velora-ink-strong)] tracking-tight">
             Government Sales &amp; 2026 JUTE-SMART Compliance Desk
@@ -177,7 +177,7 @@ export function GovernmentJuteSmartPage() {
         bodyClassName="p-0"
       >
         <div className="overflow-x-auto">
-          <table className="w-full text-xs">
+          <table className="workspace-data w-full text-xs">
             <thead>
               <tr className="bg-[var(--velora-surface-tint)] border-b border-[var(--velora-border)] text-[11px] uppercase text-[var(--velora-ink-muted)]">
                 <th className="px-3.5 py-2.5 text-left">PCSO / Agency</th>
@@ -276,7 +276,7 @@ export function GovernmentJuteSmartPage() {
         bodyClassName="p-0"
       >
         <div className="overflow-x-auto">
-          <table className="w-full text-xs">
+          <table className="workspace-data w-full text-xs">
             <thead>
               <tr className="bg-[var(--velora-surface-tint)] border-b border-[var(--velora-border)] text-[11px] uppercase text-[var(--velora-ink-muted)]">
                 <th className="px-3.5 py-2.5 text-left">Certificate No</th>

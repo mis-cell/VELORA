@@ -14,7 +14,6 @@ export function LoginScreen() {
   const [showPassword, setShowPassword] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [imgError, setImgError] = useState(false);
 
   // Forgot password modal state
   const [showForgot, setShowForgot] = useState(false);
@@ -55,26 +54,15 @@ export function LoginScreen() {
 
   return (
     <div className="min-h-screen feather-canvas flex items-center justify-center p-4 sm:p-8">
-      <div className="w-full max-w-4xl bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-2xl shadow-xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 items-stretch">
-        {/* Left Visual Enterprise Showcase */}
-        <div className="lg:col-span-5 relative min-h-[220px] lg:min-h-[540px] bg-slate-900 overflow-hidden flex flex-col justify-between">
-          {!imgError && (
-            <img
-              src={`${import.meta.env.BASE_URL}assets/aistudio/isolated-feather-studio_ed250dd0.jpg`}
-              alt="Velora Iridescent Feather Studio Artwork"
-              referrerPolicy="no-referrer"
-              onError={() => setImgError(true)}
-              className="absolute inset-0 w-full h-full object-cover object-center"
-            />
-          )}
-          <div className="absolute inset-0 bg-gradient-to-t from-[#1F1926]/80 via-[#1F1926]/20 to-transparent" />
-
-          <div className="relative z-10 p-6">
-            <VeloraLogo size="md" surface="dark" showWordmark subtitle="Bally Jute Company Limited" />
+      <div className="signin-panel w-full max-w-4xl bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-2xl shadow-xl overflow-hidden grid grid-cols-1 lg:grid-cols-12 items-stretch">
+        <div className="signin-art lg:col-span-5">
+          <VeloraLogo size="md" surface="dark" showWordmark subtitle="Bally Jute Company Limited" />
+          <div className="signin-caption">
+            <span>Mill operations</span>
+            <p>Sales, production<br />&amp; dispatch</p>
           </div>
         </div>
 
-        {/* Right Clean Normal Login Form */}
         <div className="lg:col-span-7 p-7 sm:p-10 flex flex-col justify-center">
           <div>
             <div className="h-1 w-14 rounded-[2px] feather-accent-bar mb-5" />

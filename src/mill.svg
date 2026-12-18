@@ -1,0 +1,25 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 620 160" fill="none">
+  <defs>
+    <linearGradient id="sky" x2="0" y2="1">
+      <stop stop-color="#ffe1a4"/><stop offset="1" stop-color="#fd8586"/>
+    </linearGradient>
+    <pattern id="windows" width="26" height="18" patternUnits="userSpaceOnUse">
+      <rect width="17" height="9" rx="1" fill="#ffc798"/>
+      <path d="M8 0v9" stroke="#443369" stroke-width="2"/>
+    </pattern>
+    <pattern id="thread" width="5" height="6" patternUnits="userSpaceOnUse">
+      <path d="M0 0h5" stroke="#c5bafb" stroke-opacity=".4"/>
+    </pattern>
+  </defs>
+  <circle cx="318" cy="96" r="76" fill="url(#sky)"/>
+  <path d="M0 144Q110 52 253 108T620 76v84H0" fill="#9984ee" opacity=".42"/>
+  <path d="M0 154Q175 82 292 128T620 90v70H0" fill="#44c6b8" opacity=".5"/>
+  <path d="M196 127l5-93h15l6 93m174 0 5-116h16l5 116" fill="#28204b"/>
+  <path d="M200 38h17m-17 7h17m183-29h18m-18 7h18" stroke="#f9b178" stroke-width="3"/>
+  <path d="M117 160v-47l67-29v29l67-29v29l67-29v29l67-29v29l67-29v29h48v47" fill="#211c43"/>
+  <path d="M117 113l67-29v29l67-29v29l67-29v29l67-29v29l67-29v29" stroke="#c6b6ff" stroke-width="2"/>
+  <path d="M131 124h302v32H131z" fill="url(#windows)" opacity=".82"/>
+  <path d="M0 160q103-80 284-22t336-52v74" fill="#261a50"/>
+  <path d="M0 160q103-80 284-22t336-52v74" fill="url(#thread)"/>
+  <path d="M0 160q103-80 284-22t336-52" stroke="#85e3da" stroke-width="2"/>
+</svg>

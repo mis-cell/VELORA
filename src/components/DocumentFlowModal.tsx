@@ -50,7 +50,7 @@ export function DocumentFlowModal({ entityType, recordId, onClose, onNavigate }:
 
   return (
     <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/60 flex items-center justify-center p-4 no-print">
-      <div className="w-full max-w-3xl bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
+      <div className="w-full max-w-3xl bg-[var(--velora-surface)] border border-[var(--velora-border)] workspace-dialog rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
         <div className="h-[3px] w-full feather-accent-bar shrink-0" />
         <div className="px-5 py-3 border-b border-[var(--velora-border)] bg-gradient-to-r from-[var(--velora-rose-tint)] via-[var(--velora-surface)] to-[var(--velora-cyan-tint)] flex items-center justify-between">
           <div className="flex items-center gap-2.5">

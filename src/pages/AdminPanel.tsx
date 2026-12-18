@@ -625,7 +625,7 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
   return (
     <div className="space-y-6">
       {/* Header & Section Tabs */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="register-heading flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-[var(--velora-ink-strong)] tracking-tight">
             Velora Administration &amp; Security Control Centre
@@ -673,7 +673,7 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
               { label: 'RBAC Roles & Modules', val: `${dash.stats.totalRoles} Roles`, sub: `${dash.stats.totalModules} groups · ${dash.stats.totalSubmodules} submodules` },
               { label: 'Database & Health', val: dash.stats.appHealth, sub: `${dash.stats.databaseTableCount} Velora SQL tables` },
             ].map((s) => (
-              <div key={s.label} className="p-3.5 rounded-lg bg-[var(--velora-surface)] border border-[var(--velora-border)] shadow-2xs">
+              <div key={s.label} className="metric-card shadow-2xs">
                 <div className="text-[11px] font-semibold uppercase tracking-wide text-[var(--velora-ink-muted)]">{s.label}</div>
                 <div className="mt-1 text-xl font-bold font-mono tabular-nums text-[var(--velora-ink-strong)]">{s.val}</div>
                 <div className="mt-0.5 text-[11px] text-[var(--velora-ink-muted)]">{s.sub}</div>
@@ -862,7 +862,7 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
 
           <div className="bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-lg overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full text-xs">
+              <table className="workspace-data w-full text-xs">
                 <thead>
                   <tr className="bg-[var(--velora-surface-tint)] border-b border-[var(--velora-border)] text-[11px] uppercase text-[var(--velora-ink-muted)]">
                     <th className="px-3.5 py-2.5 text-left">User / Emp Code</th>
@@ -1078,7 +1078,7 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
           {/* Scrollable 22-Action Matrix Table */}
           <div className="bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-lg overflow-hidden">
             <div className="overflow-x-auto max-h-[580px]">
-              <table className="w-full text-[11px] border-collapse">
+              <table className="workspace-data w-full text-[11px] border-collapse">
                 <thead className="sticky top-0 z-20 bg-[var(--velora-surface-tint)] border-b border-[var(--velora-border)]">
                   <tr>
                     <th className="sticky left-0 z-30 bg-[var(--velora-surface-tint)] px-3 py-2.5 text-left min-w-[240px] font-bold text-[var(--velora-ink-strong)] border-r border-[var(--velora-border)]">
@@ -1307,7 +1307,7 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
                   </div>
                   <div className="overflow-x-auto max-h-[440px]">
                     {tablePreview && tablePreview.rows.length > 0 ? (
-                      <table className="w-full text-[11px]">
+                      <table className="workspace-data w-full text-[11px]">
                         <thead>
                           <tr className="bg-[var(--velora-surface-tint)] border-b border-[var(--velora-border-strong)]">
                             {Object.keys(tablePreview.rows[0]).map((col) => (
@@ -1400,7 +1400,7 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
                 </button>
               </div>
               <div className="overflow-x-auto">
-                <table className="w-full text-xs">
+                <table className="workspace-data w-full text-xs">
                   <thead>
                     <tr className="bg-[var(--velora-surface-tint)] border-b border-[var(--velora-border)] text-[11px] uppercase text-[var(--velora-ink-muted)]">
                       <th className="px-3.5 py-2.5 text-left">Timestamp</th>
@@ -1497,7 +1497,7 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
                 />
               </div>
               <div className="overflow-x-auto max-h-[540px]">
-                <table className="w-full text-xs">
+                <table className="workspace-data w-full text-xs">
                   <thead className="sticky top-0 bg-[var(--velora-surface-tint)] border-b border-[var(--velora-border)] text-[11px] uppercase text-[var(--velora-ink-muted)]">
                     <tr>
                       <th className="px-3 py-2 text-left">Req #</th>
@@ -1538,7 +1538,7 @@ export function AdminPanel({ initialTab, onNavigate }: AdminPanelProps) {
       {/* Create / Edit User Modal — Single-Mill Bally Jute Company Limited */}
       {userModal.open && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 bg-black/60 backdrop-blur-[2px] flex items-center justify-center p-4">
-          <div className="w-full max-w-2xl bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
+          <div className="w-full max-w-2xl bg-[var(--velora-surface)] border border-[var(--velora-border)] workspace-dialog rounded-xl shadow-2xl overflow-hidden max-h-[90vh] flex flex-col">
             <div className="h-1 w-full feather-accent-bar shrink-0" />
             <div className="px-5 py-3 border-b border-[var(--velora-border)] flex items-center justify-between">
               <div className="flex items-center gap-2">

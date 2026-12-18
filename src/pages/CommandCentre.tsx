@@ -52,7 +52,7 @@ export function CommandCentre({ onNavigate }: { onNavigate: (route: string) => v
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="register-heading flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-[var(--velora-ink)] tracking-tight">Sales Command Centre</h1>
           <p className="text-xs text-[var(--velora-ink-muted)] mt-0.5">
@@ -71,26 +71,26 @@ export function CommandCentre({ onNavigate }: { onNavigate: (route: string) => v
 
       {/* Live Exception Strip */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="p-3.5 rounded-lg bg-[var(--velora-surface)] border border-[var(--velora-border)]">
+        <div className="metric-card">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--velora-ink-muted)]">Open Contract Liability</div>
           <div className="mt-1 text-2xl font-bold font-mono tabular-nums text-[var(--velora-ink)]">{formatQuantity(data.kpis.pendingQtyMt, 'MT')}</div>
           <div className="mt-1 text-xs text-[var(--velora-ink-muted)]">Fulfilment: {formatPercentage(data.kpis.contractFulfilmentPct)}</div>
         </div>
-        <div className="p-3.5 rounded-lg bg-[var(--velora-surface)] border border-[var(--velora-border)]">
+        <div className="metric-card">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--velora-ink-muted)]">Overdue Contract Qty</div>
           <div className={`mt-1 text-2xl font-bold font-mono tabular-nums ${data.kpis.overdueQtyMt > 0 ? 'text-rose-700 dark:text-rose-400' : 'text-[var(--velora-ink)]'}`}>
             {formatQuantity(data.kpis.overdueQtyMt, 'MT')}
           </div>
           <div className="mt-1 text-xs text-[var(--velora-ink-muted)]">{data.overdueContracts.length} contract(s) past validity</div>
         </div>
-        <div className="p-3.5 rounded-lg bg-[var(--velora-surface)] border border-[var(--velora-border)]">
+        <div className="metric-card">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--velora-ink-muted)]">Overdue Receivables</div>
           <div className={`mt-1 text-2xl font-bold font-mono tabular-nums ${data.kpis.overdueReceivableInr > 0 ? 'text-[var(--velora-ocean)]' : 'text-[var(--velora-ink)]'}`}>
             {formatINR(data.kpis.overdueReceivableInr, numberMode)}
           </div>
           <div className="mt-1 text-xs text-[var(--velora-ink-muted)]">Total AR: {formatINR(data.kpis.outstandingInr, numberMode)}</div>
         </div>
-        <div className="p-3.5 rounded-lg bg-[var(--velora-surface)] border border-[var(--velora-border)]">
+        <div className="metric-card">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-[var(--velora-ink-muted)]">Pending Approvals</div>
           <div className="mt-1 text-2xl font-bold font-mono tabular-nums text-[var(--velora-coral)]">
             {data.kpis.pendingApprovalsCount}
@@ -188,7 +188,7 @@ export function CommandCentre({ onNavigate }: { onNavigate: (route: string) => v
             <p className="text-xs text-[var(--velora-ink-muted)] py-4">No overdue open contracts.</p>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-xs">
+              <table className="workspace-data w-full text-xs">
                 <thead>
                   <tr className="border-b border-[var(--velora-border)] text-[11px] uppercase text-[var(--velora-ink-muted)]">
                     <th className="py-2 text-left">Contract</th>
@@ -224,7 +224,7 @@ export function CommandCentre({ onNavigate }: { onNavigate: (route: string) => v
           }
         >
           <div className="overflow-x-auto">
-            <table className="w-full text-xs">
+            <table className="workspace-data w-full text-xs">
               <thead>
                 <tr className="border-b border-[var(--velora-border)] text-[11px] uppercase text-[var(--velora-ink-muted)]">
                   <th className="py-2 text-left">Dispatch / Vehicle</th>

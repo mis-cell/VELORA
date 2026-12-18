@@ -90,7 +90,7 @@ export function WeighbridgeDesk() {
 
   return (
     <div className="space-y-5">
-      <div>
+      <div className="register-heading">
         <h1 className="text-xl font-bold text-[var(--velora-ink-strong)] tracking-tight">
           Weighbridge &amp; Short-Weight Control Desk (Req #80, #58, #85)
         </h1>
@@ -236,7 +236,7 @@ export function WeighbridgeDesk() {
             bodyClassName="p-0"
           >
             <div className="overflow-x-auto">
-              <table className="w-full text-xs">
+              <table className="workspace-data w-full text-xs">
                 <thead>
                   <tr className="bg-[var(--velora-surface-tint)] border-b border-[var(--velora-border)] text-[11px] uppercase text-[var(--velora-ink-muted)]">
                     <th className="px-3.5 py-2.5 text-left">Slip / Vehicle</th>

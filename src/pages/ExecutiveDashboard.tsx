@@ -13,7 +13,7 @@ import {
   XAxis,
   YAxis,
 } from 'recharts';
-import { ArrowUpRight, RefreshCw, SlidersHorizontal } from 'lucide-react';
+import { IndianRupee, FileSignature, Clock3, Receipt, Wallet, Target, ArrowUpRight, RefreshCw, SlidersHorizontal } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { apiGet } from '../lib/api';
 import { ERPFormSection } from '../components/ErpFormPrimitives';
@@ -50,7 +50,7 @@ interface DashboardData {
   productPerformance: Array<{ id: string; code: string; name: string; category: string; qty_mt: number; sales_inr: number }>;
 }
 
-const CHANNEL_COLORS = ['#1D4ED8', '#0E7490', '#047857'];
+const CHANNEL_COLORS = ['#8960E8', '#089F95', '#EA8C39'];
 
 export function ExecutiveDashboard({ onNavigate }: { onNavigate: (route: string) => void }) {
   const { selectedCompanyId, selectedMillId, numberMode, theme } = useAuth();
@@ -105,18 +105,21 @@ export function ExecutiveDashboard({ onNavigate }: { onNavigate: (route: string)
 
   const primaryKpis = [
     {
+      Icon: IndianRupee,
       label: 'Total Sales Value',
       value: formatINR(kpis.salesValueInr, numberMode),
       sub: `${formatQuantity(kpis.salesQtyMt, 'MT')} · ${kpis.invoiceCount} invoices`,
       route: '/finance/invoices',
     },
     {
+      Icon: FileSignature,
       label: 'Booked Contract Volume',
       value: formatQuantity(kpis.contractQtyMt, 'MT'),
       sub: `Delivered ${formatQuantity(kpis.deliveredQtyMt, 'MT')} · Fulfilment ${formatPercentage(kpis.contractFulfilmentPct)}`,
       route: '/contracts/sales-contracts',
     },
     {
+      Icon: Clock3,
       label: 'Pending / Overdue Contracts',
       value: formatQuantity(kpis.pendingQtyMt, 'MT'),
       sub: `Overdue past validity: ${formatQuantity(kpis.overdueQtyMt, 'MT')}`,
@@ -124,6 +127,7 @@ export function ExecutiveDashboard({ onNavigate }: { onNavigate: (route: string)
       route: '/contracts/sales-contracts',
     },
     {
+      Icon: Receipt,
       label: 'Outstanding Receivables',
       value: formatINR(kpis.outstandingInr, numberMode),
       sub: `Overdue AR: ${formatINR(kpis.overdueReceivableInr, numberMode)}`,
@@ -131,6 +135,7 @@ export function ExecutiveDashboard({ onNavigate }: { onNavigate: (route: string)
       route: '/finance/receipts',
     },
     {
+      Icon: Wallet,
       label: 'Payment Collection',
       value: formatINR(kpis.paymentCollectionInr, numberMode),
       sub: `Collection efficiency: ${formatPercentage(kpis.collectionPct)}`,
@@ -138,6 +143,7 @@ export function ExecutiveDashboard({ onNavigate }: { onNavigate: (route: string)
       route: '/finance/receipts',
     },
     {
+      Icon: Target,
       label: 'Sales Target Achievement',
       value: formatPercentage(kpis.targetAchievementPct),
       sub: `Mill Target: ${formatINR(kpis.targetValueInr, numberMode)} · ${kpis.pendingApprovalsCount} pending approvals`,
@@ -148,30 +154,33 @@ export function ExecutiveDashboard({ onNavigate }: { onNavigate: (route: string)
   return (
     <div className="space-y-5">
       {/* Page Header */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-extrabold text-[var(--velora-ink-strong)] tracking-tight">Executive Sales Dashboard</h1>
-          <p className="text-xs font-medium text-[var(--velora-ink-secondary)] mt-0.5">
-            Bally Jute Company Limited · Live SQL commercial metrics · Last refreshed {formatDateIN(data.refreshedAt, true)}
-          </p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button
-            type="button"
-            onClick={() => setShowCustomise((v) => !v)}
-            className="velora-btn-outline"
-          >
-            <SlidersHorizontal className="w-3.5 h-3.5" />
-            <span>Widgets</span>
-          </button>
-          <button
-            type="button"
-            onClick={() => void load()}
-            className="velora-btn-primary"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
-            <span>Refresh</span>
-          </button>
+      <div className="mill-heading">
+        <div className="mill-banner">
+          <div>
+            <div className="mill-eyebrow">Bally Jute Company Limited</div>
+            <h1 className="text-xl font-extrabold text-[var(--velora-ink-strong)] tracking-tight">Executive Sales Dashboard</h1>
+            <p className="text-xs font-medium text-[var(--velora-ink-secondary)] mt-0.5">
+              Last refreshed {formatDateIN(data.refreshedAt, true)}
+            </p>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setShowCustomise((v) => !v)}
+              className="velora-btn-outline"
+            >
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              <span>Widgets</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => void load()}
+              className="velora-btn-primary"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+              <span>Refresh</span>
+            </button>
+          </div>
         </div>
       </div>
 
@@ -199,16 +208,17 @@ export function ExecutiveDashboard({ onNavigate }: { onNavigate: (route: string)
             key={item.label}
             type="button"
             onClick={() => onNavigate(item.route)}
-            className="text-left p-4 rounded-lg bg-[var(--velora-surface)] border border-[var(--velora-border)] border-l-4 border-l-[var(--velora-primary)] hover:border-[var(--velora-primary)] transition-colors shadow-2xs group"
+            className="metric-card executive-metric text-left group"
           >
             <div className="flex items-center justify-between gap-2">
-              <span className="text-[11px] font-extrabold uppercase tracking-wider text-[var(--velora-ink-secondary)]">
+              <span className="metric-title">
+                <span className="metric-symbol"><item.Icon size={18} /></span>
                 {item.label}
               </span>
               <ArrowUpRight className="w-4 h-4 text-[var(--velora-ink-muted)] group-hover:text-[var(--velora-primary)] transition-colors shrink-0" />
             </div>
             <div
-              className={`mt-1.5 text-2xl font-extrabold font-mono tabular-nums tracking-tight ${
+              className={`metric-number ${
                 item.tone === 'danger'
                   ? 'text-red-700 dark:text-red-400'
                   : item.tone === 'warn'
@@ -220,7 +230,7 @@ export function ExecutiveDashboard({ onNavigate }: { onNavigate: (route: string)
             >
               {item.value}
             </div>
-            <div className="mt-1 text-xs font-medium text-[var(--velora-ink-secondary)]">{item.sub}</div>
+            <div className="metric-caption">{item.sub}</div>
           </button>
         ))}
       </div>
@@ -263,9 +273,9 @@ export function ExecutiveDashboard({ onNavigate }: { onNavigate: (route: string)
                       fontWeight: 600,
                     }}
                   />
-                  <Area type="monotone" dataKey="domestic_inr" stackId="1" stroke="#1D4ED8" fill="#1D4ED8" fillOpacity={0.22} name="Domestic" />
-                  <Area type="monotone" dataKey="export_inr" stackId="1" stroke="#0E7490" fill="#0E7490" fillOpacity={0.22} name="Export" />
-                  <Area type="monotone" dataKey="govt_inr" stackId="1" stroke="#047857" fill="#047857" fillOpacity={0.22} name="Government" />
+                  <Area type="monotone" dataKey="domestic_inr" stackId="1" stroke="#8960E8" fill="#8960E8" fillOpacity={0.22} name="Domestic" />
+                  <Area type="monotone" dataKey="export_inr" stackId="1" stroke="#089F95" fill="#089F95" fillOpacity={0.22} name="Export" />
+                  <Area type="monotone" dataKey="govt_inr" stackId="1" stroke="#EA8C39" fill="#EA8C39" fillOpacity={0.22} name="Government" />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
@@ -340,8 +350,8 @@ export function ExecutiveDashboard({ onNavigate }: { onNavigate: (route: string)
                     formatter={(val: unknown) => formatINR(Number(val), numberMode)}
                     contentStyle={{ backgroundColor: tooltipBg, borderColor: gridColor, color: tooltipText, fontSize: 12, fontWeight: 600 }}
                   />
-                  <Bar dataKey="sales_inr" fill="#1D4ED8" name="Invoiced Sales" radius={[4, 4, 0, 0]} />
-                  <Bar dataKey="outstanding_inr" fill="#0E7490" name="Outstanding AR" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="sales_inr" fill="#8960E8" name="Invoiced Sales" radius={[4, 4, 0, 0]} />
+                  <Bar dataKey="outstanding_inr" fill="#089F95" name="Outstanding AR" radius={[4, 4, 0, 0]} />
                 </BarChart>
               </ResponsiveContainer>
             </div>

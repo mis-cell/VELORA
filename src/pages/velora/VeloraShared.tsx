@@ -300,7 +300,7 @@ export function F11LookupModal({ open, title, rows, columns, error, onRetry, onS
       onKeyDown={handleNavigationKeyDown}
       className="fixed inset-0 z-[60] velora-modal-backdrop flex items-center justify-center p-4 no-print"
     >
-      <div className="w-full max-w-3xl bg-[var(--velora-surface)] border border-[var(--velora-border-strong)] rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[82vh]">
+      <div className="w-full max-w-3xl bg-[var(--velora-surface)] border border-[var(--velora-border-strong)] workspace-dialog rounded-xl shadow-2xl overflow-hidden flex flex-col max-h-[82vh]">
         <div className="h-[3px] w-full feather-accent-bar shrink-0" />
         <div className="px-4 py-2.5 velora-modal-header flex items-center justify-between gap-3">
           <div>
@@ -338,7 +338,7 @@ export function F11LookupModal({ open, title, rows, columns, error, onRetry, onS
         </div>
 
         <div className="flex-1 overflow-auto">
-          <table className="w-full text-xs text-left">
+          <table className="workspace-data w-full text-xs text-left">
             <thead className="sticky top-0 z-10 velora-table-head border-b-2 border-[var(--velora-border-strong)]">
               <tr>
                 {columns.map((c) => (
@@ -477,7 +477,7 @@ export function VeloraShellCard({
   return (
     <div className="bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-xl shadow-xs overflow-hidden">
       <div className="h-[3px] w-full feather-accent-bar" />
-      <div className="px-4 sm:px-5 py-3 border-b border-[var(--velora-border)] bg-gradient-to-r from-[var(--velora-rose-tint)] via-[var(--velora-surface)] to-[var(--velora-cyan-tint)] flex flex-wrap items-center justify-between gap-3">
+      <div className="register-heading border-b border-[var(--velora-border)] flex flex-wrap items-center justify-between gap-3">
         <div>
           <div className="flex items-center gap-2">
             <span className="text-[11px] font-mono font-bold tracking-widest uppercase text-[var(--velora-coral)]">

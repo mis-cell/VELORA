@@ -133,7 +133,7 @@ export function DynamicPricingEngine() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="register-heading flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-[var(--velora-ink-strong)] tracking-tight">
             Dynamic Jute Pricing Engine &amp; Commercial Calculator

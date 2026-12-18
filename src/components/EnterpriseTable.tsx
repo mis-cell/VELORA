@@ -260,7 +260,7 @@ export function EnterpriseTable({
   const canPrint = can(moduleCode, 'print');
 
   return (
-    <div className="bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-xl shadow-xs overflow-hidden">
+    <div className="register-table bg-[var(--velora-surface)] overflow-hidden">
       {/* Toolbar */}
       <div className="p-3 border-b border-[var(--velora-border)] flex flex-wrap items-center justify-between gap-2.5 no-print">
         <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[240px]">

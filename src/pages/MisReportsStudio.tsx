@@ -170,7 +170,7 @@ export function MisReportsStudio() {
 
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="register-heading flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-[var(--velora-ink)] tracking-tight">
             Enterprise MIS Reports Studio (All 50 Reports · #171–#220)
@@ -422,7 +422,7 @@ export function MisReportsStudio() {
                 </p>
               ) : (
                 <div className="overflow-x-auto">
-                  <table className="w-full text-xs">
+                  <table className="workspace-data w-full text-xs">
                     <thead>
                       <tr className="border-b border-[var(--velora-border)] text-[11px] uppercase text-[var(--velora-ink-muted)]">
                         <th className="py-2 text-left">Dimension Group</th>

@@ -39,7 +39,7 @@ export function DashboardHeader({
   const label = newEntryLabel ?? newButtonLabel;
 
   return (
-    <div className="flex flex-wrap items-center justify-between gap-3 pb-1">
+    <div className="register-heading flex flex-wrap items-center justify-between gap-3">
       <div>
         <div className="flex items-center gap-2.5">
           <h1 className="text-lg font-bold text-[var(--velora-ink-strong)] tracking-tight">{title}</h1>

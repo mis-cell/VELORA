@@ -113,7 +113,7 @@ export function PercentageAnalytics() {
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="register-heading flex flex-wrap items-center justify-between gap-3">
         <div>
           <h1 className="text-xl font-bold text-[var(--velora-ink)] tracking-tight">
             50 Advanced Percentage Analytics (Req #121–#170)
@@ -228,7 +228,7 @@ export function PercentageAnalytics() {
           {filtered.map((m) => (
             <div
               key={m.id}
-              className="p-3.5 rounded-lg bg-[var(--velora-surface)] border border-[var(--velora-border)] flex flex-col justify-between"
+              className="metric-card flex flex-col justify-between"
             >
               <div>
                 <div className="flex items-start justify-between gap-2">

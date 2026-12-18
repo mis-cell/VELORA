@@ -380,7 +380,7 @@ export function ContractUploadPage() {
           icon={<FileSpreadsheet className="w-3.5 h-3.5 text-[var(--velora-ocean)]" />}
         >
           <div className="border border-[var(--velora-border)] rounded-md overflow-x-auto">
-            <table className="w-full text-xs text-left">
+            <table className="workspace-data w-full text-xs text-left">
               <thead className="bg-[var(--velora-surface-tint)] text-[var(--velora-ink-secondary)]">
                 <tr>
                   <th className="px-3 py-2">Our Contract No.</th>
@@ -1029,7 +1029,7 @@ export function IwEntryPage({ mode = 'iw' }: { mode?: 'iw' | 'container' }) {
           }
         >
           <div className="border border-[var(--velora-border)] rounded-md overflow-x-auto">
-            <table className="w-full text-xs text-left">
+            <table className="workspace-data w-full text-xs text-left">
               <thead className="bg-[var(--velora-surface-tint)] text-[var(--velora-ink-secondary)]">
                 {mode === 'iw' ? (
                   <tr>
@@ -1402,7 +1402,7 @@ export function FreightEntryPage() {
             }
           >
             <div className="border border-[var(--velora-border)] rounded-md overflow-x-auto">
-              <table className="w-full text-xs text-left">
+              <table className="workspace-data w-full text-xs text-left">
                 <thead className="bg-[var(--velora-surface-tint)] text-[var(--velora-ink-secondary)]">
                   <tr>
                     <th className="px-2 py-2">HSN</th>
@@ -2308,7 +2308,7 @@ export function PackStockEntryPage() {
             icon={<Layers className="w-3.5 h-3.5 text-[var(--velora-ink-muted)]" />}
           >
             <div className="border border-[var(--velora-border)] rounded-md overflow-x-auto">
-              <table className="w-full text-xs text-left">
+              <table className="workspace-data w-full text-xs text-left">
                 <thead className="bg-[var(--velora-surface-tint)] text-[var(--velora-ink-secondary)]">
                   <tr>
                     <th className="px-3 py-2">Stock Date</th>

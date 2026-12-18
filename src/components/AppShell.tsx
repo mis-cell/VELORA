@@ -817,7 +817,7 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
       {/* Global Search Modal */}
       {searchOpen && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 velora-modal-backdrop flex items-start justify-center pt-20 px-4 no-print">
-          <div className="w-full max-w-xl bg-[var(--velora-surface)] border border-[var(--velora-border-strong)] rounded-xl shadow-2xl overflow-hidden">
+          <div className="w-full max-w-xl bg-[var(--velora-surface)] border border-[var(--velora-border-strong)] workspace-dialog rounded-xl shadow-2xl overflow-hidden">
             <div className="h-[3px] w-full feather-accent-bar" />
             <div className="flex items-center gap-3 px-4 py-3 border-b border-[var(--velora-border)]">
               <Search className="w-4 h-4 text-[var(--velora-primary)]" />
@@ -864,7 +864,7 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
       {/* Change Password Modal */}
       {pwModalOpen && (
         <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 velora-modal-backdrop flex items-center justify-center p-4 no-print">
-          <div className="w-full max-w-md bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-xl overflow-hidden shadow-xl">
+          <div className="w-full max-w-md bg-[var(--velora-surface)] border border-[var(--velora-border)] workspace-dialog rounded-xl overflow-hidden shadow-xl">
             <div className="h-[3px] w-full feather-accent-bar" />
             <div className="p-5">
             <h3 className="text-base font-bold text-[var(--velora-ink-strong)]">Update Password</h3>
