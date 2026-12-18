@@ -1,7 +1,7 @@
 import { proformaDetailFields, readProformaDetails } from '../../shared/proformaDetails';
 import React, { useEffect, useState } from 'react';
 import { Download, FileText, Printer, Trash2, Search, ShieldAlert, CheckCircle2 } from 'lucide-react';
-import { apiGet, apiPost } from '../../lib/api';
+import { apiGet, apiPost, isStaticMode } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { formatINR } from '../../shared/formatters';
 import { ERPFormSection, ErpBadge } from '../../components/ErpFormPrimitives';
@@ -586,6 +586,9 @@ export function ProcessIrnPage({ mode }: { mode: 'invoice' | 'misc' | 'cdn' }) {
                 </button>
               </div>
             </form>
+            {mode !== 'cdn' && selectedId && !isStaticMode() && (
+              <InvoiceReview key={mode + selectedId} id={selectedId} mode={mode} />
+            )}
           </div>
         </ERPFormSection>
 
@@ -1065,5 +1068,53 @@ export function TaxInvoicePrintWinPage() {
         )}
       </div>
     </VeloraShellCard>
+  );
+}
+
+
+function InvoiceReview({ id, mode }: { id: string; mode: string }) {
+  const [sellerPin, setSellerPin] = useState('');
+  const [buyerPin, setBuyerPin] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [issues, setIssues] = useState<string[]>([]);
+  const [json, setJson] = useState('');
+  async function check() {
+    setBusy(true);
+    setJson('');
+    setIssues([]);
+    try {
+      const result = await apiPost<{ issues: string[]; invoice: object | null }>(
+        '/velora/irn/review', { id, mode, sellerPin, buyerPin }
+      );
+      setIssues(result.issues);
+      if (result.invoice) setJson(JSON.stringify(result.invoice, null, 2));
+    } catch (error) {
+      setIssues([error instanceof Error ? error.message : 'Invoice check failed.']);
+    } finally { setBusy(false); }
+  }
+  return (
+    <section className="rounded-xl border border-[var(--velora-border)] p-4 space-y-3">
+      <h3 className="font-bold text-sm">GST e-invoice review</h3>
+      <p className="text-xs">Local checks only. For a single taxable B2B goods line with the same billing, shipping and supply state. Confirm the legal names, PINs and net price per MT. No data is submitted to the IRP.</p>
+      <div className="flex flex-wrap items-end gap-3">
+        <FieldRow label="Seller PIN">
+          <input aria-label="Seller PIN" className={inputCls} inputMode="numeric" maxLength={6} disabled={busy} value={sellerPin}
+            onChange={e => { setSellerPin(e.target.value); setJson(''); setIssues([]); }} />
+        </FieldRow>
+        <FieldRow label="Buyer billing PIN">
+          <input aria-label="Buyer billing PIN" className={inputCls} inputMode="numeric" maxLength={6} disabled={busy} value={buyerPin}
+            onChange={e => { setBuyerPin(e.target.value); setJson(''); setIssues([]); }} />
+        </FieldRow>
+        <button type="button" className="velora-btn-outline" disabled={busy} onClick={check}>{busy ? 'Checking…' : 'Check invoice'}</button>
+      </div>
+      {issues.length > 0 && <ul role="alert" className="list-disc pl-5 text-xs text-[var(--velora-coral)]">
+        {issues.map(issue => <li key={issue}>{issue}</li>)}
+      </ul>}
+      {json && <>
+        <p role="status" className="text-xs">Draft only. IRP acceptance and GSTIN validity are unverified.</p>
+        <pre className="text-xs max-h-64 overflow-auto">{json}</pre>
+        <button type="button" className="velora-btn-outline" onClick={() => downloadTextFile('invoice-review.json', json, 'application/json')}>Download draft JSON</button>
+      </>}
+    </section>
   );
 }

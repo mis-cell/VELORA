@@ -1,3 +1,4 @@
+import { buildInvoice } from '../irpInvoice.ts';
 import {
   GOVERNMENT_COLOUR_CODES,
   HANDLING_TRANSPORT_RATES,
@@ -3093,6 +3094,40 @@ veloraRouter.get(
         };
       });
     res.json({ rows: filtered });
+  })
+);
+
+veloraRouter.post(
+  '/irn/review',
+  asyncHandler(async (req: VeloraRequest, res) => {
+    const mode = req.body?.mode;
+    if (mode !== 'invoice' && mode !== 'misc') {
+      res.status(400).json({ error: 'Select an invoice register.' });
+      return;
+    }
+    const moduleCode = IRN_MODULES[mode as 'invoice' | 'misc'];
+    if (!hasPermission(req.user, moduleCode, 'view') || !hasPermission(req.user, moduleCode, 'export_excel')) {
+      res.status(403).json({ error: 'Invoice review requires view and Excel export access.' });
+      return;
+    }
+    const id = String(req.body.id || '');
+    const result = await query<Record<string, unknown>>(
+      `SELECT si.*, co.gstin AS seller_gstin, co.legal_name AS seller_name,
+              co.address AS seller_address, co.city AS seller_city
+       FROM sales_invoices si JOIN companies co ON co.id = si.company_id
+       WHERE si.id = $1 AND si.company_id = ANY($2::text[])
+         AND COALESCE(si.is_deleted,0) = 0 AND COALESCE(si.is_misc,0) = $3`,
+      [id, getAllowedCompanyIds(req), mode === 'misc' ? 1 : 0]
+    );
+    if (!result.rows.length) {
+      res.status(404).json({ error: 'Invoice unavailable in your authorised register.' });
+      return;
+    }
+    const review = buildInvoice(result.rows[0], {
+      seller: String(req.body.sellerPin || ''), buyer: String(req.body.buyerPin || ''),
+    });
+    res.set('Cache-Control', 'no-store');
+    res.json(review);
   })
 );
 

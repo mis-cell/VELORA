@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
-    "test": "tsx tests/sidebar.test.ts && tsx tests/uomCalculations.test.ts && tsx tests/velora.test.ts",
+    "irp:sandbox": "tsx scripts/irp-sandbox.ts",
+    "test": "tsx tests/irp.test.ts && tsx tests/sidebar.test.ts && tsx tests/uomCalculations.test.ts && tsx tests/velora.test.ts",
     "db:inject-masters": "tsx scripts/inject-qulity-and-packing.ts",
     "db:provision": "tsx scripts/provision-velora-db.ts"
   },
