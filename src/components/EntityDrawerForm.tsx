@@ -424,7 +424,7 @@ export function EntityDrawerForm({ config, mode, initialData, onClose, onSubmit 
         )}
 
         {/* Section-Wise Compact ERP Form Body */}
-        <div className="flex-1 overflow-y-auto p-3 sm:p-4 feather-canvas space-y-3">
+        <div className="entry-scroll flex-1 overflow-y-auto p-3 sm:p-4 feather-canvas space-y-3">
           {groupedSections.length >= 3 && (
             <ERPSectionNav
               items={groupedSections.map((s, idx) => ({

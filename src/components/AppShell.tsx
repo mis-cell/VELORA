@@ -460,6 +460,7 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
                         <button
                           key={sub.code}
                           type="button"
+                          aria-current={isActive ? 'page' : undefined}
                           onClick={() => handleNavigateSubmodule(sub.route)}
                           title={sub.description}
                           className={`relative w-full text-left px-2.5 py-1.5 rounded-md text-xs transition-colors flex items-center justify-between gap-2 ${
@@ -558,6 +559,7 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
                             <button
                               key={sub.code}
                               type="button"
+                              aria-current={isActive ? 'page' : undefined}
                               onClick={() => handleNavigateSubmodule(sub.route)}
                               className={`w-full text-left px-3 py-1.5 rounded-md text-xs transition-colors ${
                                 isActive

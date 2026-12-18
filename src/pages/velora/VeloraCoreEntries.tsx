@@ -411,15 +411,15 @@ export function SalesAllocationPage({ onNavigate }: VeloraPageProps) {
         busy={busy}
         disabled={formMode === 'view'}
       >
+        <ERPSectionNav
+          items={[
+            { id: 'alloc-sec-1', step: 1, label: 'Allocation Refs' },
+            { id: 'alloc-sec-2', step: 2, label: 'Party & Quality' },
+            { id: 'alloc-sec-3', step: 3, label: 'Basis & Rates' },
+            { id: 'alloc-sec-4', step: 4, label: 'Remarks & Auth' },
+          ]}
+        />
         <fieldset disabled={formMode === 'view'} className="space-y-3">
-          <ERPSectionNav
-            items={[
-              { id: 'alloc-sec-1', step: 1, label: 'Allocation Refs' },
-              { id: 'alloc-sec-2', step: 2, label: 'Party & Quality' },
-              { id: 'alloc-sec-3', step: 3, label: 'Basis & Rates' },
-              { id: 'alloc-sec-4', step: 4, label: 'Remarks & Auth' },
-            ]}
-          />
 
           <ERPFormSection
             id="alloc-sec-1"
@@ -1176,15 +1176,15 @@ export function SalesContractPage({ onNavigate }: VeloraPageProps) {
         busy={busy}
         disabled={formMode === 'view'}
       >
+        <ERPSectionNav
+          items={[
+            { id: 'sc-sec-1', step: 1, label: 'Contract Refs' },
+            { id: 'sc-sec-2', step: 2, label: 'Allocation & Party' },
+            { id: 'sc-sec-3', step: 3, label: 'Weights & Rates' },
+            { id: 'sc-sec-4', step: 4, label: 'Auth & Nav' },
+          ]}
+        />
         <fieldset disabled={formMode === 'view'} className="space-y-3">
-          <ERPSectionNav
-            items={[
-              { id: 'sc-sec-1', step: 1, label: 'Contract Refs' },
-              { id: 'sc-sec-2', step: 2, label: 'Allocation & Party' },
-              { id: 'sc-sec-3', step: 3, label: 'Weights & Rates' },
-              { id: 'sc-sec-4', step: 4, label: 'Auth & Nav' },
-            ]}
-          />
 
           <ERPFormSection
             id="sc-sec-1"
@@ -2036,16 +2036,16 @@ export function ProformaInvoicePage({ onNavigate }: VeloraPageProps) {
         busy={busy}
         disabled={formMode === 'view'}
       >
+        <ERPSectionNav
+          items={[
+            { id: 'pf-sec-1', step: 1, label: 'Proforma Refs' },
+            { id: 'pf-sec-2', step: 2, label: 'Party & Quality' },
+            { id: 'pf-sec-3', step: 3, label: 'Goods & Packing' },
+            { id: 'pf-sec-4', step: 4, label: 'Weights & GST' },
+            { id: 'pf-sec-5', step: 5, label: 'Remarks & Auth' },
+          ]}
+        />
         <fieldset disabled={formMode === 'view'} className="space-y-3">
-          <ERPSectionNav
-            items={[
-              { id: 'pf-sec-1', step: 1, label: 'Proforma Refs' },
-              { id: 'pf-sec-2', step: 2, label: 'Party & Quality' },
-              { id: 'pf-sec-3', step: 3, label: 'Goods & Packing' },
-              { id: 'pf-sec-4', step: 4, label: 'Weights & GST' },
-              { id: 'pf-sec-5', step: 5, label: 'Remarks & Auth' },
-            ]}
-          />
 
           <ERPFormSection
             id="pf-sec-1"
@@ -3382,7 +3382,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
       <IntegratedEntryModal
         open={formMode !== null}
         title="Tax Invoice Entry"
-        subtitle="Exact VELORA Tax Invoice Entry sequence for Local, Government & Export invoices with F11 lookups and GST."
+        subtitle="Local, government and export invoices · Press F11 in lookup fields to select a record."
         mode={formMode || 'create'}
         isDirty={isDirty}
         onClose={() => setFormMode(null)}
@@ -3399,17 +3399,17 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
         busy={busy}
         disabled={formMode === 'view'}
       >
+        <ERPSectionNav
+          items={[
+            { id: 'tx-sec-1', step: 1, label: 'Invoice & Refs' },
+            { id: 'tx-sec-2', step: 2, label: 'Party & Broker' },
+            { id: 'tx-sec-3', step: 3, label: 'Quality & Packing' },
+            { id: 'tx-sec-4', step: 4, label: 'Weight & Branding' },
+            { id: 'tx-sec-5', step: 5, label: 'Pricing & GST' },
+            { id: 'tx-sec-6', step: 6, label: 'Dispatch & C.N.' },
+          ]}
+        />
         <fieldset disabled={formMode === 'view'} className="space-y-3">
-          <ERPSectionNav
-            items={[
-              { id: 'tx-sec-1', step: 1, label: 'Invoice & Refs' },
-              { id: 'tx-sec-2', step: 2, label: 'Party & Broker' },
-              { id: 'tx-sec-3', step: 3, label: 'Quality & Packing' },
-              { id: 'tx-sec-4', step: 4, label: 'Weight & Branding' },
-              { id: 'tx-sec-5', step: 5, label: 'Pricing & GST' },
-              { id: 'tx-sec-6', step: 6, label: 'Dispatch & C.N.' },
-            ]}
-          />
 
           <ERPFormSection
             id="tx-sec-1"
@@ -4572,8 +4572,8 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
             stepNumber={6}
             tone="lavender"
             icon={<Truck className="w-3.5 h-3.5" />}
-            title="Statutory Dispatch, C.N., AR3/AR4, Transport & Remarks"
-            subtitle="Consignment details, AR3/AR4, PCSO colour code, logistics & record controls"
+            title="Dispatch & Transport"
+            subtitle="Consignment, AR3/AR4 and PCSO details"
             rightSlot={
               <label className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-[var(--velora-ink)] cursor-pointer select-none">
                 <input
@@ -4670,8 +4670,8 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
 
               <div className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[var(--velora-border)] bg-[var(--velora-surface-alt)] px-2.5 py-1.5">
                 <div className="text-[11px] text-[var(--velora-ink-muted)]">
-                  <span className="font-semibold text-[var(--velora-ink)]">Transporter Auto-Populate:</span>{' '}
-                  Saved transporter name &amp; address auto-fill on new entries and when selected via F11.
+                  <span className="font-semibold text-[var(--velora-ink)]">Transporter</span>{' '}
+                  New entries use saved details. Press F11 in Transporter Name to choose another.
                 </div>
                 <div className="flex items-center gap-1.5">
                   {lastDispatchDefaults && (
@@ -4795,7 +4795,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                       </FieldRow>
                     );
                   })}
-                <FieldRow label="Remarks" className="sm:col-span-2 lg:col-span-4">
+                <FieldRow label="Remarks" className="sm:col-span-2">
                   <textarea aria-label="Remarks" className={inputCls} rows={2} value={form.remarks}
                     onChange={(event) => { setIsDirty(true); setForm({ ...form, remarks: event.target.value }); }} />
                 </FieldRow>

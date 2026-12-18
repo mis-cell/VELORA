@@ -12,48 +12,48 @@
     --velora-coral: #B91C1C;
     --velora-coral-bright: #DC2626;
     --velora-coral-hover: #991B1B;
-    --velora-rose: #BE185D;
-    --velora-peach: #FED7AA;
-    --velora-rose-tint: #FEF2F2;
-    --velora-lavender: #5B21B6;
-    --velora-lavender-tint: #F5F3FF;
-    --velora-ocean: #0E7490;
-    --velora-ocean-hover: #155E75;
-    --velora-aqua: #0284C7;
-    --velora-cyan: #0369A1;
-    --velora-cyan-tint: #F0F9FF;
-    --velora-primary: #1D4ED8;
-    --velora-primary-hover: #1E40AF;
-    --velora-primary-tint: #EFF6FF;
+    --velora-rose: #AF285E;
+    --velora-peach: #FFBE96;
+    --velora-rose-tint: #FFF0EF;
+    --velora-lavender: #6638AB;
+    --velora-lavender-tint: #F5EFFF;
+    --velora-ocean: #006C66;
+    --velora-ocean-hover: #00544E;
+    --velora-aqua: #0686A3;
+    --velora-cyan: #046684;
+    --velora-cyan-tint: #E1F8FA;
+    --velora-primary: #5736AE;
+    --velora-primary-hover: #402188;
+    --velora-primary-tint: #F1EBFF;
     --velora-emerald: #047857;
     --velora-emerald-tint: #ECFDF5;
-    --velora-amber: #B45309;
-    --velora-amber-tint: #FFFBEB;
+    --velora-amber: #964600;
+    --velora-amber-tint: #FFF1D9;
 
     /* Core Neutral & High-Contrast Surfaces (Light Mode) */
-    --velora-ink: #1E293B;
-    --velora-ink-strong: #0F172A;
-    --velora-ink-secondary: #334155;
-    --velora-ink-muted: #475569;
-    --velora-canvas-bg: #F1F5F9;
+    --velora-ink: #28253D;
+    --velora-ink-strong: #19152F;
+    --velora-ink-secondary: #403B56;
+    --velora-ink-muted: #595571;
+    --velora-canvas-bg: #F5F3FB;
     --velora-surface: #FFFFFF;
-    --velora-surface-alt: #F8FAFC;
-    --velora-surface-tint: #E2E8F0;
-    --velora-sidebar-bg: #FFFFFF;
+    --velora-surface-alt: #F9F7FD;
+    --velora-surface-tint: #EBE7F7;
+    --velora-sidebar-bg: #FFFCFE;
     --velora-input-bg: #FFFFFF;
-    --velora-readonly-bg: #F1F5F9;
-    --velora-calc-bg: #EFF6FF;
-    --velora-border: #CBD5E1;
-    --velora-border-strong: #94A3B8;
-    --velora-focus-ring: #1D4ED8;
+    --velora-readonly-bg: #F3F0F7;
+    --velora-calc-bg: #E6FAF2;
+    --velora-border: #DBD6E8;
+    --velora-border-strong: #837A97;
+    --velora-focus-ring: #6635BF;
     --velora-modal-backdrop: rgba(15, 23, 42, 0.62);
 
     /* Chart & Tooltip Tokens (Light Mode) */
-    --velora-chart-axis: #334155;
-    --velora-chart-grid: #CBD5E1;
+    --velora-chart-axis: #403B56;
+    --velora-chart-grid: #DBD6E8;
     --velora-chart-tooltip-bg: #FFFFFF;
-    --velora-chart-tooltip-border: #94A3B8;
-    --velora-chart-tooltip-text: #0F172A;
+    --velora-chart-tooltip-border: #879BB2;
+    --velora-chart-tooltip-text: #19152F;
 
     /* Legacy Aliases Maintained for Existing Components */
     --brand-coral: var(--velora-coral);
@@ -69,7 +69,7 @@
     --border-dark: #334155;
 
     /* Crisp Brand Accent Strip (Header Ribbon Only) */
-    --velora-gradient: linear-gradient(90deg, #1D4ED8 0%, #0E7490 55%, #047857 100%);
+    --velora-gradient: linear-gradient(105deg, #452387, #9A56DA 22%, #FA849D 42%, #FFAC38 57%, #87E6B9 79%, #19BADF);
     --velora-gradient-soft: #F8FAFC;
   }
 
@@ -78,48 +78,48 @@
     --velora-coral: #FB7185;
     --velora-coral-bright: #F43F5E;
     --velora-coral-hover: #E11D48;
-    --velora-rose: #F472B6;
-    --velora-peach: #7C2D12;
-    --velora-rose-tint: #2D1622;
-    --velora-lavender: #C4B5FD;
-    --velora-lavender-tint: #231C3A;
-    --velora-ocean: #38BDF8;
-    --velora-ocean-hover: #0EA5E9;
-    --velora-aqua: #7DD3FC;
-    --velora-cyan: #7DD3FC;
-    --velora-cyan-tint: #0F293A;
-    --velora-primary: #3B82F6;
-    --velora-primary-hover: #2563EB;
-    --velora-primary-tint: #172554;
+    --velora-rose: #FF99BE;
+    --velora-peach: #FFAC75;
+    --velora-rose-tint: #401E32;
+    --velora-lavender: #D1A5FF;
+    --velora-lavender-tint: #30204A;
+    --velora-ocean: #64E2C1;
+    --velora-ocean-hover: #005A54;
+    --velora-aqua: #60D8F2;
+    --velora-cyan: #7CE2F8;
+    --velora-cyan-tint: #12323E;
+    --velora-primary: #704ACC;
+    --velora-primary-hover: #5A32AE;
+    --velora-primary-tint: #302450;
     --velora-emerald: #34D399;
     --velora-emerald-tint: #0D2B22;
-    --velora-amber: #FBBF24;
-    --velora-amber-tint: #2B200B;
+    --velora-amber: #FFB35B;
+    --velora-amber-tint: #392616;
 
-    --velora-ink: #F1F5F9;
-    --velora-ink-strong: #FFFFFF;
-    --velora-ink-secondary: #E2E8F0;
-    --velora-ink-muted: #94A3B8;
-    --velora-canvas-bg: #0B1120;
-    --velora-surface: #111827;
-    --velora-surface-alt: #172033;
-    --velora-surface-tint: #1E293B;
-    --velora-sidebar-bg: #0F172A;
-    --velora-input-bg: #0F172A;
-    --velora-readonly-bg: #1E293B;
-    --velora-calc-bg: #0F293A;
-    --velora-border: #334155;
-    --velora-border-strong: #475569;
-    --velora-focus-ring: #60A5FA;
+    --velora-ink: #EDEAFB;
+    --velora-ink-strong: #FFFBFA;
+    --velora-ink-secondary: #E1DDF1;
+    --velora-ink-muted: #C2BBD6;
+    --velora-canvas-bg: #0D0C1B;
+    --velora-surface: #19182E;
+    --velora-surface-alt: #212038;
+    --velora-surface-tint: #302B47;
+    --velora-sidebar-bg: #131225;
+    --velora-input-bg: #111124;
+    --velora-readonly-bg: #25223A;
+    --velora-calc-bg: #103531;
+    --velora-border: #413C5A;
+    --velora-border-strong: #817999;
+    --velora-focus-ring: #91E8FF;
     --velora-modal-backdrop: rgba(2, 6, 23, 0.78);
 
-    --velora-chart-axis: #CBD5E1;
-    --velora-chart-grid: #334155;
-    --velora-chart-tooltip-bg: #1E293B;
+    --velora-chart-axis: #E1DDF1;
+    --velora-chart-grid: #413C5A;
+    --velora-chart-tooltip-bg: #19182E;
     --velora-chart-tooltip-border: #475569;
-    --velora-chart-tooltip-text: #F8FAFC;
+    --velora-chart-tooltip-text: #FFFBFA;
 
-    --velora-gradient: linear-gradient(90deg, #3B82F6 0%, #0EA5E9 55%, #10B981 100%);
+    --velora-gradient: linear-gradient(105deg, #452387, #9A56DA 22%, #FA849D 42%, #FFAC38 57%, #87E6B9 79%, #19BADF);
     --velora-gradient-soft: #172033;
   }
 
@@ -524,7 +524,7 @@
     transition: background-color 140ms ease;
   }
   .dark .velora-btn-secondary {
-    background-color: #0284C7;
+    background-color: #006C66;
     color: #FFFFFF;
   }
   .velora-btn-secondary:hover:not(:disabled) {
@@ -573,3 +573,354 @@ input[type="number"] {
   appearance: textfield;
 }
 
+
+/* Shared screen layout. Keep printed invoices and statutory forms independent. */
+@media screen {
+  .feather-canvas main {
+    min-width: 0;
+    padding-inline: clamp(12px, 1.6vw, 28px);
+  }
+
+  .feather-canvas :where(input, select, textarea) {
+    min-inline-size: 0;
+    accent-color: var(--velora-primary);
+  }
+
+  .feather-canvas :where(input, select, textarea)[aria-invalid="true"] {
+    border-color: var(--velora-coral);
+  }
+
+  .feather-canvas :where(input, select, textarea):focus-visible {
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--velora-focus-ring) 15%, transparent);
+  }
+
+  .feather-canvas :where(th, td) {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .feather-canvas aside nav button {
+    transition: background-color 140ms ease, color 140ms ease;
+  }
+
+  .entry-scroll {
+    scroll-padding-top: 1rem;
+    scrollbar-gutter: stable;
+    background: var(--velora-canvas-bg);
+  }
+
+  .entry-scroll > :is(fieldset, .velora-section, nav, .velora-summary-card, .proforma-section) {
+    min-inline-size: 0;
+    max-inline-size: 78rem;
+    margin-inline: auto;
+  }
+
+  .entry-scroll > nav {
+    top: 0;
+    padding: 5px;
+    background: var(--velora-surface);
+    border-radius: 10px;
+    box-shadow: 0 3px 10px rgb(15 36 64 / 7%);
+  }
+
+  .entry-scroll > nav > button {
+    flex: 1 0 auto;
+    justify-content: center;
+    padding: 7px 12px;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    font-size: 12px;
+  }
+
+  .entry-scroll > nav > button:not([aria-current]):not(:hover) {
+    background: transparent;
+  }
+
+  .entry-scroll > nav > button[aria-current] {
+    background: var(--velora-primary);
+    color: white;
+  }
+
+  .velora-section, .proforma-section, .velora-card, .velora-summary-card {
+    border: 1px solid var(--velora-border);
+    border-radius: 12px;
+    box-shadow: 0 2px 5px rgb(20 43 74 / 4%);
+  }
+
+  .velora-section {
+    scroll-margin-top: 3.75rem;
+  }
+
+  .velora-section .velora-section-header,
+  .dark .velora-section .velora-section-header {
+    background: var(--velora-surface-alt);
+    border: 0;
+    border-bottom: 1px solid var(--velora-border);
+    color: var(--velora-ink-strong);
+    padding: 12px 16px;
+    flex-wrap: wrap;
+    border-radius: 11px 11px 0 0;
+  }
+
+  .velora-section-header > div {
+    min-width: 0;
+    max-width: 100%;
+    flex-wrap: wrap;
+  }
+
+  .velora-section-header > div:first-child {
+    display: grid;
+    grid-auto-flow: column;
+    align-items: center;
+    justify-content: start;
+    gap: 10px;
+  }
+
+  .velora-section-header > div:first-child > .font-mono {
+    background: var(--velora-primary);
+    color: white;
+    width: 24px;
+    height: 24px;
+    border-radius: 7px;
+    font: 700 12px var(--font-body);
+  }
+
+  .velora-section-header > div > div:has(h3) {
+    flex-direction: column;
+    align-items: start;
+  }
+
+  .velora-section-header h3 {
+    font-size: 14px;
+    font-weight: 700;
+  }
+
+  .velora-section-header .truncate, .velora-label.truncate {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .velora-section-body { padding: 16px; }
+  .velora-section-body .grid:has(> div > .velora-label) {
+    gap: 12px 16px;
+  }
+
+  .velora-section-body .grid > * { min-width: 0; }
+  .velora-label {
+    font-size: 12px;
+    line-height: 1.35;
+    margin-bottom: 3px;
+    font-weight: 600;
+  }
+
+  :is(.velora-input, .velora-mono-input, .velora-readonly-input, .velora-calc-input) {
+    min-width: 0;
+    max-width: 100%;
+    border-radius: 7px;
+    font-variant-numeric: tabular-nums;
+    scroll-margin-top: 5rem;
+  }
+
+  .feather-canvas .velora-readonly-input { background: var(--velora-readonly-bg); }
+  .feather-canvas .velora-calc-input { background: var(--velora-calc-bg); }
+  :is(.velora-input, .velora-mono-input):enabled:not([readonly]):hover {
+    border-color: var(--velora-ocean);
+  }
+
+  :is(.velora-btn-primary, .velora-btn-secondary, .velora-btn-outline) {
+    border-radius: 7px;
+    font-weight: 600;
+  }
+
+  .velora-summary-card {
+    background: var(--velora-surface-alt);
+    padding: 14px;
+  }
+
+  .velora-summary-card > .grid > div {
+    border-radius: 8px;
+    border-color: var(--velora-border);
+    padding: 10px;
+  }
+
+  .velora-summary-card > .grid > div:last-child {
+    background: var(--velora-primary-tint);
+    border-color: var(--velora-primary);
+  }
+
+  .velora-summary-card .truncate {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+
+  .velora-table-head th {
+    font-size: 12px;
+    font-weight: 700;
+    padding-block: 11px;
+    letter-spacing: .01em;
+  }
+
+  table:has(.velora-table-head) tbody {
+    font-variant-numeric: tabular-nums;
+  }
+
+  table:has(.velora-table-head) tbody tr:hover {
+    background-color: var(--velora-primary-tint);
+  }
+
+  /* A tablet drawer has less usable space than the viewport grid suggests. */
+  @media (max-width: 1023px) {
+    .entry-scroll .grid[class*="grid-cols-12"]:has(> div > .velora-label) {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .entry-scroll .grid[class*="grid-cols-12"]:has(> div > .velora-label) > * {
+      grid-column: auto;
+    }
+    .entry-scroll .grid[class*="grid-cols-12"] > div:has(> textarea) {
+      grid-column: 1 / -1;
+    }
+    .velora-summary-card > .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+
+  @media (max-width: 639px) {
+    .entry-scroll .grid[class*="grid-cols-12"]:has(> div > .velora-label) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .velora-section-body, .velora-section .velora-section-header { padding: 12px; }
+    .velora-summary-card > .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .entry-scroll > nav > span { display: none; }
+    .entry-scroll { scrollbar-gutter: auto; }
+  }
+}
+
+/* Screen-only highlights keep the data grid and printed documents sharp. */
+@media screen {
+  .feather-canvas {
+    --heading-halo: rgb(121 61 202 / 18%);
+    --active-halo: rgb(94 52 179 / 26%);
+    --active-fill: linear-gradient(115deg, #36216F, #6737AE);
+  }
+
+  .dark .feather-canvas {
+    --heading-halo: rgb(193 141 255 / 44%);
+    --active-halo: rgb(145 87 255 / 40%);
+    --active-fill: linear-gradient(115deg, #42248D, #7541B6);
+  }
+
+  .feather-canvas :is(h1, h2, h3) {
+    text-shadow: 0 0 9px var(--heading-halo);
+  }
+
+  .feather-canvas :is(aside nav [aria-current="page"], .entry-scroll nav [aria-current="step"]) {
+    background: var(--active-fill);
+    color: white;
+    font-weight: 700;
+    text-shadow: 0 0 6px rgb(165 230 255 / 60%);
+    box-shadow: inset 3px 0 #FFAD46, inset 0 1px 0 rgb(255 255 255 / 20%), 0 2px 10px var(--active-halo);
+  }
+
+  .feather-canvas .velora-section-header > div:first-child > .font-mono {
+    background: var(--active-fill);
+    box-shadow: 0 1px 7px var(--active-halo);
+  }
+
+  .feather-canvas .velora-label {
+    color: var(--velora-ink-strong);
+  }
+
+  .feather-canvas .velora-label:has(+ :focus-within) {
+    color: var(--velora-focus-ring);
+  }
+
+  .feather-canvas :is(.velora-input, .velora-mono-input):focus-visible {
+    box-shadow: 0 0 0 3px var(--active-halo), 0 0 12px var(--heading-halo);
+  }
+}
+
+/* Scale working text at desktop widths, including 1080p with Windows scaling. */
+@media screen and (min-width: 1280px) {
+  .feather-canvas :is(.velora-label, .velora-table-head th, aside nav button,
+    .entry-scroll nav button, .velora-btn-primary, .velora-btn-secondary, .velora-btn-outline),
+  .feather-canvas table:has(.velora-table-head) :is(tbody, tfoot tr) {
+    font-size: 0.8125rem;
+  }
+
+  .feather-canvas .velora-section-header h3 { font-size: 0.9375rem; }
+  .feather-canvas .velora-section-header h3 + span { font-size: 0.8125rem; }
+  .feather-canvas .velora-summary-card > .grid > div > div:first-child { font-size: 0.75rem; }
+  .feather-canvas .velora-summary-card > .grid > div > div:last-child { font-size: 0.9375rem; }
+
+  .feather-canvas .entry-scroll :is(.velora-input, .velora-mono-input, .velora-calc-input, .velora-readonly-input) {
+    font-size: 0.875rem;
+    min-height: 36px;
+  }
+
+  .entry-scroll > :is(fieldset, .velora-section, nav, .velora-summary-card, .proforma-section) {
+    max-inline-size: clamp(78rem, 76vw, 88rem);
+  }
+}
+
+@media screen and (forced-colors: active), screen and (prefers-contrast: more) {
+  .feather-canvas :is(h1, h2, h3, [aria-current], .velora-section-header .font-mono) {
+    text-shadow: none;
+    box-shadow: none;
+  }
+
+  .feather-canvas [aria-current] {
+    outline: 2px solid currentColor;
+    outline-offset: -3px;
+  }
+}
+
+@media screen {
+  .feather-canvas {
+    --sunrise: #ffe5ce;
+    --blush: #fbe3f2;
+    --mist: #d6f5fc;
+    --mint: #d8f7e8;
+    --violet-ink: #5736ae;
+  }
+
+  .dark .feather-canvas {
+    --sunrise: #3b2631;
+    --blush: #311d40;
+    --mist: #11293d;
+    --mint: #103232;
+    --violet-ink: #d3bdff;
+  }
+
+  .feather-canvas.min-h-screen, .feather-canvas.entry-scroll {
+    background-image:
+      radial-gradient(ellipse at 0 0, var(--mist), transparent 50%),
+      radial-gradient(ellipse at 100% 0, var(--blush), transparent 47%),
+      radial-gradient(ellipse at 0 100%, var(--sunrise), transparent 44%),
+      radial-gradient(ellipse at 100% 100%, var(--mint), transparent 51%);
+  }
+
+  .feather-canvas aside[aria-label="Enterprise Module Navigation"] {
+    background-image: linear-gradient(165deg, var(--blush), transparent 20%, transparent 75%, var(--mist));
+  }
+
+  .feather-canvas .velora-section .velora-section-header {
+    background: linear-gradient(106deg, var(--mist), var(--velora-surface-alt) 48%, var(--blush));
+  }
+
+  .feather-canvas .velora-table-head {
+    background: linear-gradient(105deg, var(--velora-primary-tint), var(--mist), var(--mint));
+  }
+
+  .feather-canvas .velora-summary-card > .grid > div:last-child {
+    background: linear-gradient(115deg, var(--sunrise), var(--velora-surface));
+    border-color: #db8634;
+    box-shadow: inset 3px 0 #ffad46;
+  }
+
+  .feather-canvas .velora-summary-card > .grid > div:last-child > div,
+  .dark .feather-canvas .text-\[var\(--velora-primary\)\] {
+    color: var(--violet-ink);
+  }
+
+  .feather-canvas .velora-btn-primary:not(:hover) {
+    background: var(--active-fill);
+    box-shadow: 0 2px 7px var(--active-halo);
+  }
+}

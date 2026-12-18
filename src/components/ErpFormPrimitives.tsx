@@ -90,8 +90,47 @@ export function ERPSectionNav({
   items: ERPSectionNavItem[];
   activeId?: string;
 }) {
+  const nav = React.useRef<HTMLElement>(null);
+  const [current, setCurrent] = React.useState(items[0]?.id);
+  const sectionIds = JSON.stringify(items.map(item => item.id));
+  React.useEffect(() => {
+    const bar = nav.current;
+    const pane = bar?.closest('.entry-scroll');
+    if (!bar || !pane || activeId) return;
+    const sections = (JSON.parse(sectionIds) as string[])
+      .map(id => pane.querySelector<HTMLElement>('#' + CSS.escape(id)))
+      .filter((el): el is HTMLElement => !!el);
+    if (!sections.length) return;
+    const update = () => {
+      const edge = bar.getBoundingClientRect().bottom + 24;
+      const atEnd = pane.scrollTop > 0 && pane.scrollHeight - pane.clientHeight - pane.scrollTop < 2;
+      const index = sections.findIndex(el => el.getBoundingClientRect().top > edge);
+      setCurrent(sections[atEnd || index < 0 ? sections.length - 1 : Math.max(0, index - 1)].id);
+    };
+    update();
+    pane.addEventListener('scroll', update, { passive: true });
+    const observer = new ResizeObserver(update);
+    observer.observe(pane);
+    sections.forEach(section => observer.observe(section));
+    return () => {
+      observer.disconnect();
+      pane.removeEventListener('scroll', update);
+    };
+  }, [sectionIds, activeId]);
+
+  // Reveal the current step on narrow screens without scrolling the form itself.
+  React.useEffect(() => {
+    const bar = nav.current;
+    const step = bar?.querySelector<HTMLElement>('[aria-current="step"]');
+    if (!bar || !step || bar.scrollWidth <= bar.clientWidth) return;
+    const left = step.getBoundingClientRect().left - bar.getBoundingClientRect().left;
+    if (left < 0 || left + step.offsetWidth > bar.clientWidth) {
+      bar.scrollLeft += left - (bar.clientWidth - step.offsetWidth) / 2;
+    }
+  }, [current, activeId]);
+
   const scrollTo = (id: string) => {
-    const el = document.getElementById(id);
+    const el = nav.current?.closest('.entry-scroll')?.querySelector('#' + CSS.escape(id)) ?? document.getElementById(id);
     if (el) {
       el.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
@@ -99,6 +138,7 @@ export function ERPSectionNav({
 
   return (
     <nav
+      ref={nav}
       aria-label="Form sections"
       className="sticky top-0 z-10 -mx-1 px-2 py-1.5 rounded-md border border-[var(--velora-border)] bg-[var(--velora-surface)]/95 backdrop-blur-sm flex items-center gap-1.5 overflow-x-auto nav-scroll-clean shadow-2xs"
     >
@@ -106,15 +146,16 @@ export function ERPSectionNav({
         Sections
       </span>
       {items.map((item) => {
-        const isActive = activeId === item.id;
+        const isActive = (activeId ?? current) === item.id;
         return (
           <button
             key={item.id}
+            aria-current={isActive ? 'step' : undefined}
             type="button"
             onClick={() => scrollTo(item.id)}
             className={`inline-flex items-center gap-1.5 px-2 py-1 rounded text-[11px] font-semibold whitespace-nowrap transition-colors shrink-0 ${
               isActive
-                ? 'bg-[#E6324B] text-white'
+                ? 'bg-[var(--velora-primary)] text-white'
                 : 'bg-[var(--velora-surface-tint)] text-[var(--velora-ink-secondary)] hover:bg-[var(--velora-cyan-tint)] hover:text-[var(--velora-ocean)] border border-[var(--velora-border)]'
             }`}
           >
