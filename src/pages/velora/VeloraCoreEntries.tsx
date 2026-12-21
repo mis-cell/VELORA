@@ -3317,6 +3317,100 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
   const canEdit = can('VELORA_TAX_INVOICE', 'edit');
   const canDelete = can('VELORA_TAX_INVOICE', 'delete');
 
+  const applyPcsoRecord = (r: Record<string, unknown>, explicitPcsoNo?: string) => {
+    const pcsoNo = explicitPcsoNo !== undefined ? explicitPcsoNo : String(r.jco_indent_number || '');
+    const pcsoProductId = String(r.product_id || '').trim();
+    const pcsoQualityName = String(r.product_name || r.quality_name || '').trim();
+    const rawBales = r.allocated_bales ?? r.quantity;
+    const hasBales =
+      rawBales !== undefined &&
+      rawBales !== null &&
+      rawBales !== '' &&
+      Number.isFinite(Number(rawBales)) &&
+      Number(rawBales) >= 0;
+    const pcsoBales = hasBales ? Number(rawBales) : undefined;
+    const rawRate = r.rate_per_mt_inr ?? r.price;
+    const hasRate =
+      rawRate !== undefined &&
+      rawRate !== null &&
+      rawRate !== '' &&
+      Number.isFinite(Number(rawRate)) &&
+      Number(rawRate) >= 0;
+    const pcsoRate = hasRate ? Number(rawRate) : undefined;
+    const rawColour = String(r.colour_code || '').trim().toLowerCase();
+    const matchedColour = GOVERNMENT_COLOUR_CODES.find((c) => c.toLowerCase() === rawColour);
+    const qualityList = (lookups?.qualities?.length ? lookups.qualities : lookups?.products) || [];
+    const qualityMatch =
+      (pcsoProductId
+        ? qualityList.find((item) => String(item.id) === pcsoProductId || String(item.code) === pcsoProductId)
+        : undefined) ||
+      (pcsoQualityName
+        ? qualityList.find((item) => String(item.name || '').trim().toLowerCase() === pcsoQualityName.toLowerCase())
+        : undefined);
+    const wtPerBale = resolveQualityWeightPerBale(pcsoProductId, pcsoQualityName);
+    const baleUnit = physicalUnitSelectOptions.find((u) => isBaleUnit(u));
+
+    setIsDirty(true);
+    setManualMaterialOverride(false);
+    setManualTaxableOverride(false);
+    if (wtPerBale > 0 && pcsoBales !== undefined) {
+      setManualGrossOverride(false);
+    }
+
+    setForm((p) => {
+      const nextNoOfUnit = pcsoBales !== undefined ? pcsoBales : p.no_of_unit;
+      const nextRate = pcsoRate !== undefined ? pcsoRate : p.rate_value;
+      const nextProductId = pcsoProductId || p.product_id;
+      const nextQualityName = pcsoQualityName || p.quality_name;
+      const nextOrderQlty = pcsoQualityName || p.order_qlty;
+      const nextHsn = qualityMatch?.hsn_code ? String(qualityMatch.hsn_code) : p.hsn_code;
+      const nextUnitName = pcsoBales !== undefined && baleUnit ? baleUnit : p.unit_name;
+      const nextWeightPerBale = wtPerBale > 0 ? wtPerBale : p.quality_weight_per_bale;
+      const shouldRecalcWeights = nextWeightPerBale > 0 && pcsoBales !== undefined;
+      const nextNetWt = shouldRecalcWeights
+        ? computeNetWeightFromQualityBales(nextWeightPerBale, nextNoOfUnit)
+        : p.net_weight_mt;
+      const nextPShtMt =
+        shouldRecalcWeights && !manualPShtOverride
+          ? computeDefaultPShtMt(nextNetWt)
+          : p.p_sht_mt;
+      const nextPackingQty = Number(p.packing_qty || 0);
+      const nextQtyMyp =
+        nextPackingQty > 0 && pcsoBales !== undefined
+          ? roundDecimal(nextPackingQty * nextNoOfUnit, 3)
+          : p.quantity_myp;
+
+      return recalcInvoice(
+        {
+          ...p,
+          pcso_no: pcsoNo,
+          order_qlty: nextOrderQlty,
+          pcso_date: String(r.order_date || p.pcso_date || ''),
+          product_id: nextProductId,
+          quality_name: nextQualityName,
+          quality_weight_per_bale: nextWeightPerBale,
+          hsn_code: nextHsn,
+          no_of_unit: nextNoOfUnit,
+          unit_name: nextUnitName,
+          quantity_myp: nextQtyMyp,
+          net_weight_mt: nextNetWt,
+          p_sht_mt: nextPShtMt,
+          p_sht_input: p.p_sht_unit === 'Kg' ? roundDecimal(nextPShtMt * 1000, 2) : nextPShtMt,
+          rate_value: nextRate,
+          dispatch_details: matchedColour
+            ? { ...p.dispatch_details, colour_code: matchedColour }
+            : p.dispatch_details,
+        },
+        above50L,
+        false,
+        {
+          preserveManualGross: !shouldRecalcWeights,
+          preserveManualFob: true,
+        }
+      );
+    });
+  };
+
   const updatePSht = (inputVal: number, unit: 'MT' | 'Kg') => {
     const safeInput = Number.isFinite(inputVal) && inputVal >= 0 ? inputVal : 0;
     const convertedMt = unit === 'Kg' ? roundDecimal(safeInput / 1000, 4) : roundDecimal(safeInput, 4);
@@ -3667,7 +3761,20 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                 <F11TriggerInput
                   compactTag
                   value={form.pcso_no}
-                  onChange={(v) => { setIsDirty(true); setForm({ ...form, pcso_no: v }); }}
+                  onChange={(v) => {
+                    const trimmed = v.trim().toLowerCase();
+                    const matchedPcso = trimmed
+                      ? (lookups?.pcsos || []).find(
+                          (item) => String(item.jco_indent_number || '').trim().toLowerCase() === trimmed
+                        )
+                      : undefined;
+                    if (matchedPcso) {
+                      applyPcsoRecord(matchedPcso, v);
+                    } else {
+                      setIsDirty(true);
+                      setForm((p) => ({ ...p, pcso_no: v }));
+                    }
+                  }}
                   onOpenLookup={() =>
                     setLookupModal({
                       title: 'PCSO Orders',
@@ -3678,21 +3785,9 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                         { key: 'quality_type', label: 'Qlt Type' },
                         { key: 'product_name', label: 'Quality' },
                         { key: 'allocated_bales', label: 'Bales' },
+                        { key: 'rate_per_mt_inr', label: 'Price' },
                       ],
-                      onSelect: (r) => {
-                        const rawColour = String(r.colour_code || '').trim().toLowerCase();
-                        const matchedColour = GOVERNMENT_COLOUR_CODES.find((c) => c.toLowerCase() === rawColour);
-                        setIsDirty(true);
-                        setForm((p) => ({
-                          ...p,
-                          pcso_no: String(r.jco_indent_number || ''),
-                          order_qlty: String(r.product_name || ''),
-                          pcso_date: String(r.order_date || ''),
-                          dispatch_details: matchedColour
-                            ? { ...p.dispatch_details, colour_code: matchedColour }
-                            : p.dispatch_details,
-                        }));
-                      },
+                      onSelect: (r) => applyPcsoRecord(r),
                     })
                   }
                 />
