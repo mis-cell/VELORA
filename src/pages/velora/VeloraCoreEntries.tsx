@@ -1,7 +1,6 @@
 import {
   GOVERNMENT_COLOUR_CODES,
   GST_STATE_CODES,
-  HANDLING_TRANSPORT_RATES,
   PACKING_UNITS,
   TAX_INVOICE_QUANTITY_UNITS,
   proformaGoodsFields,
@@ -41,6 +40,7 @@ import {
   computeQualityWeightPerBaleMt,
   computeTaxInvoiceBrandingPrice,
   computeTaxInvoiceGstSplit,
+  computeTaxInvoiceHandlingCharge,
   computeTaxInvoiceMaterialValuation,
   computeTaxInvoiceTaxableAmount,
   isBaleUnit,
@@ -2855,16 +2855,11 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
     const netWt = Number(next.net_weight_mt || 0);
     const pShtMt = Number(next.p_sht_mt || 0);
     const grossWt = preserveStoredGross ? Number(next.gross_weight_mt || 0) : roundDecimal(netWt + pShtMt, 3);
-    const handlingType = String(next.handling_charge_type || '');
-    const handlingVal = Object.hasOwn(HANDLING_TRANSPORT_RATES, handlingType)
-      ? HANDLING_TRANSPORT_RATES[handlingType as keyof typeof HANDLING_TRANSPORT_RATES]
-      : handlingType === ''
-      ? 0
-      : Number(next.handling_charge_val || 0);
-
     const packingQty = Number(next.packing_qty || 0);
     const noOfUnit = Number(next.no_of_unit || 0);
     const qtyMyp = Math.max(0, Number.isFinite(Number(next.quantity_myp)) ? Number(next.quantity_myp) : 0);
+    const handlingType = String(next.handling_charge_type || '');
+    const handlingVal = computeTaxInvoiceHandlingCharge(handlingType, qtyMyp, next.handling_charge_val);
     const brandingPrice = computeTaxInvoiceBrandingPrice(next.sale_channel, qtyMyp);
     const rate = Number(next.rate_value || 0);
     const custRecord = next.customer_id
@@ -2967,9 +2962,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
     const quantityMyp = Number(r.quantity_myp || roundDecimal(packingQty * noOfUnit, 3));
     const pShtMt = Number(r.p_sht_mt || 0);
     const handlingType = String(r.handling_charge_type || '');
-    const handlingVal = Object.hasOwn(HANDLING_TRANSPORT_RATES, handlingType)
-      ? HANDLING_TRANSPORT_RATES[handlingType as keyof typeof HANDLING_TRANSPORT_RATES]
-      : Number(r.handling_charge_val || 0);
+    const handlingVal = computeTaxInvoiceHandlingCharge(handlingType, quantityMyp, r.handling_charge_val);
     const brandingPrice = computeTaxInvoiceBrandingPrice(mappedChannel, quantityMyp);
     const matVal = Number(r.material_value || r.gross_value_inr || 0);
     const otherSigned = String(r.other_charges_sign || '+') === '-' ? -Number(r.other_charges_val || 0) : Number(r.other_charges_val || 0);
@@ -4312,7 +4305,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                       readOnly
                       tabIndex={-1}
                       aria-label="Handling Charge"
-                      className={`${readOnlyMonoInputCls} max-w-[96px] shrink-0 text-right`}
+                      className={`${readOnlyMonoInputCls} max-w-[112px] shrink-0 text-right`}
                       value={Number(form.handling_charge_val || 0).toFixed(2)}
                     />
                   </div>

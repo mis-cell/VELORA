@@ -1,7 +1,6 @@
 import { buildInvoice } from '../irpInvoice.ts';
 import {
   GOVERNMENT_COLOUR_CODES,
-  HANDLING_TRANSPORT_RATES,
   PACKING_UNITS,
   TAX_INVOICE_QUANTITY_UNITS,
   invoiceDispatchFields,
@@ -16,6 +15,7 @@ import {
   computeDefaultPShtMt,
   computeTaxInvoiceBrandingPrice,
   computeTaxInvoiceGstSplit,
+  computeTaxInvoiceHandlingCharge,
   computeTaxInvoiceMaterialValuation,
   computeTaxInvoiceTaxableAmount,
   isBaleUnit,
@@ -1672,12 +1672,7 @@ async function validateTaxInvoiceFields(
   }
 
   const handlingType = b.handling_charge_type ? String(b.handling_charge_type).trim() : '';
-  let handlingVal = Number(b.handling_charge_val) || 0;
-  if (handlingType && Object.hasOwn(HANDLING_TRANSPORT_RATES, handlingType)) {
-    handlingVal = HANDLING_TRANSPORT_RATES[handlingType as keyof typeof HANDLING_TRANSPORT_RATES];
-  } else if (!handlingType) {
-    handlingVal = 0;
-  }
+  const handlingVal = computeTaxInvoiceHandlingCharge(handlingType, quantityMyp, b.handling_charge_val);
 
   const brandingCharge = computeTaxInvoiceBrandingPrice(saleChannel, quantityMyp);
 

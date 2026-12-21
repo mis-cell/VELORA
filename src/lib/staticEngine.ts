@@ -11,6 +11,7 @@ import { ALL_SUBMODULES, MODULE_TREE, PERMISSION_ACTIONS } from '../shared/modul
 import {
   computeTaxInvoiceBrandingPrice,
   computeTaxInvoiceGstSplit,
+  computeTaxInvoiceHandlingCharge,
   computeTaxInvoiceTaxableAmount,
   normalizeBuyerStateCode,
 } from '../shared/uomCalculations';
@@ -1933,7 +1934,8 @@ export async function handleStaticApiRequest<T>(method: string, rawPath: string,
         const quantityMyp = Number.isFinite(rawQty) && rawQty > 0 ? rawQty : calcQty;
         const brandingCharge = computeTaxInvoiceBrandingPrice(saleChannel, quantityMyp);
         const matVal = roundDecimal(Math.max(0, Number(merged.material_value ?? merged.gross_value_inr) || 0), 2);
-        const handlingVal = Math.max(0, Number(merged.handling_charge_val) || 0);
+        const handlingType = String(merged.handling_charge_type || '').trim();
+        const handlingVal = computeTaxInvoiceHandlingCharge(handlingType, quantityMyp, merged.handling_charge_val);
         const otherSigned = String(merged.other_charges_sign || '+') === '-'
           ? -(Number(merged.other_charges_val) || 0)
           : Number(merged.other_charges_val) || 0;
@@ -1964,6 +1966,8 @@ export async function handleStaticApiRequest<T>(method: string, rawPath: string,
           ...merged,
           sale_channel: saleChannel,
           quantity_myp: quantityMyp,
+          handling_charge_type: handlingType || null,
+          handling_charge_val: handlingVal,
           branding_charge_ps: brandingCharge,
           party_state_code: buyerStateCode,
           material_value: matVal,

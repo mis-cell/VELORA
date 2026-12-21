@@ -5,6 +5,7 @@ import {
   computeQualityWeightPerBaleMt,
   computeTaxInvoiceBrandingPrice,
   computeTaxInvoiceGstSplit,
+  computeTaxInvoiceHandlingCharge,
   computeTaxInvoiceMaterialValuation,
   computeTaxInvoiceTaxableAmount,
   convertUomQuantity,
@@ -353,6 +354,33 @@ test('Blank/invalid Buyer State Code and Export sale channel never auto-apply IG
   assert.equal(exportRes.igstPct, 0);
   assert.equal(exportRes.totalGstAmt, 0);
   assert.equal(exportRes.totalInvoiceAmt, 100000);
+});
+
+test('Handling Charge calculates (Handling Cost × Quantity (MYP)) / 100 and adds to Material Value in Taxable Amount', () => {
+  // By Rail = 20.16 per 100 Quantity (MYP)
+  assert.equal(computeTaxInvoiceHandlingCharge('By Rail', 10000), 2016);
+  // By Container = 21.54 per 100 Quantity (MYP)
+  assert.equal(computeTaxInvoiceHandlingCharge('By Container', 10000), 2154);
+  // By Road = 0 Free
+  assert.equal(computeTaxInvoiceHandlingCharge('By Road', 10000), 0);
+  // Blank mode or zero qty = 0
+  assert.equal(computeTaxInvoiceHandlingCharge('', 10000), 0);
+  assert.equal(computeTaxInvoiceHandlingCharge('By Rail', 0), 0);
+  // Fractional Quantity (MYP)
+  assert.equal(computeTaxInvoiceHandlingCharge('By Rail', 1250), 252);
+  assert.equal(computeTaxInvoiceHandlingCharge('By Container', 1255), 270.33);
+
+  // Added with Material Value and reflected on Taxable Amount
+  const matVal = 345000;
+  const handling = computeTaxInvoiceHandlingCharge('By Rail', 10000); // 2016
+  const taxable = computeTaxInvoiceTaxableAmount({
+    materialValue: matVal,
+    handlingCharge: handling,
+    brandingCharge: 0,
+    otherChargesSigned: 0,
+    discountAmount: 0,
+  });
+  assert.equal(taxable, 347016);
 });
 
 console.log(`\nAll ${passed} Tax Invoice & UOM tests passed!`);

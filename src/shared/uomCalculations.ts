@@ -1,5 +1,5 @@
 import { roundDecimal } from './formatters.ts';
-import { GST_STATE_CODES } from './proformaDetails.ts';
+import { GST_STATE_CODES, HANDLING_TRANSPORT_RATES } from './proformaDetails.ts';
 
 const VALID_GST_STATE_CODES = new Set(GST_STATE_CODES.map((s) => s.code));
 
@@ -478,6 +478,23 @@ export function computeTaxInvoiceBrandingPrice(
   const qty = Number(quantityMyp);
   if (!Number.isFinite(qty) || qty <= 0) return 0;
   return roundDecimal(qty * 0.5, 2);
+}
+
+export function computeTaxInvoiceHandlingCharge(
+  handlingChargeType: unknown,
+  quantityMyp: unknown,
+  fallbackManualAmount?: unknown
+): number {
+  const typeKey = String(handlingChargeType || '').trim();
+  if (!typeKey) return 0;
+  if (Object.hasOwn(HANDLING_TRANSPORT_RATES, typeKey)) {
+    const handlingCost = HANDLING_TRANSPORT_RATES[typeKey as keyof typeof HANDLING_TRANSPORT_RATES];
+    const qty = Math.max(0, Number(quantityMyp) || 0);
+    if (handlingCost <= 0 || qty <= 0) return 0;
+    return roundDecimal((handlingCost * qty) / 100, 2);
+  }
+  const fallback = Number(fallbackManualAmount);
+  return Number.isFinite(fallback) && fallback > 0 ? roundDecimal(fallback, 2) : 0;
 }
 
 export function normalizeBuyerStateCode(stateCode: unknown): string {
