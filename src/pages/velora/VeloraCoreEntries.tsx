@@ -3149,6 +3149,11 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
       quantity_unit: normalizedForm.packing_unit,
       shipping_party_name: normalizedForm.party_name,
       gross_weight_mt: roundDecimal(Number(normalizedForm.net_weight_mt || 0) + Number(normalizedForm.p_sht_mt || 0), 3),
+      handling_charge_val: computeTaxInvoiceHandlingCharge(
+        normalizedForm.handling_charge_type,
+        normalizedForm.quantity_myp,
+        normalizedForm.handling_charge_val
+      ),
       branding_charge_ps: computeTaxInvoiceBrandingPrice(normalizedForm.sale_channel, normalizedForm.quantity_myp),
     };
 
@@ -3432,6 +3437,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                     const ch = e.target.value;
                     const doc = form.id ? form.document_number : getNextDocNoForChannel(ch);
                     setIsDirty(true);
+                    setManualTaxableOverride(false);
                     setForm((p) =>
                       recalcInvoice(
                         {
@@ -3442,7 +3448,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                         },
                         above50L,
                         false,
-                        { preserveManualTaxable: true, preserveManualTcs: true }
+                        { preserveManualTcs: true }
                       )
                     );
                   }}
@@ -4296,8 +4302,8 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                       }}
                     >
                       <option value="">--Select Transport Mode--</option>
-                      <option value="By Rail">By Rail (₹20.16)</option>
-                      <option value="By Container">By Container (₹21.54)</option>
+                      <option value="By Rail">By Rail (₹20.16 / 100)</option>
+                      <option value="By Container">By Container (₹21.54 / 100)</option>
                       <option value="By Road">By Road (₹0.00 Free)</option>
                     </select>
                     <NumericInput
