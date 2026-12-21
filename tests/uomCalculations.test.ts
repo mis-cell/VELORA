@@ -4,6 +4,7 @@ import {
   computeNetWeightFromQualityBales,
   computeQualityWeightPerBaleMt,
   computeTaxInvoiceBrandingPrice,
+  computeTaxInvoiceFobValue,
   computeTaxInvoiceGstSplit,
   computeTaxInvoiceHandlingCharge,
   computeTaxInvoiceMaterialValuation,
@@ -406,6 +407,18 @@ test('Handling Charge calculates (Handling Cost × Quantity (MYP)) / 100 and add
     discountAmount: 0,
   });
   assert.equal(taxable, 347016);
+});
+
+test('FOB Value calculates Total Dollar × Conversion Rate with 2-decimal rounding and safe zero handling', () => {
+  assert.equal(computeTaxInvoiceFobValue(2000, 85), 170000);
+  assert.equal(computeTaxInvoiceFobValue(1234.56, 84.375), 104166);
+  assert.equal(computeTaxInvoiceFobValue(100.33, 83.45), 8372.54);
+  assert.equal(computeTaxInvoiceFobValue(0, 85), 0);
+  assert.equal(computeTaxInvoiceFobValue(2000, 0), 0);
+  assert.equal(computeTaxInvoiceFobValue(-10, 85), 0);
+  assert.equal(computeTaxInvoiceFobValue(2000, -1), 0);
+  assert.equal(computeTaxInvoiceFobValue('', 85), 0);
+  assert.equal(computeTaxInvoiceFobValue(undefined, undefined), 0);
 });
 
 console.log(`\nAll ${passed} Tax Invoice & UOM tests passed!`);

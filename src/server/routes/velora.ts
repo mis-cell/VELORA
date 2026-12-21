@@ -14,6 +14,7 @@ import {
   buildClassifiedUnitSets,
   computeDefaultPShtMt,
   computeTaxInvoiceBrandingPrice,
+  computeTaxInvoiceFobValue,
   computeTaxInvoiceGstSplit,
   computeTaxInvoiceHandlingCharge,
   computeTaxInvoiceMaterialValuation,
@@ -1664,7 +1665,12 @@ async function validateTaxInvoiceFields(
     return { ok: false, error: 'Net Weight and P/SHT must be valid non-negative weights in M.T.' };
   }
   const pShtMt = roundDecimal(rawPSht, 4);
-  const grossWt = roundDecimal(netWt + pShtMt, 3);
+  const hasExplicitGross = b.gross_weight_mt !== undefined && b.gross_weight_mt !== null && b.gross_weight_mt !== '';
+  const rawGross = hasExplicitGross ? Number(b.gross_weight_mt) : roundDecimal(netWt + pShtMt, 3);
+  if (!Number.isFinite(rawGross) || rawGross < 0) {
+    return { ok: false, error: 'Gross Weight must be a valid non-negative weight in M.T.' };
+  }
+  const grossWt = roundDecimal(rawGross, 3);
 
   const colourCode = dispatch.colour_code ? String(dispatch.colour_code).trim() : '';
   if (colourCode && !(GOVERNMENT_COLOUR_CODES as readonly string[]).includes(colourCode)) {
@@ -1831,6 +1837,10 @@ veloraRouter.post(
       b.gst_percent !== undefined && b.gst_percent !== null && b.gst_percent !== ''
         ? Number(b.gst_percent)
         : (Number(b.cgst_pct) || 0) + (Number(b.sgst_pct) || 0) + (Number(b.igst_pct) || 0);
+    const fobVal =
+      b.fob_value !== undefined && b.fob_value !== null && b.fob_value !== ''
+        ? roundDecimal(Math.max(0, Number(b.fob_value) || 0), 2)
+        : computeTaxInvoiceFobValue(b.total_dollar, b.conversion_rate);
     const hasExplicitTcs = b.tcs_amount !== undefined && b.tcs_amount !== null && b.tcs_amount !== '';
     const gstSplit = computeTaxInvoiceGstSplit({
       saleChannel,
@@ -1838,7 +1848,7 @@ veloraRouter.post(
       gstPercent: rawGstPct,
       taxableAmount: taxable,
       tcsAmount: hasExplicitTcs ? Number(b.tcs_amount) : 0,
-      above50L: !hasExplicitTcs && Boolean(custRow?.is_above_50l),
+      above50L: false,
     });
     const cgst = gstSplit.cgstAmt;
     const sgst = gstSplit.sgstAmt;
@@ -1879,7 +1889,7 @@ veloraRouter.post(
       netWt, validated.pShtMt, validated.grossWt, pShtVal,
       rateVal, Number(b.rate_type_pct) || 100, rateBasis, rateUom ?? valuation.effectiveRateUom, matVal,
       validated.handlingType, validated.handlingVal, String(b.other_charges_sign || '+'), Number(b.other_charges_val) || 0,
-      Number(b.total_dollar) || 0, Number(b.conversion_rate) || 1, validated.brandingCharge, discountAmt, Number(b.fob_value) || 0,
+      Number(b.total_dollar) || 0, Number(b.conversion_rate) || 1, validated.brandingCharge, discountAmt, fobVal,
       gstSplit.cgstPct, gstSplit.sgstPct, gstSplit.igstPct, tcs,
       `${invDate} ${new Date().toTimeString().slice(0, 5)}`, b.is_misc ? 1 : 0, String(b.remarks ?? ''),
       new Date().toISOString(),
@@ -2081,6 +2091,10 @@ veloraRouter.put(
         : b.cgst_pct !== undefined || b.sgst_pct !== undefined || b.igst_pct !== undefined
         ? (Number(b.cgst_pct) || 0) + (Number(b.sgst_pct) || 0) + (Number(b.igst_pct) || 0)
         : (Number(existing.cgst_pct) || 0) + (Number(existing.sgst_pct) || 0) + (Number(existing.igst_pct) || 0);
+    const fobVal =
+      b.fob_value !== undefined && b.fob_value !== null && b.fob_value !== ''
+        ? roundDecimal(Math.max(0, Number(b.fob_value) || 0), 2)
+        : computeTaxInvoiceFobValue(b.total_dollar, b.conversion_rate);
     const hasExplicitTcs = b.tcs_amount !== undefined && b.tcs_amount !== null && b.tcs_amount !== '';
     const tcsSeed = hasExplicitTcs ? Number(b.tcs_amount) : Number(existing.tcs_amount ?? 0);
     const gstSplit = computeTaxInvoiceGstSplit({
@@ -2089,7 +2103,7 @@ veloraRouter.put(
       gstPercent: rawGstPct,
       taxableAmount: taxable,
       tcsAmount: tcsSeed,
-      above50L: !hasExplicitTcs && existing.tcs_amount === null && Boolean(custRow?.is_above_50l),
+      above50L: false,
     });
     const cgst = gstSplit.cgstAmt;
     const sgst = gstSplit.sgstAmt;
@@ -2157,7 +2171,7 @@ veloraRouter.put(
       ['conversion_rate', Number(b.conversion_rate) || 1],
       ['branding_charge_ps', validated.brandingCharge],
       ['discount_amount', discountAmt],
-      ['fob_value', Number(b.fob_value) || 0],
+      ['fob_value', fobVal],
       ['taxable_value_inr', taxable],
       ['cgst_pct', gstSplit.cgstPct],
       ['cgst_inr', cgst],

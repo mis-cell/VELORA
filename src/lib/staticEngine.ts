@@ -10,6 +10,7 @@ import { roundDecimal, safePercentage } from '../shared/formatters';
 import { ALL_SUBMODULES, MODULE_TREE, PERMISSION_ACTIONS } from '../shared/modules';
 import {
   computeTaxInvoiceBrandingPrice,
+  computeTaxInvoiceFobValue,
   computeTaxInvoiceGstSplit,
   computeTaxInvoiceHandlingCharge,
   computeTaxInvoiceTaxableAmount,
@@ -1962,10 +1963,20 @@ export async function handleStaticApiRequest<T>(method: string, rawPath: string,
           taxableAmount: taxable,
           tcsAmount: Number(merged.tcs_amount) || 0,
         });
+        const hasGross = incoming.gross_weight_mt !== undefined && incoming.gross_weight_mt !== null && incoming.gross_weight_mt !== '';
+        const grossWt = hasGross
+          ? roundDecimal(Math.max(0, Number(incoming.gross_weight_mt) || 0), 3)
+          : roundDecimal(Math.max(0, (Number(merged.net_weight_mt) || 0) + (Number(merged.p_sht_mt) || 0)), 3);
+        const hasFob = incoming.fob_value !== undefined && incoming.fob_value !== null && incoming.fob_value !== '';
+        const fobVal = hasFob
+          ? roundDecimal(Math.max(0, Number(incoming.fob_value) || 0), 2)
+          : computeTaxInvoiceFobValue(merged.total_dollar, merged.conversion_rate);
         return {
           ...merged,
           sale_channel: saleChannel,
           quantity_myp: quantityMyp,
+          gross_weight_mt: grossWt,
+          fob_value: fobVal,
           handling_charge_type: handlingType || null,
           handling_charge_val: handlingVal,
           branding_charge_ps: brandingCharge,

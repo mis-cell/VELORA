@@ -22,6 +22,7 @@ import {
 import { apiGet, apiPost, apiPut, apiDelete } from '../../lib/api';
 import { useAuth } from '../../context/AuthContext';
 import { formatINR, roundDecimal } from '../../shared/formatters';
+import { GST_STATE_CODES } from '../../shared/proformaDetails';
 import { DashboardHeader } from '../../components/DashboardHeader';
 import { DashboardKpis } from '../../components/DashboardKpis';
 import { EnterpriseTable, type TableColumnDef } from '../../components/EnterpriseTable';
@@ -772,14 +773,28 @@ export function PcsoOrderEntryPage() {
           >
             <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5">
               <FieldRow label="Indentor" className="md:col-span-6">
-                <input
+                <select
+                  aria-label="Indentor"
                   className={inputCls}
                   value={form.indentor}
                   onChange={(e) => {
                     setIsDirty(true);
                     setForm({ ...form, indentor: e.target.value });
                   }}
-                />
+                >
+                  <option value="">--Select State--</option>
+                  {form.indentor &&
+                    !GST_STATE_CODES.some(
+                      (s) => s.code !== '28' && s.code !== '96' && s.code !== '97' && s.name === form.indentor
+                    ) && (
+                      <option value={form.indentor}>{form.indentor}</option>
+                    )}
+                  {GST_STATE_CODES.filter((s) => s.code !== '28' && s.code !== '96' && s.code !== '97').map((st) => (
+                    <option key={st.code} value={st.name}>
+                      {st.name}
+                    </option>
+                  ))}
+                </select>
               </FieldRow>
               <FieldRow label="Agency" className="md:col-span-6">
                 <input

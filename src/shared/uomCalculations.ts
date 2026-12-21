@@ -497,6 +497,18 @@ export function computeTaxInvoiceHandlingCharge(
   return Number.isFinite(fallback) && fallback > 0 ? roundDecimal(fallback, 2) : 0;
 }
 
+export function computeTaxInvoiceFobValue(
+  totalDollar: unknown,
+  conversionRate: unknown
+): number {
+  const dollars = Number(totalDollar);
+  const rate = Number(conversionRate);
+  if (!Number.isFinite(dollars) || dollars <= 0 || !Number.isFinite(rate) || rate <= 0) {
+    return 0;
+  }
+  return roundDecimal(dollars * rate, 2);
+}
+
 export function normalizeBuyerStateCode(stateCode: unknown): string {
   if (stateCode === null || stateCode === undefined) return '';
   const trimmed = String(stateCode).trim();

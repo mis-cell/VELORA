@@ -39,6 +39,7 @@ import {
   computeNetWeightFromQualityBales,
   computeQualityWeightPerBaleMt,
   computeTaxInvoiceBrandingPrice,
+  computeTaxInvoiceFobValue,
   computeTaxInvoiceGstSplit,
   computeTaxInvoiceHandlingCharge,
   computeTaxInvoiceMaterialValuation,
@@ -2606,6 +2607,8 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
   const [manualTaxableOverride, setManualTaxableOverride] = useState(false);
   const [manualPShtOverride, setManualPShtOverride] = useState(false);
   const [manualTcsOverride, setManualTcsOverride] = useState(false);
+  const [manualGrossOverride, setManualGrossOverride] = useState(false);
+  const [manualFobOverride, setManualFobOverride] = useState(false);
 
   const savedTransporters = useMemo(() => {
     const byName = new Map<string, { id: string; code: string; name: string; address: string; gstin: string }>();
@@ -2671,6 +2674,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
       id: '',
       dispatch_details: {
         ...(presetDispatch || {}),
+        transport_mode: channel === 'Local' ? 'Road' : (presetDispatch?.transport_mode || ''),
         consignment_date: today,
         ar_date: today,
       } as InvoiceDispatchDetails,
@@ -2727,7 +2731,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
     rate_type_pct: 100,
     rate_basis: 'Auto' as RateBasis,
     material_value: 0,
-    handling_charge_type: '',
+    handling_charge_type: channel === 'Local' ? 'By Road' : '',
     handling_charge_val: 0,
     other_charges_sign: '+',
     other_charges_val: 0,
@@ -2814,6 +2818,8 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
       setManualTaxableOverride(false);
       setManualPShtOverride(false);
       setManualTcsOverride(false);
+      setManualGrossOverride(false);
+      setManualFobOverride(false);
       setForm(blankForm(localNo, 'Local', preset));
     }
     return { rows: fetchedRows, nextLocalNo: localNo, nextGovernmentNo: govtNo, nextExportNo: exportNo, preset };
@@ -2843,7 +2849,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
 
   const recalcInvoice = (
     next: typeof form,
-    buyerAbove50L = above50L,
+    _buyerAbove50L = above50L,
     preserveStoredGross = false,
     options?: {
       manualMaterialValue?: boolean;
@@ -2853,11 +2859,20 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
       preserveManualTaxable?: boolean;
       manualTcsValue?: boolean;
       preserveManualTcs?: boolean;
+      manualGrossWeight?: boolean;
+      preserveManualGross?: boolean;
+      manualFobValue?: boolean;
+      preserveManualFob?: boolean;
     }
   ) => {
     const netWt = Number(next.net_weight_mt || 0);
     const pShtMt = Number(next.p_sht_mt || 0);
-    const grossWt = preserveStoredGross ? Number(next.gross_weight_mt || 0) : roundDecimal(netWt + pShtMt, 3);
+    const keepManualGross = Boolean(
+      preserveStoredGross || options?.manualGrossWeight || (options?.preserveManualGross && manualGrossOverride)
+    );
+    const grossWt = keepManualGross
+      ? Math.max(0, roundDecimal(Number(next.gross_weight_mt) || 0, 3))
+      : roundDecimal(netWt + pShtMt, 3);
     const packingQty = Number(next.packing_qty || 0);
     const noOfUnit = Number(next.no_of_unit || 0);
     const qtyMyp = Math.max(0, Number.isFinite(Number(next.quantity_myp)) ? Number(next.quantity_myp) : 0);
@@ -2916,14 +2931,18 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
           discountAmount: Number(next.discount_amount || 0),
         });
 
-    const keepManualTcs = Boolean(options?.manualTcsValue || (options?.preserveManualTcs && manualTcsOverride));
+    const keepManualFob = Boolean(options?.manualFobValue || (options?.preserveManualFob && manualFobOverride));
+    const fobVal = keepManualFob
+      ? Math.max(0, roundDecimal(Number(next.fob_value) || 0, 2))
+      : computeTaxInvoiceFobValue(next.total_dollar, next.conversion_rate);
+
     const gstSplit = computeTaxInvoiceGstSplit({
       saleChannel: next.sale_channel,
       buyerStateCode: next.party_state_code,
       gstPercent: next.gst_percent,
       taxableAmount: taxable,
       tcsAmount: next.tcs_amount,
-      above50L: buyerAbove50L && !keepManualTcs,
+      above50L: false,
     });
 
     return {
@@ -2934,6 +2953,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
       branding_charge_ps: brandingPrice,
       material_value: matVal,
       p_sht_value: pShtVal,
+      fob_value: fobVal,
       taxable_value_inr: taxable,
       gst_percent: gstSplit.gstPercent,
       cgst_pct: gstSplit.cgstPct,
@@ -3003,12 +3023,27 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
       unit_name: unitName,
     });
     const storedRate = Number(r.rate_value || r.rate_per_mt || 0);
-    const isFxAuto = mappedChannel === 'Export' && Number(r.total_dollar || 0) > 0;
+    const storedNetWt = Number(r.net_weight_mt || r.billed_qty_mt || 0);
+    const autoGrossWt = roundDecimal(storedNetWt + pShtMt, 3);
+    const storedGrossWt =
+      r.gross_weight_mt !== undefined && r.gross_weight_mt !== null && r.gross_weight_mt !== ''
+        ? Math.max(0, roundDecimal(Number(r.gross_weight_mt) || 0, 3))
+        : autoGrossWt;
+    const loadedTotalDollar = Number(r.total_dollar || 0);
+    const loadedConvRate = Number(r.conversion_rate || r.exchange_rate || 1);
+    const autoFob = computeTaxInvoiceFobValue(loadedTotalDollar, loadedConvRate);
+    const storedFob =
+      r.fob_value !== undefined && r.fob_value !== null && r.fob_value !== ''
+        ? Math.max(0, roundDecimal(Number(r.fob_value) || 0, 2))
+        : autoFob;
+    const isFxAuto = mappedChannel === 'Export' && loadedTotalDollar > 0;
     setAbove50L(isBuyer50L);
     setManualMaterialOverride(storedRate === 0 && matVal > 0 && !isFxAuto);
     setManualPShtOverride(true);
     setManualTaxableOverride(Math.abs(storedTaxable - expectedTaxable) > 0.01);
-    setManualTcsOverride(isBuyer50L ? Math.abs(storedTcs - expectedAutoTcs) > 0.01 : storedTcs > 0);
+    setManualTcsOverride(storedTcs > 0);
+    setManualGrossOverride(Math.abs(storedGrossWt - autoGrossWt) > 0.0005);
+    setManualFobOverride(Math.abs(storedFob - autoFob) > 0.01);
     setIsDirty(false);
     setForm({
       id: String(r.id || ''),
@@ -3056,11 +3091,11 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
       unit_name: unitName,
       quantity_myp: quantityMyp,
       quantity_unit: quantityUnit,
-      net_weight_mt: Number(r.net_weight_mt || r.billed_qty_mt || 0),
+      net_weight_mt: storedNetWt,
       p_sht_unit: 'MT',
       p_sht_input: pShtMt,
       p_sht_mt: pShtMt,
-      gross_weight_mt: Number(r.gross_weight_mt || roundDecimal(Number(r.net_weight_mt || r.billed_qty_mt || 0) + pShtMt, 3)),
+      gross_weight_mt: storedGrossWt,
       p_sht_value: Number(r.p_sht_value || 0),
       rate_value: Number(r.rate_value || r.rate_per_mt || 0),
       rate_type_pct: Number(r.rate_type_pct || 100),
@@ -3070,11 +3105,11 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
       handling_charge_val: handlingVal,
       other_charges_sign: String(r.other_charges_sign || '+'),
       other_charges_val: Number(r.other_charges_val || 0),
-      total_dollar: Number(r.total_dollar || 0),
-      conversion_rate: Number(r.conversion_rate || r.exchange_rate || 1),
+      total_dollar: loadedTotalDollar,
+      conversion_rate: loadedConvRate,
       branding_charge_ps: brandingPrice,
       discount_amount: discAmt,
-      fob_value: Number(r.fob_value || 0),
+      fob_value: storedFob,
       taxable_value_inr: storedTaxable,
       gst_percent: gstSplit.gstPercent,
       cgst_pct: gstSplit.cgstPct,
@@ -3152,13 +3187,15 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
       preserveManualMaterial: true,
       preserveManualTaxable: true,
       preserveManualTcs: true,
+      preserveManualGross: true,
+      preserveManualFob: true,
     });
     const { quality_weight_per_bale: _qwb, ...formFields } = normalizedForm;
     const payload = {
       ...formFields,
       quantity_unit: normalizedForm.packing_unit,
       shipping_party_name: normalizedForm.party_name,
-      gross_weight_mt: roundDecimal(Number(normalizedForm.net_weight_mt || 0) + Number(normalizedForm.p_sht_mt || 0), 3),
+      gross_weight_mt: roundDecimal(Math.max(0, Number(normalizedForm.gross_weight_mt || 0)), 3),
       handling_charge_val: computeTaxInvoiceHandlingCharge(
         normalizedForm.handling_charge_type,
         normalizedForm.quantity_myp,
@@ -3192,6 +3229,8 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
         setManualTaxableOverride(false);
         setManualPShtOverride(false);
         setManualTcsOverride(false);
+        setManualGrossOverride(false);
+        setManualFobOverride(false);
         setForm(blankForm(nextDoc, ch, nextPreset));
         setIdx(-1);
       } else {
@@ -3283,6 +3322,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
     const convertedMt = unit === 'Kg' ? roundDecimal(safeInput / 1000, 4) : roundDecimal(safeInput, 4);
     setIsDirty(true);
     setManualPShtOverride(true);
+    setManualGrossOverride(false);
     setForm((p) =>
       recalcInvoice(
         {
@@ -3294,7 +3334,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
         },
         above50L,
         false,
-        { preserveManualMaterial: true, preserveManualTaxable: true }
+        { preserveManualMaterial: true, preserveManualTaxable: true, preserveManualFob: true }
       )
     );
   };
@@ -3313,6 +3353,8 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
           setManualTaxableOverride(false);
           setManualPShtOverride(false);
           setManualTcsOverride(false);
+          setManualGrossOverride(false);
+          setManualFobOverride(false);
           setForm(blankForm(nextLocalNo, 'Local', lastDispatchDefaults));
           setIsDirty(false);
           setFormMode('create');
@@ -3404,6 +3446,8 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
           setManualTaxableOverride(false);
           setManualPShtOverride(false);
           setManualTcsOverride(false);
+          setManualGrossOverride(false);
+          setManualFobOverride(false);
           setForm(blankForm(nextLocalNo, 'Local'));
           setIsDirty(false);
         }}
@@ -3458,10 +3502,21 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                           sale_channel: ch,
                           document_number: doc,
                           gst_percent: ch === 'Export' ? 0 : p.sale_channel === 'Export' ? 5 : p.gst_percent,
+                          handling_charge_type:
+                            ch === 'Local' && !p.handling_charge_type ? 'By Road' : p.handling_charge_type,
+                          dispatch_details:
+                            ch === 'Local'
+                              ? { ...p.dispatch_details, transport_mode: 'Road' }
+                              : p.dispatch_details,
                         },
                         above50L,
                         false,
-                        { preserveManualMaterial: true, preserveManualTcs: true }
+                        {
+                          preserveManualMaterial: true,
+                          preserveManualTcs: true,
+                          preserveManualGross: true,
+                          preserveManualFob: true,
+                        }
                       )
                     );
                   }}
@@ -3520,6 +3575,8 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                         setManualTaxableOverride(false);
                         setManualPShtOverride(false);
                         setManualTcsOverride(false);
+                        setManualGrossOverride(false);
+                        setManualFobOverride(false);
                         setForm((p) => {
                           const packQtyVal = Number(profDetails.packing_quantity || p.packing_qty || 0);
                           const netWtVal = Number(r.net_weight_mt || 0);
@@ -3708,7 +3765,12 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                             },
                             is50L,
                             false,
-                            { preserveManualMaterial: true, preserveManualTaxable: true }
+                            {
+                              preserveManualMaterial: true,
+                              preserveManualTaxable: true,
+                              preserveManualGross: true,
+                              preserveManualFob: true,
+                            }
                           );
                         });
                       },
@@ -3766,7 +3828,13 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                         },
                         above50L,
                         false,
-                        { preserveManualMaterial: true, preserveManualTaxable: true, preserveManualTcs: true }
+                        {
+                          preserveManualMaterial: true,
+                          preserveManualTaxable: true,
+                          preserveManualTcs: true,
+                          preserveManualGross: true,
+                          preserveManualFob: true,
+                        }
                       );
                     });
                   }}
@@ -3886,6 +3954,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                                 });
                           setIsDirty(true);
                           setManualTaxableOverride(false);
+                          if (wtPerBale > 0) setManualGrossOverride(false);
                           setForm((p) => {
                             const nextNetWt =
                               wtPerBale > 0
@@ -3895,17 +3964,22 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                               wtPerBale > 0 && !manualPShtOverride
                                 ? computeDefaultPShtMt(nextNetWt)
                                 : p.p_sht_mt;
-                            return recalcInvoice({
-                              ...p,
-                              product_id: String(r.id),
-                              quality_name: String(r.name),
-                              quality_weight_per_bale: wtPerBale,
-                              hsn_code: String(r.hsn_code || '63051040'),
-                              rate_value: Number(r.standard_rate_inr || 0) > 0 ? Number(r.standard_rate_inr) : p.rate_value,
-                              net_weight_mt: nextNetWt,
-                              p_sht_mt: nextPShtMt,
-                              p_sht_input: p.p_sht_unit === 'Kg' ? roundDecimal(nextPShtMt * 1000, 2) : nextPShtMt,
-                            });
+                            return recalcInvoice(
+                              {
+                                ...p,
+                                product_id: String(r.id),
+                                quality_name: String(r.name),
+                                quality_weight_per_bale: wtPerBale,
+                                hsn_code: String(r.hsn_code || '63051040'),
+                                rate_value: Number(r.standard_rate_inr || 0) > 0 ? Number(r.standard_rate_inr) : p.rate_value,
+                                net_weight_mt: nextNetWt,
+                                p_sht_mt: nextPShtMt,
+                                p_sht_input: p.p_sht_unit === 'Kg' ? roundDecimal(nextPShtMt * 1000, 2) : nextPShtMt,
+                              },
+                              above50L,
+                              false,
+                              { preserveManualGross: wtPerBale <= 0, preserveManualFob: true }
+                            );
                           });
                         },
                       })
@@ -3967,16 +4041,21 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                           setIsDirty(true);
                           setManualTaxableOverride(false);
                           setForm((p) =>
-                            recalcInvoice({
-                              ...p,
-                              quality_type: 'Other',
-                              packing_code: String(r.code || ''),
-                              packing_name: String(r.packing || ''),
-                              packing_qty: nextPackQty,
-                              packing_unit: nextUnit,
-                              quantity_unit: nextUnit,
-                              quantity_myp: nextPackQty > 0 ? roundDecimal(nextPackQty * Number(p.no_of_unit || 0), 3) : p.quantity_myp,
-                            })
+                            recalcInvoice(
+                              {
+                                ...p,
+                                quality_type: 'Other',
+                                packing_code: String(r.code || ''),
+                                packing_name: String(r.packing || ''),
+                                packing_qty: nextPackQty,
+                                packing_unit: nextUnit,
+                                quantity_unit: nextUnit,
+                                quantity_myp: nextPackQty > 0 ? roundDecimal(nextPackQty * Number(p.no_of_unit || 0), 3) : p.quantity_myp,
+                              },
+                              above50L,
+                              false,
+                              { preserveManualGross: true, preserveManualFob: true }
+                            )
                           );
                         },
                       })
@@ -4010,11 +4089,16 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                         setIsDirty(true);
                         setManualTaxableOverride(false);
                         setForm((p) =>
-                          recalcInvoice({
-                            ...p,
-                            packing_qty: safePack,
-                            quantity_myp: safePack > 0 ? roundDecimal(safePack * Number(p.no_of_unit || 0), 3) : p.quantity_myp,
-                          })
+                          recalcInvoice(
+                            {
+                              ...p,
+                              packing_qty: safePack,
+                              quantity_myp: safePack > 0 ? roundDecimal(safePack * Number(p.no_of_unit || 0), 3) : p.quantity_myp,
+                            },
+                            above50L,
+                            false,
+                            { preserveManualGross: true, preserveManualFob: true }
+                          )
                         );
                       }}
                     />
@@ -4029,11 +4113,16 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                         setIsDirty(true);
                         setManualTaxableOverride(false);
                         setForm((p) =>
-                          recalcInvoice({
-                            ...p,
-                            packing_unit: unitVal,
-                            quantity_unit: unitVal,
-                          })
+                          recalcInvoice(
+                            {
+                              ...p,
+                              packing_unit: unitVal,
+                              quantity_unit: unitVal,
+                            },
+                            above50L,
+                            false,
+                            { preserveManualGross: true, preserveManualFob: true }
+                          )
                         );
                       }}
                     >
@@ -4067,15 +4156,21 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                             wtPerBale > 0 && !manualPShtOverride
                               ? computeDefaultPShtMt(nextNetWt)
                               : p.p_sht_mt;
-                          return recalcInvoice({
-                            ...p,
-                            quality_weight_per_bale: wtPerBale,
-                            no_of_unit: safeNo,
-                            quantity_myp: Number(p.packing_qty || 0) > 0 ? roundDecimal(Number(p.packing_qty || 0) * safeNo, 3) : p.quantity_myp,
-                            net_weight_mt: nextNetWt,
-                            p_sht_mt: nextPShtMt,
-                            p_sht_input: p.p_sht_unit === 'Kg' ? roundDecimal(nextPShtMt * 1000, 2) : nextPShtMt,
-                          });
+                          if (wtPerBale > 0) setManualGrossOverride(false);
+                          return recalcInvoice(
+                            {
+                              ...p,
+                              quality_weight_per_bale: wtPerBale,
+                              no_of_unit: safeNo,
+                              quantity_myp: Number(p.packing_qty || 0) > 0 ? roundDecimal(Number(p.packing_qty || 0) * safeNo, 3) : p.quantity_myp,
+                              net_weight_mt: nextNetWt,
+                              p_sht_mt: nextPShtMt,
+                              p_sht_input: p.p_sht_unit === 'Kg' ? roundDecimal(nextPShtMt * 1000, 2) : nextPShtMt,
+                            },
+                            above50L,
+                            false,
+                            { preserveManualGross: wtPerBale <= 0, preserveManualFob: true }
+                          );
                         });
                       }}
                     />
@@ -4094,7 +4189,12 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                             { ...p, unit_name: unitVal, rate_basis: nextBasis },
                             above50L,
                             false,
-                            { preserveManualMaterial: true, preserveManualTaxable: true }
+                            {
+                              preserveManualMaterial: true,
+                              preserveManualTaxable: true,
+                              preserveManualGross: true,
+                              preserveManualFob: true,
+                            }
                           )
                         );
                       }}
@@ -4115,7 +4215,14 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                         const val = Number(e.target.value);
                         setIsDirty(true);
                         setManualTaxableOverride(false);
-                        setForm((p) => recalcInvoice({ ...p, quantity_myp: Number.isFinite(val) && val >= 0 ? val : 0 }));
+                        setForm((p) =>
+                          recalcInvoice(
+                            { ...p, quantity_myp: Number.isFinite(val) && val >= 0 ? val : 0 },
+                            above50L,
+                            false,
+                            { preserveManualGross: true, preserveManualFob: true }
+                          )
+                        );
                       }}
                     />
                   </FieldRow>
@@ -4129,11 +4236,16 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                         setIsDirty(true);
                         setManualTaxableOverride(false);
                         setForm((p) =>
-                          recalcInvoice({
-                            ...p,
-                            packing_unit: unitVal,
-                            quantity_unit: unitVal,
-                          })
+                          recalcInvoice(
+                            {
+                              ...p,
+                              packing_unit: unitVal,
+                              quantity_unit: unitVal,
+                            },
+                            above50L,
+                            false,
+                            { preserveManualGross: true, preserveManualFob: true }
+                          )
                         );
                       }}
                     >
@@ -4153,7 +4265,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
             tone="ocean"
             icon={<Scale className="w-3.5 h-3.5" />}
             title="Weight Reconciliation & Government Branding"
-            subtitle="Net weight, P/SHT tare conversion (0.75% auto, editable), read-only Gross Weight, and fixed Government Branding rate"
+            subtitle="Net weight, P/SHT tare conversion (0.75% auto, editable), editable Gross Weight, and fixed Government Branding rate"
           >
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2.5">
               <FieldRow label="Net Weight (M.T.)" className="lg:col-span-3">
@@ -4169,6 +4281,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                     const autoPShtMt = computeDefaultPShtMt(safeNet);
                     setIsDirty(true);
                     setManualPShtOverride(false);
+                    setManualGrossOverride(false);
                     setForm((p) =>
                       recalcInvoice(
                         {
@@ -4179,7 +4292,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                         },
                         above50L,
                         false,
-                        { preserveManualMaterial: true, preserveManualTaxable: true }
+                        { preserveManualMaterial: true, preserveManualTaxable: true, preserveManualFob: true }
                       )
                     );
                   }}
@@ -4208,12 +4321,18 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
               </FieldRow>
               <FieldRow label="Gross Weight (M.T.)" className="lg:col-span-3">
                 <NumericInput
+                  min={0}
                   step="0.001"
-                  readOnly
-                  tabIndex={-1}
                   aria-label="Gross Weight (M.T.)"
-                  className={readOnlyMonoInputCls}
-                  value={Number(form.gross_weight_mt).toFixed(3)}
+                  className={monoInputCls}
+                  value={form.gross_weight_mt}
+                  onChange={(e) => {
+                    const val = Number(e.target.value);
+                    const safeGross = Number.isFinite(val) && val >= 0 ? val : 0;
+                    setIsDirty(true);
+                    setManualGrossOverride(true);
+                    setForm((p) => ({ ...p, gross_weight_mt: safeGross }));
+                  }}
                 />
               </FieldRow>
               <FieldRow
@@ -4252,7 +4371,12 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                       setIsDirty(true);
                       setManualMaterialOverride(false);
                       setManualTaxableOverride(false);
-                      setForm((p) => recalcInvoice({ ...p, rate_value: Number(e.target.value) || 0 }));
+                      setForm((p) =>
+                        recalcInvoice({ ...p, rate_value: Number(e.target.value) || 0 }, above50L, false, {
+                          preserveManualGross: true,
+                          preserveManualFob: true,
+                        })
+                      );
                     }}
                   />
                 </FieldRow>
@@ -4265,7 +4389,12 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                       setIsDirty(true);
                       setManualMaterialOverride(false);
                       setManualTaxableOverride(false);
-                      setForm((p) => recalcInvoice({ ...p, rate_type_pct: Number(e.target.value) || 100 }));
+                      setForm((p) =>
+                        recalcInvoice({ ...p, rate_type_pct: Number(e.target.value) || 100 }, above50L, false, {
+                          preserveManualGross: true,
+                          preserveManualFob: true,
+                        })
+                      );
                     }}
                   />
                 </FieldRow>
@@ -4281,6 +4410,8 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                       setForm((p) =>
                         recalcInvoice({ ...p, material_value: Number(e.target.value) || 0 }, above50L, false, {
                           manualMaterialValue: true,
+                          preserveManualGross: true,
+                          preserveManualFob: true,
                         })
                       );
                     }}
@@ -4298,6 +4429,8 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                           preserveManualMaterial: true,
                           manualPShtValue: true,
                           preserveManualTaxable: true,
+                          preserveManualGross: true,
+                          preserveManualFob: true,
                         })
                       );
                     }}
@@ -4319,6 +4452,8 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                         setForm((p) =>
                           recalcInvoice({ ...p, handling_charge_type: nextType }, above50L, false, {
                             preserveManualMaterial: true,
+                            preserveManualGross: true,
+                            preserveManualFob: true,
                           })
                         );
                       }}
@@ -4350,6 +4485,8 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                         setForm((p) =>
                           recalcInvoice({ ...p, other_charges_sign: e.target.value }, above50L, false, {
                             preserveManualMaterial: true,
+                            preserveManualGross: true,
+                            preserveManualFob: true,
                           })
                         );
                       }}
@@ -4368,6 +4505,8 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                         setForm((p) =>
                           recalcInvoice({ ...p, other_charges_val: Number(e.target.value) || 0 }, above50L, false, {
                             preserveManualMaterial: true,
+                            preserveManualGross: true,
+                            preserveManualFob: true,
                           })
                         );
                       }}
@@ -4383,7 +4522,12 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                       setIsDirty(true);
                       setManualMaterialOverride(false);
                       setManualTaxableOverride(false);
-                      setForm((p) => recalcInvoice({ ...p, total_dollar: Number(e.target.value) || 0 }));
+                      setManualFobOverride(false);
+                      setForm((p) =>
+                        recalcInvoice({ ...p, total_dollar: Number(e.target.value) || 0 }, above50L, false, {
+                          preserveManualGross: true,
+                        })
+                      );
                     }}
                   />
                 </FieldRow>
@@ -4396,7 +4540,12 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                       setIsDirty(true);
                       setManualMaterialOverride(false);
                       setManualTaxableOverride(false);
-                      setForm((p) => recalcInvoice({ ...p, conversion_rate: Number(e.target.value) || 1 }));
+                      setManualFobOverride(false);
+                      setForm((p) =>
+                        recalcInvoice({ ...p, conversion_rate: Number(e.target.value) || 1 }, above50L, false, {
+                          preserveManualGross: true,
+                        })
+                      );
                     }}
                   />
                 </FieldRow>
@@ -4414,13 +4563,27 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                       setForm((p) =>
                         recalcInvoice({ ...p, discount_amount: Number(e.target.value) || 0 }, above50L, false, {
                           preserveManualMaterial: true,
+                          preserveManualGross: true,
+                          preserveManualFob: true,
                         })
                       );
                     }}
                   />
                 </FieldRow>
                 <FieldRow label="FOB Value" className="lg:col-span-2">
-                  <NumericInput step="0.01" className={monoInputCls} value={form.fob_value} onChange={(e) => { setIsDirty(true); setForm({ ...form, fob_value: Number(e.target.value) || 0 }); }} />
+                  <NumericInput
+                    step="0.01"
+                    min={0}
+                    aria-label="FOB Value"
+                    className={monoInputCls}
+                    value={form.fob_value}
+                    onChange={(e) => {
+                      const val = Number(e.target.value);
+                      setIsDirty(true);
+                      setManualFobOverride(true);
+                      setForm((p) => ({ ...p, fob_value: Number.isFinite(val) && val >= 0 ? val : 0 }));
+                    }}
+                  />
                 </FieldRow>
                 <FieldRow label="Taxable Amount (Rs.)" className="lg:col-span-3">
                   <NumericInput
@@ -4438,7 +4601,13 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                           { ...p, taxable_value_inr: Number.isFinite(val) && val >= 0 ? val : 0 },
                           above50L,
                           false,
-                          { preserveManualMaterial: true, manualTaxableValue: true, preserveManualTcs: true }
+                          {
+                            preserveManualMaterial: true,
+                            manualTaxableValue: true,
+                            preserveManualTcs: true,
+                            preserveManualGross: true,
+                            preserveManualFob: true,
+                          }
                         )
                       );
                     }}
@@ -4456,7 +4625,13 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                           { ...p, gst_percent: Number(e.target.value) || 0 },
                           above50L,
                           false,
-                          { preserveManualMaterial: true, preserveManualTaxable: true, preserveManualTcs: true }
+                          {
+                            preserveManualMaterial: true,
+                            preserveManualTaxable: true,
+                            preserveManualTcs: true,
+                            preserveManualGross: true,
+                            preserveManualFob: true,
+                          }
                         )
                       );
                     }}
@@ -4484,7 +4659,13 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
                           { ...p, tcs_amount: safeTcs },
                           above50L,
                           false,
-                          { preserveManualMaterial: true, preserveManualTaxable: true, manualTcsValue: true }
+                          {
+                            preserveManualMaterial: true,
+                            preserveManualTaxable: true,
+                            manualTcsValue: true,
+                            preserveManualGross: true,
+                            preserveManualFob: true,
+                          }
                         )
                       );
                     }}
@@ -4495,7 +4676,7 @@ export function TaxInvoiceEntryPage({ onNavigate }: VeloraPageProps) {
               {/* GST Split Matrix */}
               <div className="rounded-md border border-[var(--velora-border)] bg-[var(--velora-surface-alt)] p-2.5">
                 <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--velora-ocean)] mb-2">
-                  GST Tax Split Matrix ({form.gst_percent}% · {above50L ? 'TCS 0.1% Active' : 'Standard'})
+                  GST Tax Split Matrix ({form.gst_percent}% · {Number(form.tcs_amount || 0) > 0 ? 'TCS Applied' : 'Standard'})
                 </div>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-12 gap-2">
                   <FieldRow label="CGST (%) / Amt." className="lg:col-span-3">
