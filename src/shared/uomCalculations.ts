@@ -613,9 +613,11 @@ export function computeTaxInvoiceTaxableAmount(input: {
   const branding = Number.isFinite(Number(input.brandingCharge)) ? Number(input.brandingCharge) : 0;
   const other = Number.isFinite(Number(input.otherChargesSigned)) ? Number(input.otherChargesSigned) : 0;
   const discount = Number.isFinite(Number(input.discountAmount)) ? Number(input.discountAmount) : 0;
-  // Material Value + Handling + applicable Branding + Other Charges - Discount.
-  // P/Sht Value is never added to Taxable Amount.
-  return Math.max(0, roundDecimal(mat + handling + branding + other - discount, 2));
+  // Auto-calculated Government Branding Price applies only once Material Value > 0
+  // so Taxable Amount never jumps (e.g., to Qty × 0.50) before a Rate is entered.
+  // Explicitly selected Handling Charge, Other Charges, and Discounts are reflected; P/Sht Value is never added.
+  const applicableBranding = mat > 0 ? branding : 0;
+  return Math.max(0, roundDecimal(mat + handling + applicableBranding + other - discount, 2));
 }
 
 export interface TaxInvoiceValuationInput {

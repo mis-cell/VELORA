@@ -262,6 +262,31 @@ test('Taxable Amount includes applicable Government Branding Price once without 
     discountAmount: 500,
   });
   assert.equal(taxableLocal, 345520.16);
+
+  // Before entering Rate (Material Value = 0), auto-calculated Branding Price (e.g. 24480 * 0.50 = 12240)
+  // must NOT make Taxable Amount jump to 12240
+  assert.equal(
+    computeTaxInvoiceTaxableAmount({
+      materialValue: 0,
+      handlingCharge: 0,
+      brandingCharge: computeTaxInvoiceBrandingPrice('Government', 24480),
+      otherChargesSigned: 0,
+      discountAmount: 0,
+    }),
+    0
+  );
+
+  // Once Material Value > 0, Branding Price IS included once without double-counting
+  assert.equal(
+    computeTaxInvoiceTaxableAmount({
+      materialValue: 100000,
+      handlingCharge: 0,
+      brandingCharge: computeTaxInvoiceBrandingPrice('Government', 24480),
+      otherChargesSigned: 0,
+      discountAmount: 0,
+    }),
+    112240
+  );
 });
 
 test('Buyer State Code normalization handles string, numeric, and rejects invalid/blank codes', () => {
