@@ -74,24 +74,22 @@ export function IntegratedEntryModal({
         <div className="h-[3px] w-full feather-accent-bar shrink-0" />
 
         {/* Header */}
-        <div className="px-4 sm:px-5 py-2 border-b border-[var(--velora-border)] flex items-center justify-between shrink-0 bg-[var(--velora-surface)]">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2">
-              <span
-                className={`px-2 py-0.5 rounded-[4px] border text-[10px] font-bold uppercase tracking-wider ${
-                  mode === 'create'
-                    ? 'bg-[var(--velora-rose-tint)] text-[var(--velora-coral)] border-[#E6324B]/30'
-                    : mode === 'edit'
-                    ? 'bg-[var(--velora-cyan-tint)] text-[var(--velora-ocean)] border-[#167FA8]/30'
-                    : 'bg-[var(--velora-lavender-tint)] text-[var(--velora-ink-secondary)] border-[var(--velora-border)]'
-                }`}
-              >
-                {mode === 'create' ? 'New Entry' : mode === 'edit' ? 'Edit Record' : 'Read-Only View'}
-              </span>
-              <h2 className="text-[15px] font-bold text-[var(--velora-ink-strong)] truncate">{title}</h2>
-            </div>
+        <div className="px-3.5 sm:px-4 py-1.5 border-b border-[var(--velora-border)] flex items-center justify-between gap-2 shrink-0 bg-[var(--velora-surface)]">
+          <div className="min-w-0 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+            <span
+              className={`px-1.5 py-0.5 rounded-[4px] border text-[9.5px] font-bold uppercase tracking-wider shrink-0 self-center ${
+                mode === 'create'
+                  ? 'bg-[var(--velora-rose-tint)] text-[var(--velora-coral)] border-[#E6324B]/30'
+                  : mode === 'edit'
+                  ? 'bg-[var(--velora-cyan-tint)] text-[var(--velora-ocean)] border-[#167FA8]/30'
+                  : 'bg-[var(--velora-lavender-tint)] text-[var(--velora-ink-secondary)] border-[var(--velora-border)]'
+              }`}
+            >
+              {mode === 'create' ? 'New Entry' : mode === 'edit' ? 'Edit Record' : 'Read-Only View'}
+            </span>
+            <h2 className="text-[14px] font-bold text-[var(--velora-ink-strong)] truncate">{title}</h2>
             {subtitle && (
-              <p className="text-[11px] text-[var(--velora-ink-muted)] mt-0.5 truncate">{subtitle}</p>
+              <p className="text-[11px] text-[var(--velora-ink-muted)] truncate">{subtitle}</p>
             )}
           </div>
           <div className="flex items-center gap-1.5 shrink-0">
@@ -142,12 +140,12 @@ export function IntegratedEntryModal({
         )}
 
         {/* Form Body */}
-        <div className="entry-scroll flex-1 overflow-y-auto p-3 sm:px-5 sm:py-3.5 space-y-2.5 feather-canvas">
+        <div className="entry-scroll flex-1 overflow-y-auto p-2.5 sm:px-4 sm:py-3 space-y-2.5 feather-canvas">
           {children}
         </div>
 
         {/* Footer Actions */}
-        <div className="px-4 sm:px-5 py-2 border-t border-[var(--velora-border)] bg-[var(--velora-surface)] flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+        <div className="px-3.5 sm:px-4 py-1.5 border-t border-[var(--velora-border)] bg-[var(--velora-surface)] flex flex-wrap items-center justify-between gap-2 shrink-0">
           <div className="flex items-center gap-2">
             {mode !== 'view' && onReset && (
               <button

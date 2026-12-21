@@ -152,14 +152,14 @@ export function ExecutiveDashboard({ onNavigate }: { onNavigate: (route: string)
   ];
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-3.5">
       {/* Page Header */}
       <div className="mill-heading">
         <div className="mill-banner">
-          <div>
+          <div className="min-w-0">
             <div className="mill-eyebrow">Bally Jute Company Limited</div>
-            <h1 className="text-xl font-extrabold text-[var(--velora-ink-strong)] tracking-tight">Executive Sales Dashboard</h1>
-            <p className="text-xs font-medium text-[var(--velora-ink-secondary)] mt-0.5">
+            <h1 className="text-lg font-bold text-[var(--velora-ink-strong)] tracking-tight leading-tight">Executive Sales Dashboard</h1>
+            <p className="text-[11px] font-medium text-[var(--velora-ink-secondary)] mt-0.5">
               Last refreshed {formatDateIN(data.refreshedAt, true)}
             </p>
           </div>
@@ -202,7 +202,7 @@ export function ExecutiveDashboard({ onNavigate }: { onNavigate: (route: string)
       )}
 
       {/* Primary KPI Grid */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3.5">
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-2.5">
         {primaryKpis.map((item) => (
           <button
             key={item.label}
@@ -212,10 +212,10 @@ export function ExecutiveDashboard({ onNavigate }: { onNavigate: (route: string)
           >
             <div className="flex items-center justify-between gap-2">
               <span className="metric-title">
-                <span className="metric-symbol"><item.Icon size={18} /></span>
+                <span className="metric-symbol"><item.Icon size={15} /></span>
                 {item.label}
               </span>
-              <ArrowUpRight className="w-4 h-4 text-[var(--velora-ink-muted)] group-hover:text-[var(--velora-primary)] transition-colors shrink-0" />
+              <ArrowUpRight className="w-3.5 h-3.5 text-[var(--velora-ink-muted)] group-hover:text-[var(--velora-primary)] transition-colors shrink-0" />
             </div>
             <div
               className={`metric-number ${
@@ -236,7 +236,7 @@ export function ExecutiveDashboard({ onNavigate }: { onNavigate: (route: string)
       </div>
 
       {/* Charts Row 1: Monthly Sales Trend + Channel Mix */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-3">
         {widgets.trends && (
           <ERPFormSection
             stepNumber={1}
@@ -254,7 +254,7 @@ export function ExecutiveDashboard({ onNavigate }: { onNavigate: (route: string)
               </button>
             }
           >
-            <div className="h-64">
+            <div className="h-56">
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={data.monthlyTrends}>
                   <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
@@ -323,7 +323,7 @@ export function ExecutiveDashboard({ onNavigate }: { onNavigate: (route: string)
       </div>
 
       {/* Bally Jute Mill Sales vs Receivables & Product Performance */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
         {widgets.receivables && (
           <ERPFormSection
             stepNumber={3}
@@ -340,7 +340,7 @@ export function ExecutiveDashboard({ onNavigate }: { onNavigate: (route: string)
               </button>
             }
           >
-            <div className="h-56">
+            <div className="h-52">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={data.millPerformance}>
                   <CartesianGrid strokeDasharray="3 3" stroke={gridColor} />
@@ -378,22 +378,22 @@ export function ExecutiveDashboard({ onNavigate }: { onNavigate: (route: string)
               <table className="w-full text-xs">
                 <thead>
                   <tr className="border-b border-[var(--velora-border-strong)] text-[11px] uppercase text-[var(--velora-ink-secondary)]">
-                    <th className="py-2 text-left font-bold">SKU / Product</th>
-                    <th className="py-2 text-left font-bold">Category</th>
-                    <th className="py-2 text-right font-bold">Billed MT</th>
-                    <th className="py-2 text-right font-bold">Sales Value</th>
+                    <th className="py-1.5 text-left font-bold">SKU / Product</th>
+                    <th className="py-1.5 text-left font-bold">Category</th>
+                    <th className="py-1.5 text-right font-bold">Billed MT</th>
+                    <th className="py-1.5 text-right font-bold">Sales Value</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--velora-border)]/60">
                   {data.productPerformance.map((p) => (
                     <tr key={p.id}>
-                      <td className="py-2 pr-2 font-medium text-[var(--velora-ink)]">
+                      <td className="py-1.5 pr-2 font-medium text-[var(--velora-ink)]">
                         {p.name}
                         <span className="ml-1.5 font-mono text-[10px] text-[var(--velora-ink-muted)]">{p.code}</span>
                       </td>
-                      <td className="py-2 pr-2 text-[var(--velora-ink-muted)]">{p.category}</td>
-                      <td className="py-2 text-right font-mono tabular-nums">{formatQuantity(p.qty_mt)}</td>
-                      <td className="py-2 text-right font-mono tabular-nums font-semibold text-[var(--velora-ink)]">
+                      <td className="py-1.5 pr-2 text-[var(--velora-ink-muted)]">{p.category}</td>
+                      <td className="py-1.5 text-right font-mono tabular-nums">{formatQuantity(p.qty_mt)}</td>
+                      <td className="py-1.5 text-right font-mono tabular-nums font-semibold text-[var(--velora-ink)]">
                         {formatINR(p.sales_inr, numberMode)}
                       </td>
                     </tr>
@@ -406,7 +406,7 @@ export function ExecutiveDashboard({ onNavigate }: { onNavigate: (route: string)
       </div>
 
       {/* Customer & Broker Rankings */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
         {widgets.customers && (
           <ERPFormSection
             stepNumber={5}
@@ -426,22 +426,22 @@ export function ExecutiveDashboard({ onNavigate }: { onNavigate: (route: string)
               <table className="w-full text-xs">
                 <thead>
                   <tr className="border-b border-[var(--velora-border-strong)] text-[11px] uppercase text-[var(--velora-ink-secondary)]">
-                    <th className="py-2 text-left font-bold">Customer</th>
-                    <th className="py-2 text-left font-bold">Channel</th>
-                    <th className="py-2 text-right font-bold">Billed</th>
-                    <th className="py-2 text-right font-bold">Outstanding</th>
+                    <th className="py-1.5 text-left font-bold">Customer</th>
+                    <th className="py-1.5 text-left font-bold">Channel</th>
+                    <th className="py-1.5 text-right font-bold">Billed</th>
+                    <th className="py-1.5 text-right font-bold">Outstanding</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--velora-border)]/60">
                   {data.customerPerformance.map((c) => (
                     <tr key={c.id}>
-                      <td className="py-2 pr-2 font-medium text-[var(--velora-ink)]">{c.name}</td>
-                      <td className="py-2 pr-2 text-[var(--velora-ink-muted)]">{c.segment}</td>
-                      <td className="py-2 text-right font-mono tabular-nums font-semibold text-[var(--velora-ink)]">
+                      <td className="py-1.5 pr-2 font-medium text-[var(--velora-ink)]">{c.name}</td>
+                      <td className="py-1.5 pr-2 text-[var(--velora-ink-muted)]">{c.segment}</td>
+                      <td className="py-1.5 text-right font-mono tabular-nums font-semibold text-[var(--velora-ink)]">
                         {formatINR(c.sales_inr, numberMode)}
                       </td>
                       <td
-                        className={`py-2 text-right font-mono tabular-nums ${
+                        className={`py-1.5 text-right font-mono tabular-nums ${
                           c.outstanding_inr > 0 ? 'text-[var(--velora-ocean)] font-semibold' : 'text-[var(--velora-ink-muted)]'
                         }`}
                       >
@@ -474,19 +474,19 @@ export function ExecutiveDashboard({ onNavigate }: { onNavigate: (route: string)
               <table className="w-full text-xs">
                 <thead>
                   <tr className="border-b border-[var(--velora-border-strong)] text-[11px] uppercase text-[var(--velora-ink-secondary)]">
-                    <th className="py-2 text-left font-bold">Broker Firm</th>
-                    <th className="py-2 text-right font-bold">Booked MT</th>
-                    <th className="py-2 text-right font-bold">Delivered MT</th>
-                    <th className="py-2 text-right font-bold">Contract Value</th>
+                    <th className="py-1.5 text-left font-bold">Broker Firm</th>
+                    <th className="py-1.5 text-right font-bold">Booked MT</th>
+                    <th className="py-1.5 text-right font-bold">Delivered MT</th>
+                    <th className="py-1.5 text-right font-bold">Contract Value</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[var(--velora-border)]/60">
                   {data.brokerPerformance.map((b) => (
                     <tr key={b.id}>
-                      <td className="py-2 pr-2 font-medium text-[var(--velora-ink)]">{b.name}</td>
-                      <td className="py-2 text-right font-mono tabular-nums">{formatQuantity(b.contracted_qty_mt)}</td>
-                      <td className="py-2 text-right font-mono tabular-nums text-[var(--velora-coral)]">{formatQuantity(b.delivered_qty_mt)}</td>
-                      <td className="py-2 text-right font-mono tabular-nums font-semibold text-[var(--velora-ink)]">
+                      <td className="py-1.5 pr-2 font-medium text-[var(--velora-ink)]">{b.name}</td>
+                      <td className="py-1.5 text-right font-mono tabular-nums">{formatQuantity(b.contracted_qty_mt)}</td>
+                      <td className="py-1.5 text-right font-mono tabular-nums text-[var(--velora-coral)]">{formatQuantity(b.delivered_qty_mt)}</td>
+                      <td className="py-1.5 text-right font-mono tabular-nums font-semibold text-[var(--velora-ink)]">
                         {formatINR(b.contract_value_inr, numberMode)}
                       </td>
                     </tr>

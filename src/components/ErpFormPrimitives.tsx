@@ -61,16 +61,16 @@ export function ERPFormSection({
           )}
           {icon && <span className="shrink-0 opacity-90">{icon}</span>}
           <div className="min-w-0 flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-            <h3 className="text-[13.5px] font-extrabold tracking-tight truncate">{title}</h3>
+            <h3 className="text-[13px] font-bold tracking-tight leading-snug">{title}</h3>
             {subtitle && (
-              <span className="text-[11.5px] font-medium text-[var(--velora-ink-secondary)] truncate">
+              <span className="text-[11px] font-medium text-[var(--velora-ink-secondary)] leading-snug">
                 {subtitle}
               </span>
             )}
           </div>
           {badge}
         </div>
-        {rightSlot && <div className="flex items-center gap-2 shrink-0">{rightSlot}</div>}
+        {rightSlot && <div className="flex items-center gap-1.5 shrink-0">{rightSlot}</div>}
       </div>
       <div className={`velora-section-body ${bodyClassName}`}>{children}</div>
     </section>
@@ -140,9 +140,9 @@ export function ERPSectionNav({
     <nav
       ref={nav}
       aria-label="Form sections"
-      className="sticky top-0 z-10 -mx-1 px-2 py-1.5 rounded-md border border-[var(--velora-border)] bg-[var(--velora-surface)]/95 backdrop-blur-sm flex items-center gap-1.5 overflow-x-auto nav-scroll-clean shadow-2xs"
+      className="sticky top-0 z-10 -mx-0.5 px-1.5 py-1 rounded-md border border-[var(--velora-border)] bg-[var(--velora-surface)]/95 backdrop-blur-sm flex items-center gap-1 overflow-x-auto nav-scroll-clean shadow-2xs"
     >
-      <span className="text-[10.5px] font-mono font-bold uppercase tracking-wider text-[var(--velora-ink-secondary)] px-1 shrink-0">
+      <span className="text-[10px] font-mono font-bold uppercase tracking-wider text-[var(--velora-ink-secondary)] px-1 shrink-0">
         Sections
       </span>
       {items.map((item) => {
@@ -153,7 +153,7 @@ export function ERPSectionNav({
             aria-current={isActive ? 'step' : undefined}
             type="button"
             onClick={() => scrollTo(item.id)}
-            className={`inline-flex items-center gap-1.5 px-2 py-1 rounded text-[11px] font-semibold whitespace-nowrap transition-colors shrink-0 ${
+            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold whitespace-nowrap transition-colors shrink-0 ${
               isActive
                 ? 'bg-[var(--velora-primary)] text-white'
                 : 'bg-[var(--velora-surface-tint)] text-[var(--velora-ink-secondary)] hover:bg-[var(--velora-cyan-tint)] hover:text-[var(--velora-ocean)] border border-[var(--velora-border)]'
@@ -193,13 +193,13 @@ export function ERPFinancialSummary({
 }) {
   return (
     <div className="velora-summary-card">
-      <div className="flex flex-wrap items-center justify-between gap-2 pb-2 mb-2 border-b border-[var(--velora-border)]">
-        <span className="text-xs font-extrabold uppercase tracking-wider text-[var(--velora-ink-strong)]">
+      <div className="flex flex-wrap items-center justify-between gap-2 pb-1.5 mb-1.5 border-b border-[var(--velora-border)]">
+        <span className="text-[11px] font-bold uppercase tracking-wider text-[var(--velora-ink-strong)]">
           {title}
         </span>
         {rightActions}
       </div>
-      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2.5">
+      <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
         {rows.map((r) => (
           <div
             key={r.label}

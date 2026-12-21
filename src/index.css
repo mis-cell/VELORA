@@ -251,110 +251,112 @@
   }
 }
 
-/* Layered Component Classes so Tailwind Utilities (e.g. pl-9) Retain Precedence */
+/* Layered Component Classes so Tailwind Utilities (e.g. pl-9, max-w-[74px], w-[...]) Retain Precedence */
 @layer components {
   .velora-section {
     border: 1px solid var(--velora-border);
-    border-radius: 0.5rem;
+    border-radius: 0.625rem;
     background-color: var(--velora-surface);
     overflow: hidden;
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    scroll-margin-top: 3.5rem;
   }
 
   .velora-section-header {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
     gap: 0.5rem;
-    padding: 0.625rem 0.875rem;
+    padding: 0.5rem 0.875rem;
     border-bottom: 1px solid var(--velora-border);
-    font-size: 0.875rem;
-    font-weight: 800;
-    letter-spacing: 0.005em;
+    font-size: 0.8125rem;
+    font-weight: 700;
+    letter-spacing: 0;
     color: var(--velora-ink-strong);
     background-color: var(--velora-surface-alt);
   }
 
-  .velora-section-body {
-    padding: 0.875rem;
+  .velora-section-header > div {
+    min-width: 0;
+    max-width: 100%;
   }
 
-  .velora-section--coral {
-    border-color: var(--velora-border);
+  .velora-section-header > div:first-child > .font-mono {
+    background: var(--velora-primary);
+    color: #FFFFFF;
+    width: 22px;
+    height: 22px;
+    border-radius: 6px;
+    font: 700 11px var(--font-body);
   }
+
+  .velora-section-header h3 {
+    font-size: 0.8125rem;
+    font-weight: 700;
+    line-height: 1.3;
+    letter-spacing: -0.01em;
+  }
+
+  .velora-section-body {
+    padding: 0.75rem 0.875rem;
+  }
+
+  .velora-section-body .grid > * {
+    min-width: 0;
+  }
+
   .velora-section--coral .velora-section-header {
-    background-color: #FEF2F2;
-    border-left: 4px solid #B91C1C;
-    border-bottom-color: #FECACA;
+    background-color: #FEF7F7;
+    border-bottom-color: #F3D5D5;
     color: #7F1D1D;
   }
   .dark .velora-section--coral .velora-section-header {
-    background-color: #2A1219;
-    border-left: 4px solid #FB7185;
-    border-bottom-color: #5B2130;
+    background-color: #26141A;
+    border-bottom-color: #4D2430;
     color: #FFE4E6;
   }
 
-  .velora-section--ocean {
-    border-color: var(--velora-border);
-  }
   .velora-section--ocean .velora-section-header {
-    background-color: #EFF6FF;
-    border-left: 4px solid #1D4ED8;
-    border-bottom-color: #BFDBFE;
+    background-color: #F2F7FD;
+    border-bottom-color: #CEDEF5;
     color: #1E3A8A;
   }
   .dark .velora-section--ocean .velora-section-header {
-    background-color: #132238;
-    border-left: 4px solid #38BDF8;
-    border-bottom-color: #1E3A5F;
+    background-color: #122033;
+    border-bottom-color: #22395B;
     color: #E0F2FE;
   }
 
-  .velora-section--rose {
-    border-color: var(--velora-border);
-  }
   .velora-section--rose .velora-section-header {
-    background-color: #FDF2F8;
-    border-left: 4px solid #BE185D;
-    border-bottom-color: #FBCFE8;
+    background-color: #FDF5F9;
+    border-bottom-color: #F2D3E3;
     color: #831843;
   }
   .dark .velora-section--rose .velora-section-header {
-    background-color: #2A1526;
-    border-left: 4px solid #F472B6;
-    border-bottom-color: #5A224B;
+    background-color: #261623;
+    border-bottom-color: #4F2546;
     color: #FCE7F3;
   }
 
-  .velora-section--lavender {
-    border-color: var(--velora-border);
-  }
   .velora-section--lavender .velora-section-header {
-    background-color: #F5F3FF;
-    border-left: 4px solid #5B21B6;
-    border-bottom-color: #DDD6FE;
+    background-color: #F6F3FC;
+    border-bottom-color: #DED5F3;
     color: #4C1D95;
   }
   .dark .velora-section--lavender .velora-section-header {
-    background-color: #1F1936;
-    border-left: 4px solid #A78BFA;
-    border-bottom-color: #3E3369;
+    background-color: #1D1833;
+    border-bottom-color: #3A3163;
     color: #EDE9FE;
   }
 
-  .velora-section--slate {
-    border-color: var(--velora-border);
-  }
   .velora-section--slate .velora-section-header {
     background-color: #F8FAFC;
-    border-left: 4px solid #334155;
     border-bottom-color: var(--velora-border);
     color: #0F172A;
   }
   .dark .velora-section--slate .velora-section-header {
     background-color: #1E293B;
-    border-left: 4px solid #94A3B8;
     border-bottom-color: var(--velora-border-strong);
     color: #F8FAFC;
   }
@@ -362,9 +364,9 @@
   /* Card header & modal helpers */
   .velora-card {
     border: 1px solid var(--velora-border);
-    border-radius: 0.75rem;
+    border-radius: 0.625rem;
     background-color: var(--velora-surface);
-    box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
   }
 
   .velora-modal-backdrop {
@@ -383,38 +385,46 @@
     color: var(--velora-ink-strong);
   }
 
-  /* Legacy `.proforma-section` Harmonized to Feather Section Standards */
+  .velora-table-head th {
+    font-size: 0.75rem;
+    font-weight: 700;
+    padding-block: 0.5rem;
+    letter-spacing: 0.01em;
+  }
+
+  /* Legacy `.proforma-section` Harmonized to Compact Standards */
   .proforma-section {
-    border: 1px solid var(--velora-border-strong);
-    border-radius: 0.5rem;
+    border: 1px solid var(--velora-border);
+    border-radius: 0.625rem;
     background-color: var(--velora-surface);
     padding: 0.75rem;
-    box-shadow: 0 1px 3px rgba(17, 29, 53, 0.05);
+    box-shadow: 0 1px 2px rgba(17, 29, 53, 0.04);
   }
 
   .proforma-section h2 {
-    margin-bottom: 0.625rem;
+    margin-bottom: 0.5rem;
     padding-bottom: 0.375rem;
-    border-bottom: 1px solid var(--velora-border-strong);
-    font-size: 0.84375rem;
-    font-weight: 800;
+    border-bottom: 1px solid var(--velora-border);
+    font-size: 0.8125rem;
+    font-weight: 700;
     color: var(--velora-ink-strong);
   }
 
-  /* Compact ERP Input / Select / Button Classes */
+  /* Compact ERP Input / Select / Button Classes (Tailwind width/max-width utilities cleanly override these) */
   .velora-label {
     display: block;
     font-size: 11px;
-    font-weight: 700;
-    line-height: 1.2;
-    color: var(--velora-ink-secondary);
-    margin-bottom: 0.2rem;
+    font-weight: 600;
+    line-height: 1.25;
+    color: var(--velora-ink-strong);
+    margin-bottom: 0.15rem;
   }
 
   .velora-input {
     width: 100%;
+    min-width: 0;
     height: 32px;
-    padding: 0.25rem 0.55rem;
+    padding: 0.25rem 0.5rem;
     border-radius: 0.375rem;
     border: 1px solid var(--velora-border-strong);
     background-color: var(--velora-input-bg);
@@ -422,19 +432,22 @@
     font-size: 0.8125rem;
     line-height: 1.25;
     font-weight: 500;
+    font-variant-numeric: tabular-nums;
+    scroll-margin-top: 4.5rem;
     transition: border-color 140ms ease, box-shadow 140ms ease;
   }
 
   textarea.velora-input {
     height: auto;
-    min-height: 54px;
-    padding: 0.375rem 0.55rem;
+    min-height: 52px;
+    padding: 0.375rem 0.5rem;
   }
 
   .velora-mono-input {
     width: 100%;
+    min-width: 0;
     height: 32px;
-    padding: 0.25rem 0.55rem;
+    padding: 0.25rem 0.5rem;
     border-radius: 0.375rem;
     border: 1px solid var(--velora-border-strong);
     background-color: var(--velora-input-bg);
@@ -444,13 +457,15 @@
     font-size: 0.8125rem;
     line-height: 1.25;
     font-weight: 500;
+    scroll-margin-top: 4.5rem;
     transition: border-color 140ms ease, box-shadow 140ms ease;
   }
 
   .velora-readonly-input {
     width: 100%;
+    min-width: 0;
     height: 32px;
-    padding: 0.25rem 0.55rem;
+    padding: 0.25rem 0.5rem;
     border-radius: 0.375rem;
     border: 1px solid var(--velora-border-strong);
     background-color: var(--velora-readonly-bg);
@@ -461,12 +476,14 @@
     line-height: 1.25;
     font-weight: 600;
     cursor: not-allowed;
+    scroll-margin-top: 4.5rem;
   }
 
   .velora-calc-input {
     width: 100%;
+    min-width: 0;
     height: 32px;
-    padding: 0.25rem 0.55rem;
+    padding: 0.25rem 0.5rem;
     border-radius: 0.375rem;
     border: 1px solid rgba(22, 127, 168, 0.48);
     background-color: var(--velora-calc-bg);
@@ -476,13 +493,30 @@
     font-size: 0.8125rem;
     line-height: 1.25;
     font-weight: 700;
+    scroll-margin-top: 4.5rem;
+  }
+
+  .velora-input:enabled:not([readonly]):hover,
+  .velora-mono-input:enabled:not([readonly]):hover {
+    border-color: var(--velora-ocean);
   }
 
   .velora-summary-card {
+    border-radius: 0.625rem;
+    border: 1px solid var(--velora-border);
+    background: var(--velora-surface-alt);
+    padding: 0.625rem 0.75rem;
+  }
+
+  .velora-summary-card > .grid > div {
     border-radius: 0.5rem;
-    border: 1px solid rgba(230, 50, 75, 0.34);
-    background: var(--velora-gradient-soft);
-    padding: 0.75rem;
+    border-color: var(--velora-border);
+    padding: 0.4375rem 0.625rem;
+  }
+
+  .velora-summary-card > .grid > div:last-child {
+    background: var(--velora-primary-tint);
+    border-color: color-mix(in srgb, var(--velora-primary) 55%, var(--velora-border));
   }
 
   /* Primary & Secondary Enterprise Action Buttons */
@@ -491,14 +525,16 @@
     align-items: center;
     justify-content: center;
     gap: 0.375rem;
-    padding: 0.375rem 0.875rem;
+    min-height: 32px;
+    padding: 0.3125rem 0.75rem;
     border-radius: 0.375rem;
     background-color: var(--velora-primary);
     color: #FFFFFF;
     font-size: 0.75rem;
-    font-weight: 700;
+    font-weight: 600;
     white-space: nowrap;
-    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.14);
+    flex-shrink: 0;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.1);
     transition: background-color 140ms ease, transform 100ms ease;
   }
   .velora-btn-primary:hover:not(:disabled) {
@@ -514,13 +550,15 @@
     align-items: center;
     justify-content: center;
     gap: 0.375rem;
-    padding: 0.375rem 0.875rem;
+    min-height: 32px;
+    padding: 0.3125rem 0.75rem;
     border-radius: 0.375rem;
     background-color: var(--velora-ocean);
     color: #FFFFFF;
     font-size: 0.75rem;
-    font-weight: 700;
+    font-weight: 600;
     white-space: nowrap;
+    flex-shrink: 0;
     transition: background-color 140ms ease;
   }
   .dark .velora-btn-secondary {
@@ -540,7 +578,8 @@
     align-items: center;
     justify-content: center;
     gap: 0.375rem;
-    padding: 0.375rem 0.75rem;
+    min-height: 32px;
+    padding: 0.3125rem 0.6875rem;
     border-radius: 0.375rem;
     border: 1px solid var(--velora-border-strong);
     background-color: var(--velora-surface);
@@ -548,6 +587,7 @@
     font-size: 0.75rem;
     font-weight: 600;
     white-space: nowrap;
+    flex-shrink: 0;
     transition: background-color 140ms ease, border-color 140ms ease;
   }
   .velora-btn-outline:hover:not(:disabled) {
@@ -558,6 +598,259 @@
   .velora-btn-outline:disabled {
     opacity: 0.48;
     cursor: not-allowed;
+  }
+
+  /* Compact Executive Header Banner */
+  .mill-heading {
+    container-type: inline-size;
+  }
+  .mill-banner {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px 16px;
+    padding: 13px 20px;
+    border-radius: 12px;
+    background: url('./mill.svg') right 16px bottom / auto 92% no-repeat,
+      linear-gradient(115deg, #171433, #3E2C73 55%, #16445A);
+    box-shadow: 0 2px 8px rgba(24, 18, 52, 0.12);
+  }
+  .mill-banner h1 {
+    font-size: clamp(18px, 1.45vw, 22px);
+    line-height: 1.2;
+    color: #FFFFFF;
+    letter-spacing: -0.025em;
+    margin-block: 2px;
+  }
+  .mill-banner p {
+    color: #DCD8FF;
+    font-size: 12px;
+    line-height: 1.3;
+  }
+  .mill-eyebrow {
+    color: #FFD199;
+    font-size: 10px;
+    font-weight: 700;
+    letter-spacing: 0.1em;
+    text-transform: uppercase;
+  }
+  .mill-banner .velora-btn-outline {
+    background: rgba(255, 255, 255, 0.12);
+    color: #FFFFFF;
+    border-color: rgba(255, 255, 255, 0.3);
+  }
+  .mill-banner .velora-btn-outline:hover:not(:disabled) {
+    background: rgba(255, 255, 255, 0.22);
+    border-color: rgba(255, 255, 255, 0.5);
+    color: #FFFFFF;
+  }
+  .mill-banner .velora-btn-primary {
+    background: #FFCD93;
+    color: #241735;
+  }
+  .mill-banner .velora-btn-primary:hover:not(:disabled) {
+    background: #FDBA74;
+    color: #1F1230;
+  }
+
+  /* Compact Balanced Metric / KPI Cards */
+  .metric-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+    gap: 10px;
+  }
+  .metric-card {
+    --metric: var(--violet-ink, #5736AE);
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    min-width: 0;
+    padding: 12px 14px;
+    border: 1px solid var(--velora-border);
+    border-radius: 10px;
+    background: var(--velora-surface);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+    overflow-wrap: anywhere;
+  }
+  .metric-card:nth-child(6n+2) { --metric: var(--velora-ocean); }
+  .metric-card:nth-child(6n+3), .metric-card[data-tone="amber"] { --metric: var(--velora-amber); }
+  .metric-card:nth-child(6n+4), .metric-card[data-tone="coral"] { --metric: var(--velora-rose); }
+  .metric-card:nth-child(6n+5), .metric-card[data-tone="emerald"] { --metric: var(--velora-emerald); }
+  .metric-card:nth-child(6n), .metric-card[data-tone="aqua"] { --metric: var(--velora-cyan); }
+  .metric-card::after {
+    content: none;
+  }
+  .metric-title {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    color: var(--velora-ink-secondary);
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 1.25;
+  }
+  .metric-symbol {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    flex: none;
+    border-radius: 7px;
+    color: var(--metric);
+    background: color-mix(in srgb, var(--metric) 10%, var(--velora-surface));
+  }
+  .metric-number {
+    margin-top: 7px;
+    font: 700 clamp(17px, 1.25vw, 21px)/1.2 var(--font-display);
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.025em;
+  }
+  .metric-caption {
+    margin-top: 3px;
+    color: var(--velora-ink-muted);
+    font-size: 11px;
+    line-height: 1.3;
+  }
+  .executive-metric {
+    cursor: pointer;
+    padding: 12px 14px;
+    transition: border-color 140ms ease, box-shadow 140ms ease;
+  }
+  .executive-metric:hover, .executive-metric:focus-visible {
+    border-color: var(--metric);
+    box-shadow: 0 3px 10px color-mix(in srgb, var(--metric) 12%, transparent);
+  }
+  .metric-card > .tabular-nums {
+    font-family: var(--font-display);
+    letter-spacing: -0.02em;
+    margin-top: 6px;
+    font-weight: 700;
+  }
+  .metric-card > .uppercase:first-child {
+    color: var(--metric);
+    font-weight: 700;
+    letter-spacing: 0.04em;
+  }
+
+  /* Compact Register Header */
+  .register-heading {
+    padding: 10px 16px;
+    border: 1px solid var(--velora-border);
+    border-radius: 10px;
+    background: var(--velora-surface);
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  }
+  .register-heading h1 {
+    font-size: 16px;
+    line-height: 1.25;
+    letter-spacing: -0.02em;
+  }
+  .register-heading p {
+    font-size: 12px;
+    line-height: 1.35;
+    margin-top: 2px;
+  }
+  .register-heading > div:first-child { min-width: 0; }
+  .register-heading > div:last-child { flex-wrap: wrap; }
+  .feather-accent-bar + .register-heading {
+    border-radius: 0;
+    border-width: 0 0 1px;
+    box-shadow: none;
+  }
+
+  /* Register Tables */
+  .register-table {
+    border: 1px solid var(--velora-border);
+    border-radius: 10px;
+    box-shadow: 0 1px 2px rgba(15, 23, 42, 0.04);
+  }
+  .register-table tbody tr:nth-child(even):not(:hover):not([class*="bg-"]) {
+    background: var(--velora-surface-alt);
+  }
+  .register-table .velora-table-head th {
+    padding-block: 9px;
+  }
+
+  /* Entry Forms & Section Navigation */
+  .entry-scroll {
+    scroll-padding-top: 0.75rem;
+    scrollbar-gutter: stable;
+    background: var(--velora-canvas-bg);
+  }
+  .entry-scroll > :is(fieldset, .velora-section, nav, .velora-summary-card, .proforma-section) {
+    min-inline-size: 0;
+    max-inline-size: 84rem;
+    margin-inline: auto;
+  }
+  .entry-scroll > nav {
+    top: 0;
+    padding: 4px;
+    background: var(--velora-surface);
+    border-radius: 8px;
+    box-shadow: 0 1px 4px rgba(15, 23, 42, 0.06);
+  }
+  .entry-scroll > nav > button {
+    flex: 1 0 auto;
+    justify-content: center;
+    padding: 5px 10px;
+    border-radius: 6px;
+    border: 1px solid transparent;
+    font-size: 11.5px;
+  }
+  .entry-scroll > nav > button:not([aria-current]):not(:hover) {
+    background: transparent;
+  }
+  .entry-scroll > nav > button[aria-current] {
+    background: var(--velora-primary);
+    color: #FFFFFF;
+    font-weight: 700;
+  }
+
+  /* Sign-in Panel */
+  .signin-panel {
+    border-radius: 20px;
+    box-shadow: 0 20px 60px rgba(38, 20, 66, 0.16), 0 4px 12px rgba(38, 20, 66, 0.06);
+  }
+  .signin-panel .velora-input {
+    height: 40px;
+    border-radius: 8px;
+  }
+  .signin-panel button[type="submit"] {
+    min-height: 42px;
+    border-radius: 9px;
+  }
+
+  /* Modals & Data Tables */
+  .workspace-dialog {
+    border-radius: 14px;
+    border-color: var(--velora-border);
+    box-shadow: 0 20px 60px rgba(17, 9, 46, 0.28);
+  }
+  .workspace-dialog > div:first-child:not(.feather-accent-bar),
+  .workspace-dialog > .feather-accent-bar + div {
+    background: var(--velora-surface-alt);
+    padding: 12px 16px;
+  }
+  .workspace-dialog :is(h2, h3) {
+    font-size: 15px;
+    letter-spacing: -0.015em;
+  }
+  .workspace-data {
+    font-variant-numeric: tabular-nums;
+  }
+  .workspace-data thead th {
+    background: var(--velora-surface-tint);
+    color: var(--velora-ink-strong);
+    padding-block: 8px;
+    font-weight: 600;
+    font-size: 11.5px;
+  }
+  .workspace-data tbody td {
+    padding-block: 7px;
+  }
+  .workspace-data tbody tr:not([class*="bg-"]):hover {
+    background: var(--velora-primary-tint);
   }
 }
 
@@ -573,12 +866,26 @@ input[type="number"] {
   appearance: textfield;
 }
 
-
-/* Shared screen layout. Keep printed invoices and statutory forms independent. */
+/* Shared Screen Layout & Subtle Theme Atmosphere (Print-Safe) */
 @media screen {
+  .feather-canvas {
+    --violet-ink: #5736AE;
+    --mist: #EDF5FA;
+    --blush: #F8EEF5;
+    --active-halo: rgba(87, 54, 174, 0.2);
+    --active-fill: linear-gradient(115deg, #432889, #643CB0);
+  }
+
+  .dark .feather-canvas {
+    --violet-ink: #D3BDFF;
+    --mist: #112438;
+    --blush: #261834;
+    --active-halo: rgba(145, 87, 255, 0.35);
+    --active-fill: linear-gradient(115deg, #4C2A9B, #7245C0);
+  }
+
   .feather-canvas main {
     min-width: 0;
-    padding-inline: clamp(12px, 1.6vw, 28px);
   }
 
   .feather-canvas :where(input, select, textarea) {
@@ -590,184 +897,50 @@ input[type="number"] {
     border-color: var(--velora-coral);
   }
 
-  .feather-canvas :where(input, select, textarea):focus-visible {
-    box-shadow: 0 0 0 3px color-mix(in srgb, var(--velora-focus-ring) 15%, transparent);
-  }
-
   .feather-canvas :where(th, td) {
     font-variant-numeric: tabular-nums;
   }
 
   .feather-canvas aside nav button {
+    border-radius: 8px;
     transition: background-color 140ms ease, color 140ms ease;
   }
-
-  .entry-scroll {
-    scroll-padding-top: 1rem;
-    scrollbar-gutter: stable;
-    background: var(--velora-canvas-bg);
+  .feather-canvas aside nav button[aria-expanded] {
+    padding-block: 7px;
   }
-
-  .entry-scroll > :is(fieldset, .velora-section, nav, .velora-summary-card, .proforma-section) {
-    min-inline-size: 0;
-    max-inline-size: 78rem;
-    margin-inline: auto;
-  }
-
-  .entry-scroll > nav {
-    top: 0;
-    padding: 5px;
-    background: var(--velora-surface);
-    border-radius: 10px;
-    box-shadow: 0 3px 10px rgb(15 36 64 / 7%);
-  }
-
-  .entry-scroll > nav > button {
-    flex: 1 0 auto;
-    justify-content: center;
-    padding: 7px 12px;
-    border-radius: 6px;
-    border: 1px solid transparent;
-    font-size: 12px;
-  }
-
-  .entry-scroll > nav > button:not([aria-current]):not(:hover) {
-    background: transparent;
-  }
-
-  .entry-scroll > nav > button[aria-current] {
-    background: var(--velora-primary);
-    color: white;
-  }
-
-  .velora-section, .proforma-section, .velora-card, .velora-summary-card {
-    border: 1px solid var(--velora-border);
-    border-radius: 12px;
-    box-shadow: 0 2px 5px rgb(20 43 74 / 4%);
-  }
-
-  .velora-section {
-    scroll-margin-top: 3.75rem;
-  }
-
-  .velora-section .velora-section-header,
-  .dark .velora-section .velora-section-header {
-    background: var(--velora-surface-alt);
-    border: 0;
-    border-bottom: 1px solid var(--velora-border);
-    color: var(--velora-ink-strong);
-    padding: 12px 16px;
-    flex-wrap: wrap;
-    border-radius: 11px 11px 0 0;
-  }
-
-  .velora-section-header > div {
-    min-width: 0;
-    max-width: 100%;
-    flex-wrap: wrap;
-  }
-
-  .velora-section-header > div:first-child {
-    display: grid;
-    grid-auto-flow: column;
-    align-items: center;
-    justify-content: start;
-    gap: 10px;
-  }
-
-  .velora-section-header > div:first-child > .font-mono {
-    background: var(--velora-primary);
-    color: white;
-    width: 24px;
-    height: 24px;
-    border-radius: 7px;
-    font: 700 12px var(--font-body);
-  }
-
-  .velora-section-header > div > div:has(h3) {
-    flex-direction: column;
-    align-items: start;
-  }
-
-  .velora-section-header h3 {
-    font-size: 14px;
-    font-weight: 700;
-  }
-
-  .velora-section-header .truncate, .velora-label.truncate {
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-
-  .velora-section-body { padding: 16px; }
-  .velora-section-body .grid:has(> div > .velora-label) {
-    gap: 12px 16px;
-  }
-
-  .velora-section-body .grid > * { min-width: 0; }
-  .velora-label {
-    font-size: 12px;
-    line-height: 1.35;
-    margin-bottom: 3px;
-    font-weight: 600;
-  }
-
-  :is(.velora-input, .velora-mono-input, .velora-readonly-input, .velora-calc-input) {
-    min-width: 0;
-    max-width: 100%;
-    border-radius: 7px;
-    font-variant-numeric: tabular-nums;
-    scroll-margin-top: 5rem;
-  }
-
-  .feather-canvas .velora-readonly-input { background: var(--velora-readonly-bg); }
-  .feather-canvas .velora-calc-input { background: var(--velora-calc-bg); }
-  :is(.velora-input, .velora-mono-input):enabled:not([readonly]):hover {
-    border-color: var(--velora-ocean);
-  }
-
-  :is(.velora-btn-primary, .velora-btn-secondary, .velora-btn-outline) {
-    border-radius: 7px;
-    font-weight: 600;
-  }
-
-  .velora-summary-card {
-    background: var(--velora-surface-alt);
-    padding: 14px;
-  }
-
-  .velora-summary-card > .grid > div {
-    border-radius: 8px;
-    border-color: var(--velora-border);
-    padding: 10px;
-  }
-
-  .velora-summary-card > .grid > div:last-child {
+  .feather-canvas aside nav button[aria-expanded="true"] {
+    color: var(--violet-ink);
     background: var(--velora-primary-tint);
-    border-color: var(--velora-primary);
   }
-
-  .velora-summary-card .truncate {
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-
-  .velora-table-head th {
-    font-size: 12px;
+  .feather-canvas aside nav [aria-current="page"] {
+    background: var(--active-fill);
+    color: #FFFFFF;
     font-weight: 700;
-    padding-block: 11px;
-    letter-spacing: .01em;
   }
 
-  table:has(.velora-table-head) tbody {
-    font-variant-numeric: tabular-nums;
+  .feather-canvas .velora-label:has(+ :focus-within) {
+    color: var(--velora-focus-ring);
   }
 
-  table:has(.velora-table-head) tbody tr:hover {
-    background-color: var(--velora-primary-tint);
+  .feather-canvas .velora-summary-card > .grid > div:last-child > div,
+  .dark .feather-canvas .text-\[var\(--velora-primary\)\] {
+    color: var(--violet-ink);
   }
 
-  /* A tablet drawer has less usable space than the viewport grid suggests. */
+  /* Responsive tablet & mobile form grid handling */
+  @container (max-width: 900px) {
+    .mill-banner {
+      background-position: right 8px bottom, center;
+      background-size: 220px auto, cover;
+    }
+  }
+  @container (max-width: 600px) {
+    .mill-banner {
+      background: linear-gradient(115deg, #171433, #3E2C73 55%, #16445A);
+      padding: 12px 14px;
+    }
+  }
+
   @media (max-width: 1023px) {
     .entry-scroll .grid[class*="grid-cols-12"]:has(> div > .velora-label) {
       grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -778,84 +951,34 @@ input[type="number"] {
     .entry-scroll .grid[class*="grid-cols-12"] > div:has(> textarea) {
       grid-column: 1 / -1;
     }
-    .velora-summary-card > .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .velora-summary-card > .grid {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
   }
 
   @media (max-width: 639px) {
     .entry-scroll .grid[class*="grid-cols-12"]:has(> div > .velora-label) {
       grid-template-columns: minmax(0, 1fr);
     }
-    .velora-section-body, .velora-section .velora-section-header { padding: 12px; }
-    .velora-summary-card > .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .entry-scroll > nav > span { display: none; }
-    .entry-scroll { scrollbar-gutter: auto; }
-  }
-}
-
-/* Screen-only highlights keep the data grid and printed documents sharp. */
-@media screen {
-  .feather-canvas {
-    --heading-halo: rgb(121 61 202 / 18%);
-    --active-halo: rgb(94 52 179 / 26%);
-    --active-fill: linear-gradient(115deg, #36216F, #6737AE);
-  }
-
-  .dark .feather-canvas {
-    --heading-halo: rgb(193 141 255 / 44%);
-    --active-halo: rgb(145 87 255 / 40%);
-    --active-fill: linear-gradient(115deg, #42248D, #7541B6);
-  }
-
-  .feather-canvas :is(h1, h2, h3) {
-    text-shadow: 0 0 9px var(--heading-halo);
-  }
-
-  .feather-canvas :is(aside nav [aria-current="page"], .entry-scroll nav [aria-current="step"]) {
-    background: var(--active-fill);
-    color: white;
-    font-weight: 700;
-    text-shadow: 0 0 6px rgb(165 230 255 / 60%);
-    box-shadow: inset 3px 0 #FFAD46, inset 0 1px 0 rgb(255 255 255 / 20%), 0 2px 10px var(--active-halo);
-  }
-
-  .feather-canvas .velora-section-header > div:first-child > .font-mono {
-    background: var(--active-fill);
-    box-shadow: 0 1px 7px var(--active-halo);
-  }
-
-  .feather-canvas .velora-label {
-    color: var(--velora-ink-strong);
-  }
-
-  .feather-canvas .velora-label:has(+ :focus-within) {
-    color: var(--velora-focus-ring);
-  }
-
-  .feather-canvas :is(.velora-input, .velora-mono-input):focus-visible {
-    box-shadow: 0 0 0 3px var(--active-halo), 0 0 12px var(--heading-halo);
-  }
-}
-
-/* Scale working text at desktop widths, including 1080p with Windows scaling. */
-@media screen and (min-width: 1280px) {
-  .feather-canvas :is(.velora-label, .velora-table-head th, aside nav button,
-    .entry-scroll nav button, .velora-btn-primary, .velora-btn-secondary, .velora-btn-outline),
-  .feather-canvas table:has(.velora-table-head) :is(tbody, tfoot tr) {
-    font-size: 0.8125rem;
-  }
-
-  .feather-canvas .velora-section-header h3 { font-size: 0.9375rem; }
-  .feather-canvas .velora-section-header h3 + span { font-size: 0.8125rem; }
-  .feather-canvas .velora-summary-card > .grid > div > div:first-child { font-size: 0.75rem; }
-  .feather-canvas .velora-summary-card > .grid > div > div:last-child { font-size: 0.9375rem; }
-
-  .feather-canvas .entry-scroll :is(.velora-input, .velora-mono-input, .velora-calc-input, .velora-readonly-input) {
-    font-size: 0.875rem;
-    min-height: 36px;
-  }
-
-  .entry-scroll > :is(fieldset, .velora-section, nav, .velora-summary-card, .proforma-section) {
-    max-inline-size: clamp(78rem, 76vw, 88rem);
+    .velora-section-body,
+    .velora-section .velora-section-header {
+      padding: 10px 12px;
+    }
+    .register-heading {
+      padding: 10px 12px;
+    }
+    .velora-summary-card > .grid {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .entry-scroll > nav > span {
+      display: none;
+    }
+    .entry-scroll {
+      scrollbar-gutter: auto;
+    }
+    .workspace-dialog {
+      border-radius: 12px;
+    }
   }
 }
 
@@ -864,317 +987,8 @@ input[type="number"] {
     text-shadow: none;
     box-shadow: none;
   }
-
   .feather-canvas [aria-current] {
     outline: 2px solid currentColor;
     outline-offset: -3px;
-  }
-}
-
-@media screen {
-  .feather-canvas {
-    --sunrise: #ffe5ce;
-    --blush: #fbe3f2;
-    --mist: #d6f5fc;
-    --mint: #d8f7e8;
-    --violet-ink: #5736ae;
-  }
-
-  .dark .feather-canvas {
-    --sunrise: #3b2631;
-    --blush: #311d40;
-    --mist: #11293d;
-    --mint: #103232;
-    --violet-ink: #d3bdff;
-  }
-
-  .feather-canvas.min-h-screen, .feather-canvas.entry-scroll {
-    background-image:
-      radial-gradient(ellipse at 0 0, var(--mist), transparent 50%),
-      radial-gradient(ellipse at 100% 0, var(--blush), transparent 47%),
-      radial-gradient(ellipse at 0 100%, var(--sunrise), transparent 44%),
-      radial-gradient(ellipse at 100% 100%, var(--mint), transparent 51%);
-  }
-
-  .feather-canvas aside[aria-label="Enterprise Module Navigation"] {
-    background-image: linear-gradient(165deg, var(--blush), transparent 20%, transparent 75%, var(--mist));
-  }
-
-  .feather-canvas .velora-section .velora-section-header {
-    background: linear-gradient(106deg, var(--mist), var(--velora-surface-alt) 48%, var(--blush));
-  }
-
-  .feather-canvas .velora-table-head {
-    background: linear-gradient(105deg, var(--velora-primary-tint), var(--mist), var(--mint));
-  }
-
-  .feather-canvas .velora-summary-card > .grid > div:last-child {
-    background: linear-gradient(115deg, var(--sunrise), var(--velora-surface));
-    border-color: #db8634;
-    box-shadow: inset 3px 0 #ffad46;
-  }
-
-  .feather-canvas .velora-summary-card > .grid > div:last-child > div,
-  .dark .feather-canvas .text-\[var\(--velora-primary\)\] {
-    color: var(--violet-ink);
-  }
-
-  .feather-canvas .velora-btn-primary:not(:hover) {
-    background: var(--active-fill);
-    box-shadow: 0 2px 7px var(--active-halo);
-  }
-}
-
-@media screen {
-  .mill-heading { container-type: inline-size; }
-  .mill-banner {
-    display: flex;
-    flex-wrap: wrap;
-    align-items: center;
-    justify-content: space-between;
-    gap: 18px;
-    min-height: 156px;
-    padding: 24px clamp(20px, 3vw, 44px);
-    border-radius: 22px;
-    background: url('./mill.svg') 63% bottom / auto 100% no-repeat,
-      linear-gradient(115deg, #151231, #432f7b 51%, #15455c);
-    box-shadow: 0 10px 22px #281b541c;
-  }
-  .mill-banner h1 {
-    font-size: clamp(22px, 2vw, 32px);
-    color: white;
-    letter-spacing: -.035em;
-    margin-block: 5px;
-  }
-  .mill-banner p { color: #dcd8ff; }
-  .mill-eyebrow {
-    color: #ffcc93;
-    font-size: 11px;
-    font-weight: 750;
-    letter-spacing: .13em;
-    text-transform: uppercase;
-  }
-  .mill-banner .velora-btn-outline {
-    background: #242047;
-    color: white;
-    border-color: #9188ba;
-  }
-  .feather-canvas .mill-banner .velora-btn-primary {
-    background: #ffcd93;
-    color: #271736;
-  }
-  .mill-banner button:hover { filter: brightness(1.1); }
-  .metric-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(min(100%, 225px), 1fr));
-    gap: 14px;
-  }
-  .metric-card {
-    --metric: var(--violet-ink, #603bb6);
-    position: relative;
-    isolation: isolate;
-    overflow: hidden;
-    min-width: 0;
-    padding: 17px 19px;
-    border: 1px solid var(--velora-border);
-    border-radius: 18px;
-    background: linear-gradient(115deg, var(--velora-surface) 56%,
-      color-mix(in srgb, var(--metric) 9%, var(--velora-surface)));
-    box-shadow: 0 4px 12px #24153f08, 0 1px 2px #24153f08;
-    overflow-wrap: anywhere;
-  }
-  .metric-card:nth-child(6n+2) { --metric: var(--velora-ocean); }
-  .metric-card:nth-child(6n+3), .metric-card[data-tone="amber"] { --metric: var(--velora-amber); }
-  .metric-card:nth-child(6n+4), .metric-card[data-tone="coral"] { --metric: var(--velora-rose); }
-  .metric-card:nth-child(6n+5), .metric-card[data-tone="emerald"] { --metric: var(--velora-emerald); }
-  .metric-card:nth-child(6n), .metric-card[data-tone="aqua"] { --metric: var(--velora-cyan); }
-  .metric-card::after {
-    content: "";
-    position: absolute;
-    z-index: -1;
-    width: 155px;
-    height: 155px;
-    right: -68px;
-    bottom: -92px;
-    border-radius: 50%;
-    border: 1px solid var(--metric);
-    box-shadow: 0 0 0 9px var(--metric), 0 0 0 19px var(--velora-surface), 0 0 0 20px var(--metric);
-    opacity: .09;
-  }
-  .metric-title {
-    display: flex;
-    align-items: center;
-    gap: 10px;
-    color: var(--velora-ink-secondary);
-    font-size: 13px;
-    font-weight: 650;
-  }
-  .metric-symbol {
-    display: grid;
-    place-items: center;
-    width: 34px;
-    height: 34px;
-    flex: none;
-    border-radius: 11px;
-    color: var(--metric);
-    background: color-mix(in srgb, var(--metric) 12%, var(--velora-surface));
-  }
-  .metric-number {
-    margin-top: 10px;
-    font: 750 clamp(20px, 1.55vw, 27px)/1.25 var(--font-display);
-    font-variant-numeric: tabular-nums;
-    letter-spacing: -.035em;
-  }
-  .metric-caption { margin-top: 5px; color: var(--velora-ink-muted); font-size: 12px; }
-  .executive-metric {
-    cursor: pointer;
-    padding: 20px;
-    transition: box-shadow .18s, border-color .18s;
-  }
-  .executive-metric:hover, .executive-metric:focus-visible {
-    border-color: var(--metric);
-    box-shadow: 0 6px 18px color-mix(in srgb, var(--metric) 14%, transparent);
-  }
-  .register-heading {
-    padding: 18px 22px;
-    background: linear-gradient(112deg, var(--velora-surface) 32%, var(--mist), var(--velora-primary-tint));
-  }
-  .register-heading h1 { font-size: 20px; letter-spacing: -.025em; }
-  .register-heading p { font-size: 13px; margin-top: 4px; }
-  .register-heading > div:last-child { flex-wrap: wrap; }
-  .register-table, .register-heading, .velora-card, .velora-section {
-    border: 1px solid var(--velora-border);
-    border-radius: 17px;
-    box-shadow: 0 5px 16px #21133809;
-  }
-  .feather-accent-bar + .register-heading { border-radius: 0; border-width: 0 0 1px; }
-  .register-table tbody tr:nth-child(even):not(:hover):not([class*="bg-"]) {
-    background: var(--velora-surface-alt);
-  }
-  .register-table .velora-table-head th { padding-block: 14px; }
-  .feather-canvas .velora-section .velora-section-header {
-    background: linear-gradient(100deg, var(--velora-primary-tint), var(--velora-surface) 80%);
-    border-radius: 16px 16px 0 0;
-    padding-block: 14px;
-  }
-  .feather-canvas aside nav button { border-radius: 10px; }
-  .feather-canvas aside nav button[aria-expanded] { padding-block: 10px; }
-  .feather-canvas aside nav button[aria-expanded="true"] {
-    color: var(--violet-ink);
-    background: var(--velora-primary-tint);
-  }
-  .feather-canvas .entry-scroll > nav { border-radius: 15px; padding: 6px; }
-  .entry-scroll > nav > button { border-radius: 10px; }
-  .feather-canvas :is(.velora-btn-primary, .velora-btn-outline, .velora-btn-secondary) {
-    border-radius: 10px;
-    min-height: 34px;
-  }
-  @container (max-width: 1280px) {
-    .mill-banner { background-size: 360px auto, cover; background-position: 65% bottom, center; }
-  }
-  @container (max-width: 1000px) {
-    .mill-banner { background-position: right bottom, center; background-size: 255px auto, cover; }
-    .mill-banner > div { width: 100%; }
-  }
-  @container (max-width: 560px) {
-    .mill-banner { padding-bottom: 78px; background-size: 300px auto, cover; }
-  }
-  @media (max-width: 560px) {
-    .register-heading { padding: 14px; }
-  }
-}
-
-@media screen {
-  .signin-panel {
-    border-radius: 26px;
-    box-shadow: 0 28px 75px #26144224, 0 4px 15px #2614420a;
-  }
-  .signin-art {
-    position: relative;
-    padding: 32px;
-    min-height: 530px;
-    color: white;
-    background: url('./mill.svg') center bottom / 154% auto no-repeat,
-      radial-gradient(ellipse at 95% 64%, #216983, transparent 55%),
-      linear-gradient(150deg, #15112d, #493079 64%, #27214b);
-  }
-  .signin-caption { margin-top: 76px; }
-  .signin-caption span {
-    color: #ffd09b;
-    text-transform: uppercase;
-    font-size: 11px;
-    letter-spacing: .16em;
-    font-weight: 750;
-  }
-  .signin-caption p {
-    font: 750 32px/1.16 var(--font-display);
-    margin-top: 12px;
-    letter-spacing: -.04em;
-  }
-  .signin-panel .velora-input { height: 44px; border-radius: 10px; }
-  .signin-panel button[type="submit"] {
-    background: var(--active-fill);
-    min-height: 45px;
-    border-radius: 11px;
-    box-shadow: 0 5px 14px var(--active-halo);
-  }
-  .signin-panel button[type="submit"]:hover { filter: brightness(1.1); }
-  .workspace-dialog {
-    border-radius: 20px;
-    border-color: var(--velora-border);
-    box-shadow: 0 20px 70px #11092e40;
-  }
-  .workspace-dialog > div:first-child:not(.feather-accent-bar),
-  .workspace-dialog > .feather-accent-bar + div {
-    background: linear-gradient(105deg, var(--velora-primary-tint), var(--velora-surface), var(--mist));
-    padding: 17px 20px;
-  }
-  .workspace-dialog :is(h2, h3) { font-size: 16px; letter-spacing: -.02em; }
-  .workspace-data { font-variant-numeric: tabular-nums; }
-  .workspace-data thead th {
-    background: var(--velora-surface-tint);
-    color: var(--velora-ink-strong);
-    padding-block: 12px;
-    font-weight: 650;
-    font-size: 12px;
-  }
-  .workspace-data tbody td { padding-block: 10px; }
-  .workspace-data tbody tr:not([class*="bg-"]):hover {
-    background: var(--velora-primary-tint);
-  }
-  .metric-card > .tabular-nums {
-    font-family: var(--font-display);
-    letter-spacing: -.025em;
-    margin-top: 10px;
-    font-weight: 750;
-  }
-  .metric-card > .uppercase:first-child {
-    color: var(--metric);
-    font-weight: 700;
-    letter-spacing: .055em;
-  }
-  .feather-canvas main .register-heading > div:first-child { min-width: 0; }
-  .feather-canvas main .register-heading h1 { overflow-wrap: anywhere; }
-  .feather-canvas main form:not(.entry-scroll) > .grid { row-gap: 14px; }
-  .feather-canvas main form :is(input, select, textarea):not([type="checkbox"], [type="radio"], [type="range"]) {
-    border-radius: 9px;
-    max-width: 100%;
-  }
-  .feather-canvas > aside[aria-label] { box-shadow: 4px 0 18px #1c0b3c09; }
-  .feather-canvas > div > header.sticky { box-shadow: 0 3px 14px #2113380d; }
-  @media (max-width: 1023px) {
-    .signin-art {
-      min-height: 130px;
-      padding: 22px;
-      background-size: 275px auto, cover, cover;
-      background-position: right bottom, center, center;
-    }
-    .signin-caption { display: none; }
-  }
-  @media (max-width: 520px) {
-    .signin-art { min-height: 148px; }
-    .signin-panel > div:last-child { padding: 24px 18px; }
-    .workspace-dialog { border-radius: 14px; }
-    .workspace-dialog > div:first-child:not(.feather-accent-bar) { padding: 13px; }
   }
 }

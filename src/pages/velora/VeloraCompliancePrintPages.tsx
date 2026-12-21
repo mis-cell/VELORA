@@ -216,13 +216,13 @@ export function TaxInvoicePrintTxtPage() {
             </FieldRow>
 
             <FieldRow label="Output File Name (.TXT)" className="md:col-span-4">
-              <div className="flex items-center gap-1.5">
-                <select className={`${monoInputCls} max-w-[78px]`} value={drivePrefix} onChange={(e) => setDrivePrefix(e.target.value)}>
+              <div className="flex items-center gap-1.5 min-w-0">
+                <select className={`${monoInputCls} w-[72px] shrink-0`} value={drivePrefix} onChange={(e) => setDrivePrefix(e.target.value)}>
                   <option value="C:\">C:\</option>
                   <option value="D:\">D:\</option>
                 </select>
-                <input className={monoInputCls} value={fileName} onChange={(e) => setFileName(e.target.value)} />
-                <span className="font-mono text-[11px] font-bold text-[var(--velora-ink-muted)]">.TXT</span>
+                <input className={`${monoInputCls} flex-1 min-w-0`} value={fileName} onChange={(e) => setFileName(e.target.value)} />
+                <span className="font-mono text-[11px] font-bold text-[var(--velora-ink-muted)] shrink-0">.TXT</span>
               </div>
             </FieldRow>
 

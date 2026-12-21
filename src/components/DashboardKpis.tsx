@@ -88,7 +88,7 @@ export function DashboardKpis({
           <div key={index} className="metric-card" data-tone={card.variant}>
             <div className="metric-title">
               <span className="metric-symbol" aria-hidden="true">
-                {React.isValidElement(card.icon) ? card.icon : <Icon size={18} />}
+                {React.isValidElement(card.icon) ? card.icon : <Icon size={15} />}
               </span>
               {card.label}
             </div>

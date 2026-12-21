@@ -2237,9 +2237,9 @@ export function PackStockEntryPage() {
                 />
               </FieldRow>
               <FieldRow label="Unit" className="md:col-span-6">
-                <div className="flex gap-1.5">
-                  <NumericInput className={monoInputCls} value={form.unit_qty} onChange={(e) => setForm({ ...form, unit_qty: Number(e.target.value) || 0 })} />
-                  <select className={`${inputCls} max-w-[110px]`} value={form.unit_uom} onChange={(e) => setForm({ ...form, unit_uom: e.target.value })}>
+                <div className="flex gap-1.5 min-w-0">
+                  <NumericInput className={`${monoInputCls} flex-1 min-w-0`} value={form.unit_qty} onChange={(e) => setForm({ ...form, unit_qty: Number(e.target.value) || 0 })} />
+                  <select className={`${inputCls} w-[104px] shrink-0`} value={form.unit_uom} onChange={(e) => setForm({ ...form, unit_uom: e.target.value })}>
                     <option value="Bales">Bales</option>
                     <option value="Rolls">Rolls</option>
                     <option value="Bags">Bags</option>
@@ -2290,9 +2290,9 @@ export function PackStockEntryPage() {
                 />
               </FieldRow>
               <FieldRow label="Quantity (MYP)" className="md:col-span-4">
-                <div className="flex gap-1.5">
-                  <NumericInput step="0.001" className={calcInputCls} value={form.quantity_myp} onChange={(e) => setForm({ ...form, quantity_myp: Number(e.target.value) || 0 })} />
-                  <input className={`${inputCls} max-w-[95px]`} value={form.qty_myp_uom} onChange={(e) => setForm({ ...form, qty_myp_uom: e.target.value })} />
+                <div className="flex gap-1.5 min-w-0">
+                  <NumericInput step="0.001" className={`${calcInputCls} flex-1 min-w-0`} value={form.quantity_myp} onChange={(e) => setForm({ ...form, quantity_myp: Number(e.target.value) || 0 })} />
+                  <input className={`${inputCls} w-[92px] shrink-0`} value={form.qty_myp_uom} onChange={(e) => setForm({ ...form, qty_myp_uom: e.target.value })} />
                 </div>
               </FieldRow>
             </div>

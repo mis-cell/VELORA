@@ -475,31 +475,31 @@ export function VeloraShellCard({
   children: React.ReactNode;
 }) {
   return (
-    <div className="bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-xl shadow-xs overflow-hidden">
+    <div className="bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-lg shadow-xs overflow-hidden">
       <div className="h-[3px] w-full feather-accent-bar" />
-      <div className="register-heading border-b border-[var(--velora-border)] flex flex-wrap items-center justify-between gap-3">
-        <div>
+      <div className="register-heading rounded-none border-0 border-b border-[var(--velora-border)] flex flex-wrap items-center justify-between gap-2.5">
+        <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <span className="text-[11px] font-mono font-bold tracking-widest uppercase text-[var(--velora-coral)]">
+            <span className="text-[10.5px] font-mono font-bold tracking-widest uppercase text-[var(--velora-coral)]">
               VELORA
             </span>
             <span className="text-[var(--velora-border-strong)]">·</span>
-            <h1 className="text-[15px] font-bold text-[var(--velora-ink-strong)] tracking-tight">
+            <h1 className="text-[14.5px] font-bold text-[var(--velora-ink-strong)] tracking-tight leading-tight">
               {title}
             </h1>
           </div>
           {subtitle && (
-            <p className="text-[11px] text-[var(--velora-ink-muted)] mt-0.5">{subtitle}</p>
+            <p className="text-[11px] text-[var(--velora-ink-muted)] mt-0.5 leading-snug">{subtitle}</p>
           )}
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex items-center gap-2.5 shrink-0">
           {rightSlot}
-          <span className="hidden sm:inline-block text-xs font-semibold text-[var(--velora-ocean)]">
+          <span className="hidden sm:inline-block text-[11.5px] font-semibold text-[var(--velora-ocean)]">
             Bally Jute Company Ltd.
           </span>
         </div>
       </div>
-      <div className="p-4">{children}</div>
+      <div className="p-3">{children}</div>
     </div>
   );
 }

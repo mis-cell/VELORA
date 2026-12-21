@@ -611,8 +611,8 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
         {/* Clean Single-Row Sticky Header Bar */}
         <header className="sticky top-0 z-30 no-print shadow-xs">
           <div className="h-[3px] w-full feather-accent-bar" />
-          <div className="bg-[var(--velora-surface)] border-b border-[var(--velora-border)] px-4 lg:px-6 h-14 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3 min-w-0">
+          <div className="bg-[var(--velora-surface)] border-b border-[var(--velora-border)] px-3 lg:px-5 h-12 flex items-center justify-between gap-3">
+            <div className="flex items-center gap-2.5 min-w-0">
               {/* Mobile Drawer Toggle */}
               <button
                 type="button"
@@ -628,7 +628,7 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
                 type="button"
                 onClick={toggleAutoHide}
                 title={autoHide ? 'Side Menu is in Auto-Hide mode (hover left edge). Click to Pin.' : 'Side Menu is Pinned. Click to enable Auto-Hide.'}
-                className="hidden lg:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[var(--velora-border)] bg-[var(--velora-surface-alt)] text-xs font-semibold text-[var(--velora-ink-strong)] hover:border-[var(--velora-primary)] hover:text-[var(--velora-primary)] shrink-0"
+                className="hidden lg:inline-flex items-center gap-1.5 px-2 py-1 rounded-md border border-[var(--velora-border)] bg-[var(--velora-surface-alt)] text-[11.5px] font-semibold text-[var(--velora-ink-strong)] hover:border-[var(--velora-primary)] hover:text-[var(--velora-primary)] shrink-0"
               >
                 <PanelLeft className="w-3.5 h-3.5 text-[var(--velora-ocean)]" />
                 <span>{autoHide ? 'Auto-Hide' : 'Pinned'}</span>
@@ -657,11 +657,11 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
             </div>
 
             {/* Utility Controls */}
-            <div className="flex items-center gap-2 shrink-0">
+            <div className="flex items-center gap-1.5 shrink-0">
               <button
                 type="button"
                 onClick={() => setSearchOpen(true)}
-                className="hidden sm:flex items-center gap-2 px-3 py-1.5 rounded-lg border border-[var(--velora-border)] bg-[var(--velora-surface-alt)] text-xs font-medium text-[var(--velora-ink-secondary)] hover:border-[var(--velora-primary)] whitespace-nowrap shrink-0"
+                className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-md border border-[var(--velora-border)] bg-[var(--velora-surface-alt)] text-[11.5px] font-medium text-[var(--velora-ink-secondary)] hover:border-[var(--velora-primary)] whitespace-nowrap shrink-0"
               >
                 <Search className="w-3.5 h-3.5 text-[var(--velora-primary)]" />
                 <span>Search records...</span>
@@ -675,7 +675,7 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
                   aria-label="Financial Year"
                   value={selectedFyId}
                   onChange={(e) => setSelectedFyId(e.target.value)}
-                  className="hidden md:block text-xs px-2.5 py-1.5 rounded-lg border border-[var(--velora-border)] bg-[var(--velora-input-bg)] text-[var(--velora-ink-strong)] font-mono font-semibold"
+                  className="hidden md:block text-[11.5px] px-2 py-1 rounded-md border border-[var(--velora-border)] bg-[var(--velora-input-bg)] text-[var(--velora-ink-strong)] font-mono font-semibold"
                 >
                   {financialYears.map((fy) => (
                     <option key={fy.id} value={fy.id}>
@@ -688,7 +688,7 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
               <button
                 type="button"
                 onClick={() => setNumberMode(numberMode === 'standard' ? 'indian_compact' : 'standard')}
-                className="px-2.5 py-1.5 rounded-lg border border-[var(--velora-border)] bg-[var(--velora-surface-alt)] text-xs font-mono font-semibold text-[var(--velora-ink-strong)] hover:bg-[var(--velora-primary-tint)] whitespace-nowrap shrink-0"
+                className="px-2 py-1 rounded-md border border-[var(--velora-border)] bg-[var(--velora-surface-alt)] text-[11.5px] font-mono font-semibold text-[var(--velora-ink-strong)] hover:bg-[var(--velora-primary-tint)] whitespace-nowrap shrink-0"
                 title="Toggle Indian Currency Notation (Standard vs Lakhs/Crores)"
               >
                 {numberMode === 'indian_compact' ? '₹ L/Cr' : '₹ Full'}
@@ -805,10 +805,10 @@ export function AppShell({ currentRoute, onNavigate, children }: AppShellProps) 
         </header>
 
         {/* Main Content Workspace */}
-        <main className="flex-1 px-4 lg:px-6 py-5 max-w-[1680px] w-full mx-auto">{children}</main>
+        <main className="flex-1 px-3 lg:px-5 py-3.5 max-w-[1680px] w-full mx-auto">{children}</main>
 
         {/* Quiet Footer */}
-        <footer className="px-6 py-3 bg-[var(--velora-surface)] border-t border-[var(--velora-border)] text-[11px] font-medium text-[var(--velora-ink-muted)] flex flex-wrap items-center justify-between gap-2 no-print">
+        <footer className="px-4 lg:px-5 py-2 bg-[var(--velora-surface)] border-t border-[var(--velora-border)] text-[11px] font-medium text-[var(--velora-ink-muted)] flex flex-wrap items-center justify-between gap-2 no-print">
           <span>Velora · Bally Jute Company Limited · Single-Mill Enterprise Sales ERP</span>
           <span className="font-mono">en-IN · INR · Asia/Kolkata · v{version}</span>
         </footer>
