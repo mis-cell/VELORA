@@ -39,10 +39,32 @@ interface SavedReport {
   created_at: string;
 }
 
-export function MisReportsStudio() {
+interface CustomerPerfRow {
+  id: string;
+  code: string;
+  name: string;
+  segment: string;
+  qty_mt: number;
+  sales_inr: number;
+  outstanding_inr: number;
+  credit_limit_inr: number;
+}
+
+interface BrokerPerfRow {
+  id: string;
+  code: string;
+  name: string;
+  contracted_qty_mt: number;
+  delivered_qty_mt: number;
+  contract_value_inr: number;
+}
+
+export function MisReportsStudio({ onNavigate }: { onNavigate?: (route: string) => void } = {}) {
   const { selectedCompanyId, selectedMillId, numberMode, notify, theme } = useAuth();
   const [catalog, setCatalog] = useState<MisReportMeta[]>([]);
   const [savedReports, setSavedReports] = useState<SavedReport[]>([]);
+  const [customerPerformance, setCustomerPerformance] = useState<CustomerPerfRow[]>([]);
+  const [brokerPerformance, setBrokerPerformance] = useState<BrokerPerfRow[]>([]);
   const [selectedCode, setSelectedCode] = useState<string>('R171');
   const [categoryFilter, setCategoryFilter] = useState<string>('ALL');
   const [reportSearch, setReportSearch] = useState('');
@@ -70,6 +92,18 @@ export function MisReportsStudio() {
       })
       .catch(() => {});
   }, []);
+
+  useEffect(() => {
+    apiGet<{ customerPerformance?: CustomerPerfRow[]; brokerPerformance?: BrokerPerfRow[] }>('/dashboard/executive', {
+      companyId: selectedCompanyId !== 'ALL' ? selectedCompanyId : undefined,
+      millId: selectedMillId !== 'ALL' ? selectedMillId : undefined,
+    })
+      .then((res) => {
+        setCustomerPerformance(res.customerPerformance || []);
+        setBrokerPerformance(res.brokerPerformance || []);
+      })
+      .catch(() => {});
+  }, [selectedCompanyId, selectedMillId]);
 
   const runReport = async (code = selectedCode) => {
     setLoading(true);
@@ -506,6 +540,115 @@ export function MisReportsStudio() {
             </ERPFormSection>
           )}
         </div>
+      </div>
+
+      {/* Customer & Broker Performance Rankings */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+        <ERPFormSection
+          stepNumber={1}
+          title="Top Customer Accounts"
+          tone="coral"
+          rightSlot={
+            onNavigate ? (
+              <button
+                type="button"
+                onClick={() => onNavigate('/master/customers')}
+                className="text-xs font-semibold text-[var(--velora-coral)] hover:underline"
+              >
+                All Customers
+              </button>
+            ) : undefined
+          }
+        >
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="border-b border-[var(--velora-border-strong)] text-[11px] uppercase text-[var(--velora-ink-secondary)]">
+                  <th className="py-1.5 text-left font-bold">Customer</th>
+                  <th className="py-1.5 text-left font-bold">Channel</th>
+                  <th className="py-1.5 text-right font-bold">Billed</th>
+                  <th className="py-1.5 text-right font-bold">Outstanding</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--velora-border)]/60">
+                {customerPerformance.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="py-4 text-center text-[var(--velora-ink-muted)]">
+                      No customer account records found.
+                    </td>
+                  </tr>
+                ) : (
+                  customerPerformance.map((c) => (
+                    <tr key={c.id}>
+                      <td className="py-1.5 pr-2 font-medium text-[var(--velora-ink)]">{c.name}</td>
+                      <td className="py-1.5 pr-2 text-[var(--velora-ink-muted)]">{c.segment}</td>
+                      <td className="py-1.5 text-right font-mono tabular-nums font-semibold text-[var(--velora-ink)]">
+                        {formatINR(c.sales_inr, numberMode)}
+                      </td>
+                      <td
+                        className={`py-1.5 text-right font-mono tabular-nums ${
+                          c.outstanding_inr > 0 ? 'text-[var(--velora-ocean)] font-semibold' : 'text-[var(--velora-ink-muted)]'
+                        }`}
+                      >
+                        {formatINR(c.outstanding_inr, numberMode)}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </ERPFormSection>
+
+        <ERPFormSection
+          stepNumber={2}
+          title="Broker Contract Performance"
+          tone="ocean"
+          rightSlot={
+            onNavigate ? (
+              <button
+                type="button"
+                onClick={() => onNavigate('/brokerage/settlements')}
+                className="text-xs font-semibold text-[var(--velora-ocean)] hover:underline"
+              >
+                Brokerage Ledger
+              </button>
+            ) : undefined
+          }
+        >
+          <div className="overflow-x-auto">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="border-b border-[var(--velora-border-strong)] text-[11px] uppercase text-[var(--velora-ink-secondary)]">
+                  <th className="py-1.5 text-left font-bold">Broker Firm</th>
+                  <th className="py-1.5 text-right font-bold">Booked MT</th>
+                  <th className="py-1.5 text-right font-bold">Delivered MT</th>
+                  <th className="py-1.5 text-right font-bold">Contract Value</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--velora-border)]/60">
+                {brokerPerformance.length === 0 ? (
+                  <tr>
+                    <td colSpan={4} className="py-4 text-center text-[var(--velora-ink-muted)]">
+                      No broker contract records found.
+                    </td>
+                  </tr>
+                ) : (
+                  brokerPerformance.map((b) => (
+                    <tr key={b.id}>
+                      <td className="py-1.5 pr-2 font-medium text-[var(--velora-ink)]">{b.name}</td>
+                      <td className="py-1.5 text-right font-mono tabular-nums">{formatQuantity(b.contracted_qty_mt)}</td>
+                      <td className="py-1.5 text-right font-mono tabular-nums text-[var(--velora-coral)]">{formatQuantity(b.delivered_qty_mt)}</td>
+                      <td className="py-1.5 text-right font-mono tabular-nums font-semibold text-[var(--velora-ink)]">
+                        {formatINR(b.contract_value_inr, numberMode)}
+                      </td>
+                    </tr>
+                  ))
+                )}
+              </tbody>
+            </table>
+          </div>
+        </ERPFormSection>
       </div>
 
       {/* Save / Schedule Report Modal */}

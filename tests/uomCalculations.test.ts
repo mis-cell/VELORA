@@ -3,6 +3,7 @@ import {
   computeDefaultPShtMt,
   computeNetWeightFromQualityBales,
   computeQualityWeightPerBaleMt,
+  computeRollsBalesPricing,
   computeTaxInvoiceBrandingPrice,
   computeTaxInvoiceFobValue,
   computeTaxInvoiceGstSplit,
@@ -12,10 +13,13 @@ import {
   convertUomQuantity,
   convertWeightFromMt,
   convertWeightToMt,
+  extractQualityGmsPerMtr,
   isBaleUnit,
   isKgQuantityUnit,
+  isRollsUnit,
   normalizeBuyerStateCode,
   normalizeRateBasis,
+  parsePackingMeters,
   resolveTaxInvoiceQualityType,
   resolveTaxInvoiceRateBasis,
   tryConvertUomQuantity,
@@ -419,6 +423,107 @@ test('FOB Value calculates Total Dollar × Conversion Rate with 2-decimal roundi
   assert.equal(computeTaxInvoiceFobValue(2000, -1), 0);
   assert.equal(computeTaxInvoiceFobValue('', 85), 0);
   assert.equal(computeTaxInvoiceFobValue(undefined, undefined), 0);
+});
+
+test('extractQualityGmsPerMtr parses quality names and falls back to gsm*width/100', () => {
+  assert.equal(extractQualityGmsPerMtr('HESSIAN CLOTH 375.67gms/mtr'), 375.67);
+  assert.equal(extractQualityGmsPerMtr('Dwo-96.52 CMS - 94 X 51 - 427.487gms/mtr - 442.9GSM'), 427.487);
+  assert.equal(extractQualityGmsPerMtr('SAMPLE 336.8 gm / mtr'), 336.8);
+  assert.equal(extractQualityGmsPerMtr('NO WEIGHT LABEL', { gsm: 442.9, width: 96.52 }), 427.4871);
+  assert.equal(extractQualityGmsPerMtr('NO WEIGHT LABEL', { gms_per_mtr: 337.49 }), 337.49);
+  assert.equal(extractQualityGmsPerMtr('UNKNOWN'), 0);
+
+  assert.equal(isRollsUnit('Rolls'), true);
+  assert.equal(isRollsUnit('roll'), true);
+  assert.equal(isRollsUnit('Bales'), false);
+
+  assert.equal(parsePackingMeters('Actual', 'Rolls'), 500);
+  assert.equal(parsePackingMeters('', 'Rolls'), 500);
+  assert.equal(parsePackingMeters('1000Mtr', 'Bales'), 1000);
+  assert.equal(parsePackingMeters('', 'Bales'), 1000);
+  assert.equal(parsePackingMeters('1200 Mtr', 'Bales'), 1200);
+});
+
+test('Rolls & Bales pricing formulas match Maveric reference screenshots SS2, SS4, SS5, SS6, SS7', () => {
+  // SS2: Sales Allocation, Rolls, 375.67gms/mtr, Qty 60, Actual Price 9700
+  const ss2 = computeRollsBalesPricing({
+    quantity: 60,
+    uom: 'Rolls',
+    gmsPerMtr: 375.67,
+    packingName: 'Actual',
+    actualPrice: 9700,
+  });
+  assert.ok(ss2);
+  assert.equal(ss2.convertedMeters, 30000);
+  assert.equal(ss2.weightMt, 11.27);
+  assert.equal(ss2.totalValue, 2910000);
+  assert.equal(ss2.ratePerMt, 258205);
+  assert.equal(ss2.basicPrice, 258205);
+
+  // SS7: Sales Allocation, Rolls, 336.8gms/mtr, Qty 100, Actual Price 9200
+  const ss7 = computeRollsBalesPricing({
+    quantity: 100,
+    uom: 'Rolls',
+    gmsPerMtr: 336.8,
+    packingName: 'Actual',
+    actualPrice: 9200,
+  });
+  assert.ok(ss7);
+  assert.equal(ss7.convertedMeters, 50000);
+  assert.equal(ss7.weightMt, 16.84);
+  assert.equal(ss7.totalValue, 4600000);
+  assert.equal(ss7.ratePerMt, 273159);
+  assert.equal(ss7.basicPrice, 273159);
+
+  // SS4: Sales Contract, Bales, 427.487gms/mtr, Packing 1000Mtr, Qty 21, Rate/MT 247000
+  const ss4 = computeRollsBalesPricing({
+    quantity: 21,
+    uom: 'Bales',
+    gmsPerMtr: 427.487,
+    packingName: '1000Mtr',
+    ratePerMt: 247000,
+    actualPriceDecimals: 2,
+  });
+  assert.ok(ss4);
+  assert.equal(ss4.convertedMeters, 21000);
+  assert.equal(ss4.weightMt, 8.977);
+  assert.equal(ss4.actualPrice, 10558.66);
+  assert.equal(ss4.basicPrice, 247000);
+
+  // SS6: Proforma Invoice, Bales, 337.49gms/mtr, Packing 1000 Mtr, Qty 27, Rate/MT 214000
+  const ss6 = computeRollsBalesPricing({
+    quantity: 27,
+    uom: 'Bales',
+    gmsPerMtr: 337.49,
+    packingMeters: 1000,
+    ratePerMt: 214000,
+    actualPriceDecimals: 3,
+  });
+  assert.ok(ss6);
+  assert.equal(ss6.convertedMeters, 27000);
+  assert.equal(ss6.weightMt, 9.112);
+  assert.equal(ss6.actualPrice, 7222.104);
+  assert.equal(ss6.totalValue, 1949968);
+  assert.equal(ss6.basicPrice, 214000);
+
+  // SS5: Proforma Invoice, Rolls, 336.8gms/mtr, Qty 25, Rate 9150 / 100m
+  const ss5 = computeRollsBalesPricing({
+    quantity: 25,
+    uom: 'Rolls',
+    gmsPerMtr: 336.8,
+    packingName: 'Actual',
+    actualPrice: 9150,
+    actualPriceDecimals: 3,
+  });
+  assert.ok(ss5);
+  assert.equal(ss5.convertedMeters, 12500);
+  assert.equal(ss5.weightMt, 4.21);
+  assert.equal(ss5.totalValue, 1143750);
+  assert.equal(ss5.ratePerMt, 271675);
+  assert.equal(ss5.basicPrice, 271675);
+
+  // Non-Rolls/Bales returns null
+  assert.equal(computeRollsBalesPricing({ quantity: 10, uom: 'Bags', gmsPerMtr: 300 }), null);
 });
 
 console.log(`\nAll ${passed} Tax Invoice & UOM tests passed!`);

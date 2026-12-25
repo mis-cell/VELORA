@@ -264,7 +264,7 @@ function VeloraWorkspace() {
       case '/analytics/percentages':
         return <PercentageAnalytics />;
       case '/analytics/mis-reports':
-        return <MisReportsStudio />;
+        return <MisReportsStudio onNavigate={setRoute} />;
       case '/workflow/approvals':
         return <WorkflowApprovals />;
       case '/admin/overview':

@@ -469,6 +469,138 @@ export function computeNetWeightFromQualityBales(weightTonPerBale: number, noOfU
   return roundDecimal(safeWeight * safeUnits, 3);
 }
 
+export function isRollsUnit(unitName: unknown): boolean {
+  return /^\s*rolls?\s*$/i.test(String(unitName || ''));
+}
+
+export function extractQualityGmsPerMtr(
+  qualityName: unknown,
+  qualityMeta?: { gsm?: unknown; width?: unknown; gms_per_mtr?: unknown; weight_per_mtr?: unknown } | null
+): number {
+  const text = String(qualityName || '');
+  const match = text.match(/(\d+(?:\.\d+)?)\s*(?:gms?|gm|g)\s*\/\s*(?:mtr|meter|metre|m)\b/i);
+  if (match) {
+    const parsed = Number(match[1]);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  const explicit = Number(qualityMeta?.gms_per_mtr ?? qualityMeta?.weight_per_mtr ?? 0);
+  if (Number.isFinite(explicit) && explicit > 0) return explicit;
+  const gsm = Number(qualityMeta?.gsm ?? 0);
+  const width = Number(qualityMeta?.width ?? 0);
+  if (Number.isFinite(gsm) && gsm > 0 && Number.isFinite(width) && width > 0) {
+    return roundDecimal((gsm * width) / 100, 4);
+  }
+  return 0;
+}
+
+export function parsePackingMeters(packingName: unknown, uom: unknown): number {
+  const defaultMeters = isRollsUnit(uom) ? 500 : 1000;
+  const raw = String(packingName || '').trim();
+  if (!raw || /^actual$/i.test(raw) || raw === '0') return defaultMeters;
+  const m = raw.match(/(\d+(?:\.\d+)?)\s*(?:mtr|meter|metre|m)\b/i);
+  if (m) {
+    const parsed = Number(m[1]);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  if (/^\d+(?:\.\d+)?$/.test(raw)) {
+    const parsed = Number(raw);
+    if (Number.isFinite(parsed) && parsed > 0) return parsed;
+  }
+  return defaultMeters;
+}
+
+export interface RollsBalesPricingInput {
+  quantity: unknown;
+  uom: unknown;
+  gmsPerMtr: unknown;
+  packingMeters?: unknown;
+  packingName?: unknown;
+  actualPrice?: unknown;
+  ratePerMt?: unknown;
+  actualPriceDecimals?: number;
+}
+
+export interface RollsBalesPricingResult {
+  mode: 'Rolls' | 'Bales';
+  defaultPackingLabel: string;
+  packingMeters: number;
+  convertedMeters: number;
+  exactWeightMt: number;
+  weightMt: number;
+  actualPrice: number;
+  totalValue: number;
+  ratePerMt: number;
+  basicPrice: number;
+}
+
+export function computeRollsBalesPricing(
+  input: RollsBalesPricingInput
+): RollsBalesPricingResult | null {
+  const isRolls = isRollsUnit(input.uom);
+  const isBales = isBaleUnit(input.uom);
+  if (!isRolls && !isBales) return null;
+
+  const mode: 'Rolls' | 'Bales' = isRolls ? 'Rolls' : 'Bales';
+  const defaultPackingLabel = isRolls ? 'Actual' : '1000Mtr';
+  const explicitPack = Number(input.packingMeters);
+  const packingMeters =
+    Number.isFinite(explicitPack) && explicitPack > 0
+      ? explicitPack
+      : parsePackingMeters(input.packingName, mode);
+
+  const qty = Math.max(0, Number(input.quantity) || 0);
+  const gmsPerMtr = Math.max(0, Number(input.gmsPerMtr) || 0);
+  const convertedMeters = qty > 0 ? roundDecimal(qty * packingMeters, 2) : 0;
+  const exactWeightMt =
+    convertedMeters > 0 && gmsPerMtr > 0 ? (convertedMeters * gmsPerMtr) / 1_000_000 : 0;
+  const weightMt = exactWeightMt > 0 ? roundDecimal(exactWeightMt, 3) : 0;
+  const priceDecimals =
+    typeof input.actualPriceDecimals === 'number' ? input.actualPriceDecimals : 2;
+
+  if (mode === 'Rolls') {
+    const actualPrice = Math.max(0, Number(input.actualPrice) || 0);
+    const totalValue =
+      convertedMeters > 0 && actualPrice > 0
+        ? roundDecimal((convertedMeters / 100) * actualPrice, 2)
+        : 0;
+    const ratePerMt =
+      totalValue > 0 && exactWeightMt > 0 ? roundDecimal(totalValue / exactWeightMt, 0) : 0;
+    return {
+      mode,
+      defaultPackingLabel,
+      packingMeters,
+      convertedMeters,
+      exactWeightMt,
+      weightMt,
+      actualPrice,
+      totalValue,
+      ratePerMt,
+      basicPrice: ratePerMt,
+    };
+  }
+
+  // Bales mode: Rate / M.Ton is entered manually; Actual Price = ((weight * Rate) / converted) * 100
+  const ratePerMt = Math.max(0, Number(input.ratePerMt) || 0);
+  const actualPrice =
+    weightMt > 0 && ratePerMt > 0 && convertedMeters > 0
+      ? roundDecimal(((weightMt * ratePerMt) / convertedMeters) * 100, priceDecimals)
+      : 0;
+  const totalValue =
+    weightMt > 0 && ratePerMt > 0 ? roundDecimal(weightMt * ratePerMt, 2) : 0;
+  return {
+    mode,
+    defaultPackingLabel,
+    packingMeters,
+    convertedMeters,
+    exactWeightMt,
+    weightMt,
+    actualPrice,
+    totalValue,
+    ratePerMt,
+    basicPrice: ratePerMt,
+  };
+}
+
 export function computeTaxInvoiceBrandingPrice(
   saleChannel: unknown,
   quantityMyp: unknown

@@ -38,14 +38,17 @@ import {
   computeDefaultPShtMt,
   computeNetWeightFromQualityBales,
   computeQualityWeightPerBaleMt,
+  computeRollsBalesPricing,
   computeTaxInvoiceBrandingPrice,
   computeTaxInvoiceFobValue,
   computeTaxInvoiceGstSplit,
   computeTaxInvoiceHandlingCharge,
   computeTaxInvoiceMaterialValuation,
   computeTaxInvoiceTaxableAmount,
+  extractQualityGmsPerMtr,
   isBaleUnit,
   isKgQuantityUnit,
+  isRollsUnit,
   normalizeBuyerStateCode,
   normalizeRateBasis,
   resolveTaxInvoiceQualityType,
@@ -190,8 +193,62 @@ export function SalesAllocationPage({ onNavigate }: VeloraPageProps) {
     setIsDirty(false);
   };
 
-  const recalcIfAuto = (next: typeof form) => {
+  const resolveAllocGmsPerMtr = (next: typeof form): number => {
+    const qList = (lookups?.qualities?.length ? lookups.qualities : lookups?.products) || [];
+    const qMatch = qList.find(
+      (q) =>
+        (next.product_id && String(q.id) === String(next.product_id)) ||
+        (next.buyer_quality && String(q.name || '').trim().toLowerCase() === next.buyer_quality.trim().toLowerCase())
+    ) as Record<string, unknown> | undefined;
+    const pMatch = lookups?.products.find((p) => next.product_id && String(p.id) === String(next.product_id)) as
+      | Record<string, unknown>
+      | undefined;
+    return extractQualityGmsPerMtr(next.buyer_quality || qMatch?.name || pMatch?.name, qMatch || pMatch || null);
+  };
+
+  const recalcIfAuto = (
+    next: typeof form,
+    opts?: { uomChanged?: boolean; editedField?: 'basic' | 'rate' | 'actual' | 'qty' | 'quality' | 'packing' }
+  ) => {
     if (next.manual_entry) return next;
+    const isRolls = isRollsUnit(next.quantity_uom);
+    const isBales = isBaleUnit(next.quantity_uom);
+    if (isRolls || isBales) {
+      const defaultPacking = isRolls ? 'Actual' : '1000Mtr';
+      const shouldResetPacking =
+        !next.packing_not_decided && (opts?.uomChanged || !next.packing_name.trim());
+      const packingName = shouldResetPacking ? defaultPacking : next.packing_name;
+      const millPacking = shouldResetPacking ? defaultPacking : next.mill_packing;
+      const gmsPerMtr = resolveAllocGmsPerMtr(next);
+      const effectiveRatePerMt =
+        opts?.editedField === 'basic' ? next.basic_price : next.rate_per_mt || next.basic_price;
+      const pricing = computeRollsBalesPricing({
+        quantity: next.quantity,
+        uom: next.quantity_uom,
+        gmsPerMtr,
+        packingName: next.packing_not_decided ? '' : packingName,
+        actualPrice: next.actual_price,
+        ratePerMt: effectiveRatePerMt,
+        actualPriceDecimals: 2,
+      });
+      if (pricing) {
+        return {
+          ...next,
+          packing_id: shouldResetPacking && opts?.uomChanged ? '' : next.packing_id,
+          packing_code: shouldResetPacking && opts?.uomChanged ? '' : next.packing_code,
+          packing_name: packingName,
+          mill_packing: millPacking,
+          converted_qty: pricing.convertedMeters,
+          converted_uom: 'Metres',
+          weight_mt: pricing.weightMt,
+          basic_price: pricing.basicPrice,
+          basic_price_uom: 'M.Ton',
+          actual_price: pricing.actualPrice,
+          per_100_uom: 'Metres',
+          rate_per_mt: pricing.ratePerMt,
+        };
+      }
+    }
     const pkgKg =
       lookups?.packaging_types.find((p) => p.code === next.packing_code || p.id === next.packing_id)?.standard_bale_weight_kg ||
       lookups?.products.find((p) => p.id === next.product_id)?.kg_per_secondary_unit ||
@@ -207,6 +264,23 @@ export function SalesAllocationPage({ onNavigate }: VeloraPageProps) {
       actual_price: actPrice,
     };
   };
+
+  const allocTotalValue = useMemo(() => {
+    if (isRollsUnit(form.quantity_uom) || isBaleUnit(form.quantity_uom)) {
+      const gmsPerMtr = resolveAllocGmsPerMtr(form);
+      const pricing = computeRollsBalesPricing({
+        quantity: form.quantity,
+        uom: form.quantity_uom,
+        gmsPerMtr,
+        packingName: form.packing_not_decided ? '' : form.packing_name,
+        actualPrice: form.actual_price,
+        ratePerMt: form.rate_per_mt || form.basic_price,
+        actualPriceDecimals: 2,
+      });
+      if (pricing) return pricing.totalValue;
+    }
+    return roundDecimal(Number(form.weight_mt || 0) * Number(form.rate_per_mt || 0), 2);
+  }, [form, lookups]);
 
   const handleSaveAction = async (submitMode: 'save' | 'save_new' | 'save_close' | 'draft' = 'save') => {
     if (!form.buyer_name.trim() || !form.buyer_quality.trim()) {
@@ -548,7 +622,7 @@ export function SalesAllocationPage({ onNavigate }: VeloraPageProps) {
               <FieldRow label="Buyer's Quality" required className="lg:col-span-6">
                 <F11TriggerInput
                   value={form.buyer_quality}
-                  onChange={(v) => setForm({ ...form, buyer_quality: v })}
+                  onChange={(v) => setForm((prev) => recalcIfAuto({ ...prev, buyer_quality: v }, { editedField: 'quality' }))}
                   placeholder="Select Jute Quality via F11..."
                   onOpenLookup={() =>
                     setLookupModal({
@@ -562,15 +636,21 @@ export function SalesAllocationPage({ onNavigate }: VeloraPageProps) {
                         { key: 'standard_rate_inr', label: 'Std Rate/MT' },
                       ],
                       onSelect: (r) =>
-                        setForm((prev) =>
-                          recalcIfAuto({
-                            ...prev,
-                            product_id: String(r.id),
-                            buyer_quality: String(r.name),
-                            buyer_description: String(r.name),
-                            basic_price: Number(r.standard_rate_inr || 0) > 0 ? Number(r.standard_rate_inr) : prev.basic_price,
-                          })
-                        ),
+                        setForm((prev) => {
+                          const isRolls = isRollsUnit(prev.quantity_uom);
+                          const stdRate = Number(r.standard_rate_inr || 0);
+                          return recalcIfAuto(
+                            {
+                              ...prev,
+                              product_id: String(r.id),
+                              buyer_quality: String(r.name),
+                              buyer_description: String(r.name),
+                              basic_price: !isRolls && stdRate > 0 ? stdRate : prev.basic_price,
+                              rate_per_mt: !isRolls && stdRate > 0 && prev.rate_per_mt === 0 ? stdRate : prev.rate_per_mt,
+                            },
+                            { editedField: 'quality' }
+                          );
+                        }),
                     })
                   }
                 />
@@ -580,7 +660,9 @@ export function SalesAllocationPage({ onNavigate }: VeloraPageProps) {
                 <F11TriggerInput
                   value={form.packing_name}
                   disabled={form.packing_not_decided}
-                  onChange={(v) => setForm({ ...form, packing_name: v })}
+                  onChange={(v) =>
+                    setForm((prev) => recalcIfAuto({ ...prev, packing_name: v, mill_packing: v }, { editedField: 'packing' }))
+                  }
                   placeholder="Select Packing via F11..."
                   onOpenLookup={() =>
                     setLookupModal({
@@ -594,13 +676,16 @@ export function SalesAllocationPage({ onNavigate }: VeloraPageProps) {
                       ],
                       onSelect: (r) =>
                         setForm((prev) =>
-                          recalcIfAuto({
-                            ...prev,
-                            packing_id: String(r.id),
-                            packing_code: String(r.code),
-                            packing_name: String(r.packing || r.name),
-                            mill_packing: String(r.packing || r.name),
-                          })
+                          recalcIfAuto(
+                            {
+                              ...prev,
+                              packing_id: String(r.id),
+                              packing_code: String(r.code),
+                              packing_name: String(r.packing || r.name),
+                              mill_packing: String(r.packing || r.name),
+                            },
+                            { editedField: 'packing' }
+                          )
                         ),
                     })
                   }
@@ -658,12 +743,12 @@ export function SalesAllocationPage({ onNavigate }: VeloraPageProps) {
                       step="0.001"
                       className={`${monoInputCls} flex-1 min-w-0`}
                       value={form.quantity}
-                      onChange={(e) => setForm((p) => recalcIfAuto({ ...p, quantity: Number(e.target.value) || 0 }))}
+                      onChange={(e) => setForm((p) => recalcIfAuto({ ...p, quantity: Number(e.target.value) || 0 }, { editedField: 'qty' }))}
                     />
                     <select
                       className={`${inputCls} w-[96px] shrink-0`}
                       value={form.quantity_uom}
-                      onChange={(e) => setForm((p) => recalcIfAuto({ ...p, quantity_uom: e.target.value }))}
+                      onChange={(e) => setForm((p) => recalcIfAuto({ ...p, quantity_uom: e.target.value }, { uomChanged: true }))}
                     >
                       <option value="Bales">Bales</option>
                       <option value="Rolls">Rolls</option>
@@ -688,6 +773,7 @@ export function SalesAllocationPage({ onNavigate }: VeloraPageProps) {
                     >
                       <option value="M.Ton">M.Ton</option>
                       <option value="Kgs">Kgs</option>
+                      <option value="Metres">Metres</option>
                       <option value="Meters">Meters</option>
                     </select>
                   </div>
@@ -707,7 +793,14 @@ export function SalesAllocationPage({ onNavigate }: VeloraPageProps) {
                     step="0.01"
                     className={monoInputCls}
                     value={form.basic_price}
-                    onChange={(e) => setForm((p) => recalcIfAuto({ ...p, basic_price: Number(e.target.value) || 0 }))}
+                    onChange={(e) => {
+                      const val = Number(e.target.value) || 0;
+                      setForm((p) =>
+                        isBaleUnit(p.quantity_uom)
+                          ? recalcIfAuto({ ...p, basic_price: val, rate_per_mt: val }, { editedField: 'basic' })
+                          : recalcIfAuto({ ...p, basic_price: val }, { editedField: 'basic' })
+                      );
+                    }}
                   />
                 </FieldRow>
 
@@ -728,7 +821,14 @@ export function SalesAllocationPage({ onNavigate }: VeloraPageProps) {
                     step="0.01"
                     className={monoInputCls}
                     value={form.actual_price}
-                    onChange={(e) => setForm({ ...form, actual_price: Number(e.target.value) || 0 })}
+                    onChange={(e) => {
+                      const val = Number(e.target.value) || 0;
+                      setForm((p) =>
+                        isRollsUnit(p.quantity_uom)
+                          ? recalcIfAuto({ ...p, actual_price: val }, { editedField: 'actual' })
+                          : { ...p, actual_price: val }
+                      );
+                    }}
                   />
                 </FieldRow>
 
@@ -739,6 +839,7 @@ export function SalesAllocationPage({ onNavigate }: VeloraPageProps) {
                     onChange={(e) => setForm((p) => recalcIfAuto({ ...p, per_100_uom: e.target.value }))}
                   >
                     <option value="Per 100">Per 100</option>
+                    <option value="Metres">Metres</option>
                     <option value="M.Ton">M.Ton</option>
                     <option value="Per Bale">Per Bale</option>
                   </select>
@@ -747,9 +848,16 @@ export function SalesAllocationPage({ onNavigate }: VeloraPageProps) {
                 <FieldRow label="Rate / M.Ton (Rs.)" className="lg:col-span-2">
                   <NumericInput
                     step="0.01"
-                    className={calcInputCls}
+                    className={isBaleUnit(form.quantity_uom) ? monoInputCls : calcInputCls}
                     value={form.rate_per_mt}
-                    onChange={(e) => setForm({ ...form, rate_per_mt: Number(e.target.value) || 0 })}
+                    onChange={(e) => {
+                      const val = Number(e.target.value) || 0;
+                      setForm((p) =>
+                        isBaleUnit(p.quantity_uom)
+                          ? recalcIfAuto({ ...p, rate_per_mt: val, basic_price: val }, { editedField: 'rate' })
+                          : { ...p, rate_per_mt: val }
+                      );
+                    }}
                   />
                 </FieldRow>
               </div>
@@ -762,9 +870,10 @@ export function SalesAllocationPage({ onNavigate }: VeloraPageProps) {
                   { label: 'Weight (MT)', value: Number(form.weight_mt || 0).toFixed(3), emphasis: 'ocean' },
                   { label: 'Basic Price', value: formatINR(form.basic_price) },
                   { label: 'Actual Price', value: formatINR(form.actual_price) },
+                  { label: 'Rate / M.Ton', value: formatINR(form.rate_per_mt) },
                 ]}
-                totalLabel="Rate / M.Ton"
-                totalValue={formatINR(form.rate_per_mt)}
+                totalLabel="Total Value"
+                totalValue={formatINR(allocTotalValue)}
               />
             </div>
           </ERPFormSection>
@@ -980,6 +1089,96 @@ export function SalesContractPage({ onNavigate }: VeloraPageProps) {
       authorised_by_ho: Boolean(r.authorised_by_ho),
     });
     setIsDirty(false);
+  };
+
+  const resolveContractGmsPerMtr = (next: typeof form): number => {
+    const qList = (lookups?.qualities?.length ? lookups.qualities : lookups?.products) || [];
+    const qMatch = qList.find(
+      (q) =>
+        (next.product_id && String(q.id) === String(next.product_id)) ||
+        (next.buyer_quality && String(q.name || '').trim().toLowerCase() === next.buyer_quality.trim().toLowerCase())
+    ) as Record<string, unknown> | undefined;
+    const pMatch = lookups?.products.find((p) => next.product_id && String(p.id) === String(next.product_id)) as
+      | Record<string, unknown>
+      | undefined;
+    return extractQualityGmsPerMtr(next.buyer_quality || qMatch?.name || pMatch?.name, qMatch || pMatch || null);
+  };
+
+  const recalcContract = (
+    next: typeof form,
+    opts?: { uomChanged?: boolean; editedField?: 'basic' | 'rate' | 'actual' | 'qty' | 'quality' | 'packing' }
+  ) => {
+    const isRolls = isRollsUnit(next.allocation_uom);
+    const isBales = isBaleUnit(next.allocation_uom);
+    if (!isRolls && !isBales) return next;
+    const defaultPacking = isRolls ? 'Actual' : '1000Mtr';
+    const shouldResetPacking = opts?.uomChanged || !next.packing_name.trim();
+    const packingName = shouldResetPacking ? defaultPacking : next.packing_name;
+    const gmsPerMtr = resolveContractGmsPerMtr(next);
+    const effectiveRatePerMt =
+      opts?.editedField === 'basic' ? next.basic_price : next.rate_per_mt_actual || next.basic_price;
+    const pricing = computeRollsBalesPricing({
+      quantity: next.allocation_qty,
+      uom: next.allocation_uom,
+      gmsPerMtr,
+      packingName,
+      actualPrice: next.actual_rate,
+      ratePerMt: effectiveRatePerMt,
+      actualPriceDecimals: 2,
+    });
+    if (!pricing) return next;
+    return {
+      ...next,
+      packing_code: shouldResetPacking && opts?.uomChanged ? '' : next.packing_code,
+      packing_name: packingName,
+      meters: pricing.convertedMeters,
+      net_contract_qty_mt: pricing.weightMt,
+      cont_weight_mt: pricing.weightMt,
+      basic_price: pricing.basicPrice,
+      basic_uom: 'M.Ton',
+      actual_rate: pricing.actualPrice,
+      actual_uom: 'Metres',
+      cont_rate: pricing.actualPrice,
+      rate_per_mt_actual: pricing.ratePerMt,
+    };
+  };
+
+  const applyAllocationRecord = (r: Record<string, unknown>, explicitAllocNo?: string) => {
+    setForm((prev) => {
+      const allocUom = String(r.quantity_uom || 'Bales');
+      const isRolls = isRollsUnit(allocUom);
+      const isBales = isBaleUnit(allocUom);
+      const defaultPacking = isRolls ? 'Actual' : isBales ? '1000Mtr' : '';
+      const rawRateMt = Number(r.rate_per_mt || r.basic_price || 0);
+      const rawActual = Number(r.actual_price || 0);
+      const base = {
+        ...prev,
+        allocation_no: explicitAllocNo ?? String(r.allocation_no || ''),
+        allocation_date: String(r.allocation_date || ''),
+        contract_type: String(r.sale_type || 'Local'),
+        customer_id: String(r.customer_id || ''),
+        party_name: String(r.buyer_name || ''),
+        broker_id: String(r.broker_id || ''),
+        broker_name: String(r.broker_name || ''),
+        product_id: String(r.product_id || ''),
+        buyer_quality: String(r.buyer_quality || ''),
+        allocation_qty: Number(r.quantity || 0),
+        allocation_uom: allocUom,
+        meters: Number(r.converted_qty || 0),
+        basic_price: Number(r.basic_price || rawRateMt),
+        basic_uom: String(r.basic_price_uom || 'M.Ton'),
+        actual_rate: rawActual,
+        actual_uom: String(r.per_100_uom || 'Metres'),
+        net_contract_qty_mt: Number(r.weight_mt || 0),
+        cont_weight_mt: Number(r.weight_mt || 0),
+        packing_code: String(r.packing_code || ''),
+        packing_name: String(r.packing_name || defaultPacking),
+        cont_rate: isRolls || isBales ? rawActual : rawRateMt,
+        rate_per_mt_actual: rawRateMt,
+      };
+      return isRolls || isBales ? recalcContract(base) : base;
+    });
+    setIsDirty(true);
   };
 
   const handleSaveAction = async (submitMode: 'save' | 'save_new' | 'save_close' | 'draft' = 'save') => {
@@ -1242,7 +1441,18 @@ export function SalesContractPage({ onNavigate }: VeloraPageProps) {
                 <F11TriggerInput
                   compactTag
                   value={form.allocation_no}
-                  onChange={(v) => setForm({ ...form, allocation_no: v })}
+                  onChange={(v) => {
+                    const trimmed = v.trim().toLowerCase();
+                    const match = trimmed
+                      ? lookups?.allocations.find((a) => String(a.allocation_no || '').trim().toLowerCase() === trimmed)
+                      : undefined;
+                    if (match) {
+                      applyAllocationRecord(match as Record<string, unknown>, v);
+                    } else {
+                      setIsDirty(true);
+                      setForm((prev) => ({ ...prev, allocation_no: v }));
+                    }
+                  }}
                   placeholder="Select Allocation via F11..."
                   onOpenLookup={() =>
                     setLookupModal({
@@ -1256,31 +1466,7 @@ export function SalesContractPage({ onNavigate }: VeloraPageProps) {
                         { key: 'buyer_quality', label: 'Quality' },
                         { key: 'weight_mt', label: 'Weight (MT)' },
                       ],
-                      onSelect: (r) =>
-                        setForm({
-                          ...form,
-                          allocation_no: String(r.allocation_no || ''),
-                          allocation_date: String(r.allocation_date || ''),
-                          contract_type: String(r.sale_type || 'Local'),
-                          customer_id: String(r.customer_id || ''),
-                          party_name: String(r.buyer_name || ''),
-                          broker_id: String(r.broker_id || ''),
-                          broker_name: String(r.broker_name || ''),
-                          product_id: String(r.product_id || ''),
-                          buyer_quality: String(r.buyer_quality || ''),
-                          allocation_qty: Number(r.quantity || 0),
-                          allocation_uom: String(r.quantity_uom || 'Bales'),
-                          basic_price: Number(r.basic_price || 0),
-                          basic_uom: String(r.basic_price_uom || 'M.Ton'),
-                          actual_rate: Number(r.actual_price || 0),
-                          actual_uom: String(r.per_100_uom || 'Per 100'),
-                          net_contract_qty_mt: Number(r.weight_mt || 0),
-                          cont_weight_mt: Number(r.weight_mt || 0),
-                          packing_code: String(r.packing_code || ''),
-                          packing_name: String(r.packing_name || ''),
-                          cont_rate: Number(r.rate_per_mt || 0),
-                          rate_per_mt_actual: Number(r.rate_per_mt || 0),
-                        }),
+                      onSelect: (r) => applyAllocationRecord(r),
                     })
                   }
                 />
@@ -1349,7 +1535,7 @@ export function SalesContractPage({ onNavigate }: VeloraPageProps) {
               <FieldRow label="Buyer's Quality" className="lg:col-span-6">
                 <F11TriggerInput
                   value={form.buyer_quality}
-                  onChange={(v) => setForm({ ...form, buyer_quality: v })}
+                  onChange={(v) => setForm((prev) => recalcContract({ ...prev, buyer_quality: v }, { editedField: 'quality' }))}
                   placeholder="Select Jute Quality via F11..."
                   onOpenLookup={() =>
                     setLookupModal({
@@ -1362,14 +1548,21 @@ export function SalesContractPage({ onNavigate }: VeloraPageProps) {
                         { key: 'hsn_code', label: 'HSN' },
                       ],
                       onSelect: (r) =>
-                        setForm((prev) => ({
-                          ...prev,
-                          product_id: String(r.id),
-                          buyer_quality: String(r.name),
-                          cont_rate: Number(r.standard_rate_inr || 0) > 0 ? Number(r.standard_rate_inr) : prev.cont_rate,
-                          rate_per_mt_actual:
-                            Number(r.standard_rate_inr || 0) > 0 ? Number(r.standard_rate_inr) : prev.rate_per_mt_actual,
-                        })),
+                        setForm((prev) => {
+                          const isRolls = isRollsUnit(prev.allocation_uom);
+                          const stdRate = Number(r.standard_rate_inr || 0);
+                          return recalcContract(
+                            {
+                              ...prev,
+                              product_id: String(r.id),
+                              buyer_quality: String(r.name),
+                              cont_rate: !isRolls && stdRate > 0 ? stdRate : prev.cont_rate,
+                              rate_per_mt_actual: !isRolls && stdRate > 0 ? stdRate : prev.rate_per_mt_actual,
+                              basic_price: !isRolls && stdRate > 0 ? stdRate : prev.basic_price,
+                            },
+                            { editedField: 'quality' }
+                          );
+                        }),
                     })
                   }
                 />
@@ -1378,7 +1571,7 @@ export function SalesContractPage({ onNavigate }: VeloraPageProps) {
               <FieldRow label="Packing" className="lg:col-span-6">
                 <F11TriggerInput
                   value={form.packing_name}
-                  onChange={(v) => setForm({ ...form, packing_name: v })}
+                  onChange={(v) => setForm((prev) => recalcContract({ ...prev, packing_name: v }, { editedField: 'packing' }))}
                   placeholder="Select Packing via F11..."
                   onOpenLookup={() =>
                     setLookupModal({
@@ -1391,7 +1584,16 @@ export function SalesContractPage({ onNavigate }: VeloraPageProps) {
                         { key: 'qty', label: 'Qty / Bale' },
                       ],
                       onSelect: (r) =>
-                        setForm({ ...form, packing_code: String(r.code), packing_name: String(r.packing || r.name) }),
+                        setForm((prev) =>
+                          recalcContract(
+                            {
+                              ...prev,
+                              packing_code: String(r.code),
+                              packing_name: String(r.packing || r.name),
+                            },
+                            { editedField: 'packing' }
+                          )
+                        ),
                     })
                   }
                 />
@@ -1415,13 +1617,25 @@ export function SalesContractPage({ onNavigate }: VeloraPageProps) {
                       step="0.001"
                       className={`${monoInputCls} flex-1 min-w-0`}
                       value={form.allocation_qty}
-                      onChange={(e) => setForm({ ...form, allocation_qty: Number(e.target.value) || 0 })}
+                      onChange={(e) =>
+                        setForm((prev) => recalcContract({ ...prev, allocation_qty: Number(e.target.value) || 0 }, { editedField: 'qty' }))
+                      }
                     />
-                    <input
+                    <select
                       className={`${inputCls} w-[92px] shrink-0`}
                       value={form.allocation_uom}
-                      onChange={(e) => setForm({ ...form, allocation_uom: e.target.value })}
-                    />
+                      onChange={(e) =>
+                        setForm((prev) => recalcContract({ ...prev, allocation_uom: e.target.value }, { uomChanged: true }))
+                      }
+                    >
+                      <option value="Bales">Bales</option>
+                      <option value="Rolls">Rolls</option>
+                      <option value="Bags">Bags</option>
+                      <option value="M.Ton">M.Ton</option>
+                      {!['Bales', 'Rolls', 'Bags', 'M.Ton'].includes(form.allocation_uom) && form.allocation_uom && (
+                        <option value={form.allocation_uom}>{form.allocation_uom}</option>
+                      )}
+                    </select>
                   </div>
                 </FieldRow>
                 <FieldRow label="Meters" className="lg:col-span-4">
@@ -1449,7 +1663,14 @@ export function SalesContractPage({ onNavigate }: VeloraPageProps) {
                     step="0.01"
                     className={monoInputCls}
                     value={form.basic_price}
-                    onChange={(e) => setForm({ ...form, basic_price: Number(e.target.value) || 0 })}
+                    onChange={(e) => {
+                      const v = Number(e.target.value) || 0;
+                      setForm((prev) =>
+                        isBaleUnit(prev.allocation_uom)
+                          ? recalcContract({ ...prev, basic_price: v, rate_per_mt_actual: v }, { editedField: 'basic' })
+                          : { ...prev, basic_price: v }
+                      );
+                    }}
                   />
                 </FieldRow>
                 <FieldRow label="UOM /" className="lg:col-span-3">
@@ -1464,7 +1685,14 @@ export function SalesContractPage({ onNavigate }: VeloraPageProps) {
                     step="0.01"
                     className={monoInputCls}
                     value={form.actual_rate}
-                    onChange={(e) => setForm({ ...form, actual_rate: Number(e.target.value) || 0 })}
+                    onChange={(e) => {
+                      const v = Number(e.target.value) || 0;
+                      setForm((prev) =>
+                        isRollsUnit(prev.allocation_uom)
+                          ? recalcContract({ ...prev, actual_rate: v }, { editedField: 'actual' })
+                          : { ...prev, actual_rate: v, cont_rate: v }
+                      );
+                    }}
                   />
                 </FieldRow>
                 <FieldRow label="UOM /" className="lg:col-span-3">
@@ -1490,16 +1718,29 @@ export function SalesContractPage({ onNavigate }: VeloraPageProps) {
                     value={form.cont_rate}
                     onChange={(e) => {
                       const v = Number(e.target.value) || 0;
-                      setForm({ ...form, cont_rate: v, rate_per_mt_actual: v });
+                      setForm((prev) =>
+                        isRollsUnit(prev.allocation_uom)
+                          ? recalcContract({ ...prev, actual_rate: v, cont_rate: v }, { editedField: 'actual' })
+                          : isBaleUnit(prev.allocation_uom)
+                          ? { ...prev, cont_rate: v }
+                          : { ...prev, cont_rate: v, rate_per_mt_actual: v }
+                      );
                     }}
                   />
                 </FieldRow>
                 <FieldRow label="Rate per M.Ton" className="lg:col-span-4">
                   <NumericInput
                     step="0.01"
-                    className={calcInputCls}
+                    className={isBaleUnit(form.allocation_uom) ? monoInputCls : calcInputCls}
                     value={form.rate_per_mt_actual}
-                    onChange={(e) => setForm({ ...form, rate_per_mt_actual: Number(e.target.value) || 0 })}
+                    onChange={(e) => {
+                      const v = Number(e.target.value) || 0;
+                      setForm((prev) =>
+                        isBaleUnit(prev.allocation_uom)
+                          ? recalcContract({ ...prev, rate_per_mt_actual: v, basic_price: v }, { editedField: 'rate' })
+                          : { ...prev, rate_per_mt_actual: v }
+                      );
+                    }}
                   />
                 </FieldRow>
               </div>
@@ -1711,23 +1952,78 @@ export function ProformaInvoicePage({ onNavigate }: VeloraPageProps) {
     void loadData();
   }, []);
 
+  const resolveProformaGmsPerMtr = (next: typeof form): number => {
+    const qList = (lookups?.qualities?.length ? lookups.qualities : lookups?.products) || [];
+    const qName = next.quality_name || next.party_quality_name;
+    const qMatch = qList.find(
+      (q) =>
+        (next.product_id && String(q.id) === String(next.product_id)) ||
+        (qName && String(q.name || '').trim().toLowerCase() === qName.trim().toLowerCase())
+    ) as Record<string, unknown> | undefined;
+    const pMatch = lookups?.products.find((p) => next.product_id && String(p.id) === String(next.product_id)) as
+      | Record<string, unknown>
+      | undefined;
+    return extractQualityGmsPerMtr(qName || qMatch?.name || pMatch?.name, qMatch || pMatch || null);
+  };
+
   const taxableAmount = (next: typeof form) => {
     const details = next.details;
     const otherCharges = Number(details.other_charges || 0) * (details.other_charge_sign === 'Subtract' ? -1 : 1);
+    const isRollsOrBales = isRollsUnit(next.qty_uom) || isBaleUnit(next.qty_uom);
+    const basicContribution = isRollsOrBales ? 0 : next.basic_amount;
     return Math.max(0, roundDecimal(
-      next.total_material_value + next.basic_amount + next.cess_amount + next.special_amount - next.discount
+      next.total_material_value + basicContribution + next.cess_amount + next.special_amount - next.discount
       + Number(details.handling_amount || 0) + Number(details.branding_amount || 0) + otherCharges,
       2
     ));
   };
 
-  const recalcTotals = (next: typeof form, recalcMaterial = false) => {
-    const matVal = recalcMaterial && next.net_weight_mt > 0 && next.rate > 0
-      ? roundDecimal(next.net_weight_mt * next.rate, 2)
-      : next.total_material_value;
-    const baseTaxable = taxableAmount({ ...next, total_material_value: matVal });
-    const isIntraState = (next.state || '').toLowerCase().includes('west bengal');
-    const gstPct = next.sale_type === 'Export' ? 0 : Number(next.gst_percent || 0);
+  const recalcTotals = (next: typeof form, recalcMaterial = false, editedField?: 'rate' | 'basic' | 'qty' | 'uom' | 'quality' | 'packing' | 'net_weight') => {
+    let working = next;
+    if (recalcMaterial && editedField !== 'net_weight' && (isRollsUnit(next.qty_uom) || isBaleUnit(next.qty_uom))) {
+      const isRolls = isRollsUnit(next.qty_uom);
+      const gmsPerMtr = resolveProformaGmsPerMtr(next);
+      const packQtyNum = Number(next.details.packing_quantity || 0);
+      const pricing = computeRollsBalesPricing({
+        quantity: next.quantity,
+        uom: next.qty_uom,
+        gmsPerMtr,
+        packingMeters: packQtyNum > 0 ? packQtyNum : undefined,
+        packingName: next.packing_name,
+        actualPrice: next.rate,
+        ratePerMt: next.basic_amount,
+        actualPriceDecimals: 3,
+      });
+      if (pricing) {
+        working = {
+          ...next,
+          meters: pricing.convertedMeters,
+          net_weight_mt: pricing.weightMt,
+          gross_weight_mt: pricing.weightMt,
+          rate: pricing.actualPrice,
+          rate_per_uom: '100 Metres',
+          basic_amount: pricing.basicPrice,
+          total_material_value: pricing.totalValue,
+          details:
+            editedField === 'uom'
+              ? {
+                  ...next.details,
+                  packing_quantity: isRolls ? '500' : '1000',
+                  packing_uom: 'Mtr',
+                }
+              : next.details,
+        };
+      }
+    }
+    const matVal =
+      recalcMaterial && editedField === 'net_weight' && working.net_weight_mt > 0 && working.rate > 0
+        ? roundDecimal(working.net_weight_mt * working.rate, 2)
+        : recalcMaterial && !isRollsUnit(working.qty_uom) && !isBaleUnit(working.qty_uom) && working.net_weight_mt > 0 && working.rate > 0
+        ? roundDecimal(working.net_weight_mt * working.rate, 2)
+        : working.total_material_value;
+    const baseTaxable = taxableAmount({ ...working, total_material_value: matVal });
+    const isIntraState = (working.state || '').toLowerCase().includes('west bengal');
+    const gstPct = working.sale_type === 'Export' ? 0 : Number(working.gst_percent || 0);
     const cgstRate = isIntraState ? gstPct / 2 : 0;
     const sgstRate = isIntraState ? gstPct / 2 : 0;
     const igstRate = isIntraState ? 0 : gstPct;
@@ -1735,11 +2031,11 @@ export function ProformaInvoicePage({ onNavigate }: VeloraPageProps) {
     const sgstAmt = roundDecimal((baseTaxable * sgstRate) / 100, 2);
     const igstAmt = roundDecimal((baseTaxable * igstRate) / 100, 2);
     const netAmt = roundDecimal(
-      baseTaxable + cgstAmt + sgstAmt + igstAmt + next.additional_tax + next.lorry_hire + next.bank_charges + Number(next.details.tcs_amount || 0),
+      baseTaxable + cgstAmt + sgstAmt + igstAmt + working.additional_tax + working.lorry_hire + working.bank_charges + Number(working.details.tcs_amount || 0),
       2
     );
     return {
-      ...next,
+      ...working,
       total_material_value: matVal,
       cgst_rate: cgstRate,
       cgst_amount: cgstAmt,
@@ -1751,10 +2047,73 @@ export function ProformaInvoicePage({ onNavigate }: VeloraPageProps) {
     };
   };
 
+  const applyContractRecord = (r: Record<string, unknown>, explicitContractNo?: string) => {
+    const cust = lookups?.customers.find((c) => c.id === r.customer_id);
+    const qList = (lookups?.qualities?.length ? lookups.qualities : lookups?.products) || [];
+    const qual = qList.find(
+      (q) =>
+        (r.product_id && String(q.id) === String(r.product_id)) ||
+        (r.buyer_quality && String(q.name || '').trim().toLowerCase() === String(r.buyer_quality).trim().toLowerCase())
+    ) as Record<string, unknown> | undefined;
+    const rawSaleType = String(r.contract_type || 'Local');
+    const saleType = rawSaleType === 'Domestic' ? 'Local' : rawSaleType;
+    const qtyUom = String(r.allocation_uom || 'Bales');
+    const isRolls = isRollsUnit(qtyUom);
+    const isBales = isBaleUnit(qtyUom);
+    const packQty = isRolls ? '500' : isBales ? '1000' : '';
+    const netWt = Number(r.cont_weight_mt || r.net_contract_qty_mt || 0);
+    const rateMt = Number(r.rate_per_mt_actual || r.basic_price || r.rate_per_mt || 0);
+    const actualRate = Number(r.actual_rate || (isRolls || isBales ? 0 : r.cont_rate || r.rate_per_mt || 0));
+    setForm((p) => {
+      const next = {
+        ...p,
+        contract_id: String(r.id || ''),
+        our_contract_no: explicitContractNo ?? String(r.document_number || ''),
+        contract_date: String(r.contract_date || ''),
+        allocation_no: String(r.allocation_no || ''),
+        allocation_date: String(r.allocation_date || ''),
+        sale_type: saleType,
+        customer_id: String(r.customer_id || ''),
+        party_name: String(r.customer_name || r.party_name || cust?.name || ''),
+        party_address: String(cust?.address || ''),
+        city: String(cust?.city || ''),
+        state: String(cust?.state || ''),
+        shipping_address: String(cust?.address || ''),
+        broker_id: String(r.broker_id || ''),
+        broker_name: String(r.broker_name || ''),
+        product_id: String(r.product_id || ''),
+        quality_name: String(r.product_name || r.buyer_quality || ''),
+        party_quality_name: String(r.buyer_quality || r.product_name || ''),
+        packing_code: String(r.packing_code || ''),
+        packing_name: String(r.packing_name || (isRolls ? 'Actual' : isBales ? '1000Mtr' : '')),
+        quantity: Number(r.allocation_qty || 0),
+        qty_uom: qtyUom,
+        meters: Number(r.meters || 0),
+        net_weight_mt: netWt,
+        gross_weight_mt: isRolls || isBales ? netWt : roundDecimal(netWt * 1.018, 3),
+        rate: isRolls || isBales ? actualRate : Number(r.rate_per_mt || 0),
+        rate_per_uom: isRolls || isBales ? '100 Metres' : p.rate_per_uom,
+        basic_amount: isRolls || isBales ? rateMt : p.basic_amount,
+        gst_percent: saleType === 'Export' ? 0 : 5,
+        details: {
+          ...p.details,
+          hsn_code: String(qual?.hsn_code || p.details.hsn_code || ''),
+          packing_quantity: packQty || p.details.packing_quantity,
+          packing_uom: isRolls || isBales ? 'Mtr' : p.details.packing_uom,
+        },
+      };
+      return recalcTotals(next, true);
+    });
+    setIsDirty(true);
+  };
+
   const renderDetails = (fields: readonly ProformaDetailField[]) => fields.map((field) => {
     const value = form.details[field.key] ?? '';
     const update = (value: string) => setForm((current) => {
       const next = { ...current, details: { ...current.details, [field.key]: value } };
+      if (field.key === 'packing_quantity' || field.key === 'packing_uom') {
+        return recalcTotals(next, true, 'packing');
+      }
       return ['handling_amount', 'branding_amount', 'other_charge_sign', 'other_charges', 'tcs_amount'].includes(field.key)
         ? recalcTotals(next)
         : next;
@@ -2095,7 +2454,18 @@ export function ProformaInvoicePage({ onNavigate }: VeloraPageProps) {
                 <F11TriggerInput
                   compactTag
                   value={form.our_contract_no}
-                  onChange={(v) => setForm({ ...form, our_contract_no: v })}
+                  onChange={(v) => {
+                    const trimmed = v.trim().toLowerCase();
+                    const match = trimmed
+                      ? lookups?.contracts.find((c) => String(c.document_number || '').trim().toLowerCase() === trimmed)
+                      : undefined;
+                    if (match) {
+                      applyContractRecord(match as Record<string, unknown>, v);
+                    } else {
+                      setIsDirty(true);
+                      setForm((prev) => ({ ...prev, our_contract_no: v }));
+                    }
+                  }}
                   placeholder="Select Contract via F11..."
                   onOpenLookup={() =>
                     setLookupModal({
@@ -2108,33 +2478,7 @@ export function ProformaInvoicePage({ onNavigate }: VeloraPageProps) {
                         { key: 'product_name', label: 'Quality' },
                         { key: 'rate_per_mt', label: 'Rate/MT' },
                       ],
-                      onSelect: (r) => {
-                        const cust = lookups?.customers.find((c) => c.id === r.customer_id);
-                        setForm((p) =>
-                          recalcTotals({
-                            ...p,
-                            contract_id: String(r.id || ''),
-                            our_contract_no: String(r.document_number || ''),
-                            contract_date: String(r.contract_date || ''),
-                            allocation_no: String(r.allocation_no || ''),
-                            allocation_date: String(r.allocation_date || ''),
-                            customer_id: String(r.customer_id || ''),
-                            party_name: String(r.customer_name || cust?.name || ''),
-                            party_address: String(cust?.address || ''),
-                            city: String(cust?.city || ''),
-                            state: String(cust?.state || ''),
-                            shipping_address: String(cust?.address || ''),
-                            broker_id: String(r.broker_id || ''),
-                            broker_name: String(r.broker_name || ''),
-                            product_id: String(r.product_id || ''),
-                            quality_name: String(r.product_name || r.buyer_quality || ''),
-                            party_quality_name: String(r.buyer_quality || r.product_name || ''),
-                            net_weight_mt: Number(r.net_contract_qty_mt || 0),
-                            gross_weight_mt: roundDecimal(Number(r.net_contract_qty_mt || 0) * 1.018, 3),
-                            rate: Number(r.rate_per_mt || 0),
-                          }, true)
-                        );
-                      },
+                      onSelect: (r) => applyContractRecord(r),
                     })
                   }
                 />
@@ -2240,17 +2584,23 @@ export function ProformaInvoicePage({ onNavigate }: VeloraPageProps) {
               <FieldRow label="Quality Name" className="lg:col-span-4">
                 <F11TriggerInput
                   value={form.quality_name}
-                  onChange={(quality_name) => setForm({ ...form, quality_name })}
+                  onChange={(quality_name) => setForm((current) => recalcTotals({ ...current, quality_name }, true, 'quality'))}
                   onOpenLookup={() => setLookupModal({
                     title: 'Jute Quality / Product Master',
                     rows: ((lookups?.qualities?.length ? lookups.qualities : lookups?.products) || []) as Array<Record<string, unknown>>,
                     columns: [{ key: 'code', label: 'Quality ID' }, { key: 'name', label: 'Quality Name' }, { key: 'hsn_code', label: 'HSN Code' }],
-                    onSelect: (r) => setForm((current) => ({
-                      ...current,
-                      product_id: String(r.id),
-                      quality_name: String(r.name),
-                      details: { ...current.details, hsn_code: String(r.hsn_code || '') },
-                    })),
+                    onSelect: (r) => setForm((current) =>
+                      recalcTotals(
+                        {
+                          ...current,
+                          product_id: String(r.id),
+                          quality_name: String(r.name),
+                          details: { ...current.details, hsn_code: String(r.hsn_code || '') },
+                        },
+                        true,
+                        'quality'
+                      )
+                    ),
                   })}
                 />
               </FieldRow>
@@ -2273,7 +2623,7 @@ export function ProformaInvoicePage({ onNavigate }: VeloraPageProps) {
                 <FieldRow label="Packing" className="sm:col-span-2 lg:col-span-4">
                   <F11TriggerInput
                     value={form.packing_name}
-                    onChange={(v) => setForm({ ...form, packing_name: v })}
+                    onChange={(v) => setForm((p) => recalcTotals({ ...p, packing_name: v }, true, 'packing'))}
                     onOpenLookup={() =>
                       setLookupModal({
                         title: 'Packing Master',
@@ -2284,7 +2634,18 @@ export function ProformaInvoicePage({ onNavigate }: VeloraPageProps) {
                           { key: 'uom', label: 'UOM' },
                           { key: 'qty', label: 'Qty / Bale' },
                         ],
-                        onSelect: (r) => setForm({ ...form, packing_code: String(r.code), packing_name: String(r.packing || r.name) }),
+                        onSelect: (r) =>
+                          setForm((p) =>
+                            recalcTotals(
+                              {
+                                ...p,
+                                packing_code: String(r.code),
+                                packing_name: String(r.packing || r.name),
+                              },
+                              true,
+                              'packing'
+                            )
+                          ),
                       })
                     }
                   />
@@ -2309,7 +2670,7 @@ export function ProformaInvoicePage({ onNavigate }: VeloraPageProps) {
                     step="0.001"
                     className={monoInputCls}
                     value={form.net_weight_mt}
-                    onChange={(e) => setForm((p) => recalcTotals({ ...p, net_weight_mt: Number(e.target.value) || 0 }, true))}
+                    onChange={(e) => setForm((p) => recalcTotals({ ...p, net_weight_mt: Number(e.target.value) || 0 }, true, 'net_weight'))}
                   />
                 </FieldRow>
                 <FieldRow label="Gross Weight (in M.Ton)" className="lg:col-span-3">
@@ -2322,8 +2683,24 @@ export function ProformaInvoicePage({ onNavigate }: VeloraPageProps) {
                 </FieldRow>
                 <FieldRow label="Quantity (MYP / UOM)" className="lg:col-span-3">
                   <div className="flex gap-1.5 min-w-0">
-                    <NumericInput className={`${monoInputCls} flex-1 min-w-0`} value={form.quantity} onChange={(e) => setForm({ ...form, quantity: Number(e.target.value) || 0 })} />
-                    <input className={`${inputCls} w-[84px] shrink-0`} value={form.qty_uom} onChange={(e) => setForm({ ...form, qty_uom: e.target.value })} />
+                    <NumericInput
+                      className={`${monoInputCls} flex-1 min-w-0`}
+                      value={form.quantity}
+                      onChange={(e) => setForm((p) => recalcTotals({ ...p, quantity: Number(e.target.value) || 0 }, true, 'qty'))}
+                    />
+                    <select
+                      className={`${inputCls} w-[84px] shrink-0`}
+                      value={form.qty_uom}
+                      onChange={(e) => setForm((p) => recalcTotals({ ...p, qty_uom: e.target.value }, true, 'uom'))}
+                    >
+                      <option value="Bales">Bales</option>
+                      <option value="Rolls">Rolls</option>
+                      <option value="Bags">Bags</option>
+                      <option value="M.Ton">M.Ton</option>
+                      {!['Bales', 'Rolls', 'Bags', 'M.Ton'].includes(form.qty_uom) && form.qty_uom && (
+                        <option value={form.qty_uom}>{form.qty_uom}</option>
+                      )}
+                    </select>
                   </div>
                 </FieldRow>
                 <FieldRow label="Meters" className="lg:col-span-3">
@@ -2333,10 +2710,10 @@ export function ProformaInvoicePage({ onNavigate }: VeloraPageProps) {
                 <FieldRow label="Rate" className="lg:col-span-4">
                   <div className="flex gap-1.5 items-center min-w-0">
                     <NumericInput
-                      step="0.01"
+                      step="0.001"
                       className={`${monoInputCls} flex-1 min-w-0`}
                       value={form.rate}
-                      onChange={(e) => setForm((p) => recalcTotals({ ...p, rate: Number(e.target.value) || 0 }, true))}
+                      onChange={(e) => setForm((p) => recalcTotals({ ...p, rate: Number(e.target.value) || 0 }, true, 'rate'))}
                     />
                     <span className="text-xs text-[var(--velora-ink-muted)] shrink-0">/</span>
                     <input className={`${inputCls} w-[88px] shrink-0`} value={form.rate_per_uom} onChange={(e) => setForm({ ...form, rate_per_uom: e.target.value })} />
@@ -2358,8 +2735,15 @@ export function ProformaInvoicePage({ onNavigate }: VeloraPageProps) {
                   </select>
                 </FieldRow>
 
-                <FieldRow label="Basic" className="lg:col-span-2">
-                  <NumericInput step="0.01" className={monoInputCls} value={form.basic_amount} onChange={(e) => setForm((p) => recalcTotals({ ...p, basic_amount: Number(e.target.value) || 0 }))} />
+                <FieldRow label={isRollsUnit(form.qty_uom) || isBaleUnit(form.qty_uom) ? 'Basic (Rate / MT)' : 'Basic'} className="lg:col-span-2">
+                  <NumericInput
+                    step="0.01"
+                    className={monoInputCls}
+                    value={form.basic_amount}
+                    onChange={(e) =>
+                      setForm((p) => recalcTotals({ ...p, basic_amount: Number(e.target.value) || 0 }, isBaleUnit(p.qty_uom), 'basic'))
+                    }
+                  />
                 </FieldRow>
                 <FieldRow label="Cess" className="lg:col-span-2">
                   <NumericInput step="0.01" className={monoInputCls} value={form.cess_amount} onChange={(e) => setForm((p) => recalcTotals({ ...p, cess_amount: Number(e.target.value) || 0 }))} />

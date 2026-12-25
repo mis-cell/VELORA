@@ -62,8 +62,6 @@ export function ExecutiveDashboard({ onNavigate }: { onNavigate: (route: string)
     trends: true,
     channels: true,
     receivables: true,
-    customers: true,
-    brokers: true,
     products: true,
   });
 
@@ -395,99 +393,6 @@ export function ExecutiveDashboard({ onNavigate }: { onNavigate: (route: string)
                       <td className="py-1.5 text-right font-mono tabular-nums">{formatQuantity(p.qty_mt)}</td>
                       <td className="py-1.5 text-right font-mono tabular-nums font-semibold text-[var(--velora-ink)]">
                         {formatINR(p.sales_inr, numberMode)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </ERPFormSection>
-        )}
-      </div>
-
-      {/* Customer & Broker Rankings */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
-        {widgets.customers && (
-          <ERPFormSection
-            stepNumber={5}
-            title="Top Customer Accounts"
-            tone="coral"
-            rightSlot={
-              <button
-                type="button"
-                onClick={() => onNavigate('/master/customers')}
-                className="text-xs font-semibold text-[var(--velora-coral)] hover:underline"
-              >
-                All Customers
-              </button>
-            }
-          >
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs">
-                <thead>
-                  <tr className="border-b border-[var(--velora-border-strong)] text-[11px] uppercase text-[var(--velora-ink-secondary)]">
-                    <th className="py-1.5 text-left font-bold">Customer</th>
-                    <th className="py-1.5 text-left font-bold">Channel</th>
-                    <th className="py-1.5 text-right font-bold">Billed</th>
-                    <th className="py-1.5 text-right font-bold">Outstanding</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--velora-border)]/60">
-                  {data.customerPerformance.map((c) => (
-                    <tr key={c.id}>
-                      <td className="py-1.5 pr-2 font-medium text-[var(--velora-ink)]">{c.name}</td>
-                      <td className="py-1.5 pr-2 text-[var(--velora-ink-muted)]">{c.segment}</td>
-                      <td className="py-1.5 text-right font-mono tabular-nums font-semibold text-[var(--velora-ink)]">
-                        {formatINR(c.sales_inr, numberMode)}
-                      </td>
-                      <td
-                        className={`py-1.5 text-right font-mono tabular-nums ${
-                          c.outstanding_inr > 0 ? 'text-[var(--velora-ocean)] font-semibold' : 'text-[var(--velora-ink-muted)]'
-                        }`}
-                      >
-                        {formatINR(c.outstanding_inr, numberMode)}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </ERPFormSection>
-        )}
-
-        {widgets.brokers && (
-          <ERPFormSection
-            stepNumber={6}
-            title="Broker Contract Performance"
-            tone="ocean"
-            rightSlot={
-              <button
-                type="button"
-                onClick={() => onNavigate('/brokerage/settlements')}
-                className="text-xs font-semibold text-[var(--velora-ocean)] hover:underline"
-              >
-                Brokerage Ledger
-              </button>
-            }
-          >
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs">
-                <thead>
-                  <tr className="border-b border-[var(--velora-border-strong)] text-[11px] uppercase text-[var(--velora-ink-secondary)]">
-                    <th className="py-1.5 text-left font-bold">Broker Firm</th>
-                    <th className="py-1.5 text-right font-bold">Booked MT</th>
-                    <th className="py-1.5 text-right font-bold">Delivered MT</th>
-                    <th className="py-1.5 text-right font-bold">Contract Value</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[var(--velora-border)]/60">
-                  {data.brokerPerformance.map((b) => (
-                    <tr key={b.id}>
-                      <td className="py-1.5 pr-2 font-medium text-[var(--velora-ink)]">{b.name}</td>
-                      <td className="py-1.5 text-right font-mono tabular-nums">{formatQuantity(b.contracted_qty_mt)}</td>
-                      <td className="py-1.5 text-right font-mono tabular-nums text-[var(--velora-coral)]">{formatQuantity(b.delivered_qty_mt)}</td>
-                      <td className="py-1.5 text-right font-mono tabular-nums font-semibold text-[var(--velora-ink)]">
-                        {formatINR(b.contract_value_inr, numberMode)}
                       </td>
                     </tr>
                   ))}
