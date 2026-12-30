@@ -755,6 +755,7 @@ export function SalesAllocationPage({ onNavigate }: VeloraPageProps) {
                       <option value="Rolls">Rolls</option>
                       <option value="Bags">Bags</option>
                       <option value="M.Ton">M.Ton</option>
+                      <option value="Pieces">Pieces</option>
                     </select>
                   </div>
                 </FieldRow>
@@ -776,6 +777,7 @@ export function SalesAllocationPage({ onNavigate }: VeloraPageProps) {
                       <option value="Kgs">Kgs</option>
                       <option value="Metres">Metres</option>
                       <option value="Meters">Meters</option>
+                      <option value="Pieces">Pieces</option>
                     </select>
                   </div>
                 </FieldRow>
@@ -2698,6 +2700,7 @@ export function ProformaInvoicePage({ onNavigate }: VeloraPageProps) {
                       <option value="Rolls">Rolls</option>
                       <option value="Bags">Bags</option>
                       <option value="M.Ton">M.Ton</option>
+                      <option value="Pieces">Pieces</option>
                       {!['Bales', 'Rolls', 'Bags', 'M.Ton'].includes(form.qty_uom) && form.qty_uom && (
                         <option value={form.qty_uom}>{form.qty_uom}</option>
                       )}
