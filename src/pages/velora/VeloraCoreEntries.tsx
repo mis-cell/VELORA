@@ -683,6 +683,7 @@ export function SalesAllocationPage({ onNavigate }: VeloraPageProps) {
                               packing_code: String(r.code),
                               packing_name: String(r.packing || r.name),
                               mill_packing: String(r.packing || r.name),
+                              mill_advice: String(r.packing || r.name),
                             },
                             { editedField: 'packing' }
                           )
