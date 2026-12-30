@@ -789,6 +789,7 @@ export function SalesAllocationPage({ onNavigate }: VeloraPageProps) {
                       <option value="Bags">Bags</option>
                       <option value="M.Ton">M.Ton</option>
                       <option value="Pieces">Pieces</option>
+                      <option value="Truss">Truss</option>
                     </select>
                   </div>
                 </FieldRow>
@@ -811,6 +812,7 @@ export function SalesAllocationPage({ onNavigate }: VeloraPageProps) {
                       <option value="Metres">Metres</option>
                       <option value="Meters">Meters</option>
                       <option value="Pieces">Pieces</option>
+                      <option value="Truss">Truss</option>
                     </select>
                   </div>
                 </FieldRow>
@@ -850,6 +852,7 @@ export function SalesAllocationPage({ onNavigate }: VeloraPageProps) {
                     <option value="Per 100">Per 100</option>
                     <option value="Bale">Bale</option>
                     <option value="Pieces">Pieces</option>
+                    <option value="Truss">Truss</option>
                   </select>
                 </FieldRow>
 
@@ -880,6 +883,7 @@ export function SalesAllocationPage({ onNavigate }: VeloraPageProps) {
                     <option value="M.Ton">M.Ton</option>
                     <option value="Per Bale">Per Bale</option>
                     <option value="Pieces">Pieces</option>
+                    <option value="Truss">Truss</option>
                   </select>
                 </FieldRow>
 
@@ -2736,6 +2740,7 @@ export function ProformaInvoicePage({ onNavigate }: VeloraPageProps) {
                       <option value="Bags">Bags</option>
                       <option value="M.Ton">M.Ton</option>
                       <option value="Pieces">Pieces</option>
+                      <option value="Truss">Truss</option>
                       {!['Bales', 'Rolls', 'Bags', 'M.Ton'].includes(form.qty_uom) && form.qty_uom && (
                         <option value={form.qty_uom}>{form.qty_uom}</option>
                       )}
