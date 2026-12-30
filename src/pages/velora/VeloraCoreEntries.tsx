@@ -208,20 +208,36 @@ export function SalesAllocationPage({ onNavigate }: VeloraPageProps) {
 
   const recalcIfAuto = (
     next: typeof form,
-    opts?: { uomChanged?: boolean; editedField?: 'basic' | 'rate' | 'actual' | 'qty' | 'quality' | 'packing' }
+    opts?: {
+      uomChanged?: boolean;
+      editedField?: 'basic' | 'rate' | 'actual' | 'qty' | 'quality' | 'packing';
+    }
   ) => {
     if (next.manual_entry) return next;
+
+    // Disable automatic calculation for Actual packing
+    if (next.packing_name?.trim() === 'Actual') return next;
+
     const isRolls = isRollsUnit(next.quantity_uom);
     const isBales = isBaleUnit(next.quantity_uom);
+
     if (isRolls || isBales) {
       const defaultPacking = isRolls ? 'Actual' : '1000Mtr';
+
       const shouldResetPacking =
-        !next.packing_not_decided && (opts?.uomChanged || !next.packing_name.trim());
+        !next.packing_not_decided &&
+        (opts?.uomChanged || !next.packing_name.trim());
+
       const packingName = shouldResetPacking ? defaultPacking : next.packing_name;
       const millPacking = shouldResetPacking ? defaultPacking : next.mill_packing;
+
       const gmsPerMtr = resolveAllocGmsPerMtr(next);
+
       const effectiveRatePerMt =
-        opts?.editedField === 'basic' ? next.basic_price : next.rate_per_mt || next.basic_price;
+        opts?.editedField === 'basic'
+          ? next.basic_price
+          : next.rate_per_mt || next.basic_price;
+
       const pricing = computeRollsBalesPricing({
         quantity: next.quantity,
         uom: next.quantity_uom,
@@ -231,6 +247,7 @@ export function SalesAllocationPage({ onNavigate }: VeloraPageProps) {
         ratePerMt: effectiveRatePerMt,
         actualPriceDecimals: 2,
       });
+
       if (pricing) {
         return {
           ...next,
@@ -249,13 +266,29 @@ export function SalesAllocationPage({ onNavigate }: VeloraPageProps) {
         };
       }
     }
+
     const pkgKg =
-      lookups?.packaging_types.find((p) => p.code === next.packing_code || p.id === next.packing_id)?.standard_bale_weight_kg ||
+      lookups?.packaging_types.find(
+        (p) => p.code === next.packing_code || p.id === next.packing_id
+      )?.standard_bale_weight_kg ||
       lookups?.products.find((p) => p.id === next.product_id)?.kg_per_secondary_unit ||
       290;
-    const wtMt = next.quantity_uom === 'M.Ton' ? next.quantity : roundDecimal((next.quantity * pkgKg) / 1000, 3);
-    const rateMt = next.basic_price_uom === 'M.Ton' ? next.basic_price : roundDecimal(next.basic_price * 20, 2);
-    const actPrice = next.per_100_uom === 'Per 100' ? roundDecimal(rateMt / 20, 2) : rateMt;
+
+    const wtMt =
+      next.quantity_uom === 'M.Ton'
+        ? next.quantity
+        : roundDecimal((next.quantity * pkgKg) / 1000, 3);
+
+    const rateMt =
+      next.basic_price_uom === 'M.Ton'
+        ? next.basic_price
+        : roundDecimal(next.basic_price * 20, 2);
+
+    const actPrice =
+      next.per_100_uom === 'Per 100'
+        ? roundDecimal(rateMt / 20, 2)
+        : rateMt;
+
     return {
       ...next,
       weight_mt: wtMt,
