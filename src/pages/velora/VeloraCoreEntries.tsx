@@ -645,6 +645,7 @@ export function SalesAllocationPage({ onNavigate }: VeloraPageProps) {
                               product_id: String(r.id),
                               buyer_quality: String(r.name),
                               buyer_description: String(r.name),
+                              mill_advice : String(r.name),
                               basic_price: !isRolls && stdRate > 0 ? stdRate : prev.basic_price,
                               rate_per_mt: !isRolls && stdRate > 0 && prev.rate_per_mt === 0 ? stdRate : prev.rate_per_mt,
                             },
@@ -683,7 +684,6 @@ export function SalesAllocationPage({ onNavigate }: VeloraPageProps) {
                               packing_code: String(r.code),
                               packing_name: String(r.packing || r.name),
                               mill_packing: String(r.packing || r.name),
-                              mill_advice: String(r.packing || r.name),
                             },
                             { editedField: 'packing' }
                           )
