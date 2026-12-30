@@ -849,6 +849,7 @@ export function SalesAllocationPage({ onNavigate }: VeloraPageProps) {
                     <option value="M.Ton">M.Ton</option>
                     <option value="Per 100">Per 100</option>
                     <option value="Bale">Bale</option>
+                    <option value="Pieces">Pieces</option>
                   </select>
                 </FieldRow>
 
@@ -878,6 +879,7 @@ export function SalesAllocationPage({ onNavigate }: VeloraPageProps) {
                     <option value="Metres">Metres</option>
                     <option value="M.Ton">M.Ton</option>
                     <option value="Per Bale">Per Bale</option>
+                    <option value="Pieces">Pieces</option>
                   </select>
                 </FieldRow>
 
