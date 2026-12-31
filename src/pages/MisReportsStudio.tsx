@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   BarChart3,
   Bookmark,
+  BookOpen,
   Building2,
   CheckCircle2,
   ChevronRight,
@@ -13,7 +14,10 @@ import {
   FolderOpen,
   Globe2,
   Handshake,
+  HelpCircle,
   Layers,
+  LayoutGrid,
+  List,
   Package,
   Receipt,
   RefreshCw,
@@ -31,6 +35,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { apiGet, apiPost } from '../lib/api';
 import { EnterpriseTable, type TableColumnDef } from '../components/EnterpriseTable';
+import { ReportManualModal } from '../components/ReportManualModal';
 import { formatDateIN, formatINR, formatQuantity, roundDecimal } from '../shared/formatters';
 
 interface MisReportMeta {
@@ -88,6 +93,7 @@ interface BrokerPerfRow {
 interface FriendlyCategoryMeta {
   title: string;
   hint: string;
+  fullGuide: string;
   icon: React.ComponentType<{ className?: string }>;
   accent: string;
   bgTint: string;
@@ -97,6 +103,7 @@ const FRIENDLY_CATEGORIES: Record<string, FriendlyCategoryMeta> = {
   'Sales Periodicals & Channel': {
     title: 'Sales Reports',
     hint: 'Daily, monthly, local, export & government sales',
+    fullGuide: 'Daily, monthly, quarterly & yearly sales; Local, Export & Govt sales; state-wise sales; Rolls vs Bales breakdown; daily CEO summary',
     icon: TrendingUp,
     accent: 'text-rose-600 dark:text-rose-400',
     bgTint: 'bg-rose-50 dark:bg-rose-950/40 border-rose-200 dark:border-rose-900',
@@ -104,6 +111,7 @@ const FRIENDLY_CATEGORIES: Record<string, FriendlyCategoryMeta> = {
   'Allocations, Contracts & Orders': {
     title: 'Orders & Contracts',
     hint: 'Allocations, contracts, proforma & lorry pass',
+    fullGuide: 'Allocations, pending HO auth, Sales Contracts, pending/overdue/expiring contracts, amendments, Proforma/Lorry Pass, full Allocation → Contract → Proforma → Invoice link, rate differences & cost sheets',
     icon: ClipboardList,
     accent: 'text-blue-600 dark:text-blue-400',
     bgTint: 'bg-blue-50 dark:bg-blue-950/40 border-blue-200 dark:border-blue-900',
@@ -111,6 +119,7 @@ const FRIENDLY_CATEGORIES: Record<string, FriendlyCategoryMeta> = {
   'Govt PCSO, PDLSC & Exports': {
     title: 'Govt Orders & Exports',
     hint: 'PCSO orders, PDLSC loading & export shipments',
+    fullGuide: 'PCSO orders, agency & colour-code summary, 2026 PDLSC supervision, Export shipments/LC & LUT/ARN register',
     icon: Globe2,
     accent: 'text-teal-600 dark:text-teal-400',
     bgTint: 'bg-teal-50 dark:bg-teal-950/40 border-teal-200 dark:border-teal-900',
@@ -118,6 +127,7 @@ const FRIENDLY_CATEGORIES: Record<string, FriendlyCategoryMeta> = {
   'Customer & Broker MIS': {
     title: 'Customers & Brokers',
     hint: 'Party sales, dues, credit limits & commissions',
+    fullGuide: 'Customer sales, pending dues, ledger, credit limits, inactive customers, TCS 50L tracker, NAFED sales, broker sales, pending broker orders, commissions & rules',
     icon: Users,
     accent: 'text-indigo-600 dark:text-indigo-400',
     bgTint: 'bg-indigo-50 dark:bg-indigo-950/40 border-indigo-200 dark:border-indigo-900',
@@ -125,6 +135,7 @@ const FRIENDLY_CATEGORIES: Record<string, FriendlyCategoryMeta> = {
   'Product, Rate & Mill MIS': {
     title: 'Products & Rates',
     hint: 'Item sales, jute grades, rates & discounts',
+    fullGuide: 'Product & grade sales, mill sales, market rate history, competitor prices, discounts, HSN/specs & standard rate comparison',
     icon: Package,
     accent: 'text-amber-600 dark:text-amber-400',
     bgTint: 'bg-amber-50 dark:bg-amber-950/40 border-amber-200 dark:border-amber-900',
@@ -132,6 +143,7 @@ const FRIENDLY_CATEGORIES: Record<string, FriendlyCategoryMeta> = {
   'Production, Pack Stock & Bales': {
     title: 'Stock & Bales',
     hint: 'Daily packing, bale register, godowns & capacity',
+    fullGuide: 'Production vs sales, batch stock, daily pack stock, bale register, godown capacity, stock locking, machine capacity & raw jute MRP',
     icon: Layers,
     accent: 'text-cyan-600 dark:text-cyan-400',
     bgTint: 'bg-cyan-50 dark:bg-cyan-950/40 border-cyan-200 dark:border-cyan-900',
@@ -139,6 +151,7 @@ const FRIENDLY_CATEGORIES: Record<string, FriendlyCategoryMeta> = {
   'Dispatch, Gate & Logistics': {
     title: 'Dispatch & Delivery',
     hint: 'Dispatches, trucks, gate passes, DO & freight',
+    fullGuide: 'Daily dispatch, transporters, weighbridge, freight comparison, Delivery Orders (DO), schedules, gate passes, IW entries, IW freight GST & pending POD',
     icon: Truck,
     accent: 'text-orange-600 dark:text-orange-400',
     bgTint: 'bg-orange-50 dark:bg-orange-950/40 border-orange-200 dark:border-orange-900',
@@ -146,6 +159,7 @@ const FRIENDLY_CATEGORIES: Record<string, FriendlyCategoryMeta> = {
   'Quality, Claims & Returns': {
     title: 'Quality & Returns',
     hint: 'Inspections, lab tests, claims & returns',
+    fullGuide: 'Inspections, rejections, weight shortage, sales returns, lab moisture/COA tests, quality claims & customer complaints',
     icon: ShieldCheck,
     accent: 'text-emerald-600 dark:text-emerald-400',
     bgTint: 'bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-900',
@@ -153,6 +167,7 @@ const FRIENDLY_CATEGORIES: Record<string, FriendlyCategoryMeta> = {
   'Billing, GST & Statutory': {
     title: 'Bills & GST',
     hint: 'Tax invoices, GST register, HSN, IRN & E-Way',
+    fullGuide: 'Full invoice register, GSTR-1 GST register, IRN/E-Way status, credit/debit notes, HSN summary (Table 12), GSTR-7 JC TDS, missing GST data check, cancelled/deleted bills & misc charges',
     icon: Receipt,
     accent: 'text-purple-600 dark:text-purple-400',
     bgTint: 'bg-purple-50 dark:bg-purple-950/40 border-purple-200 dark:border-purple-900',
@@ -160,6 +175,7 @@ const FRIENDLY_CATEGORIES: Record<string, FriendlyCategoryMeta> = {
   'Finance, AR & Collections': {
     title: 'Payments & Dues',
     hint: 'Money received, pending bills & overdue alerts',
+    fullGuide: 'Payment collections, receivable ageing (0–30 / 31–60 / 61–90 / 90+ days), advance payments, payment mode summary, sales vs collection gap & overdue follow-up list',
     icon: Wallet,
     accent: 'text-green-600 dark:text-green-400',
     bgTint: 'bg-green-50 dark:bg-green-950/40 border-green-200 dark:border-green-900',
@@ -167,6 +183,7 @@ const FRIENDLY_CATEGORIES: Record<string, FriendlyCategoryMeta> = {
   'CRM Pipeline & Tenders': {
     title: 'Enquiries & Tenders',
     hint: 'Leads, quotations, price talks & tenders',
+    fullGuide: 'Tenders, leads, opportunities, enquiries, quotations, price talks & sample dispatch',
     icon: Handshake,
     accent: 'text-sky-600 dark:text-sky-400',
     bgTint: 'bg-sky-50 dark:bg-sky-950/40 border-sky-200 dark:border-sky-900',
@@ -174,6 +191,7 @@ const FRIENDLY_CATEGORIES: Record<string, FriendlyCategoryMeta> = {
   'Targets, Forecasts & Governance': {
     title: 'Targets & Checks',
     hint: 'Targets, budgets, forecasts & pending approvals',
+    fullGuide: 'Targets vs actual, budgets vs actual, 3-month sales/demand/collection forecasts, unified alerts, corporate summary, pending HO approvals, incomplete KYC/GSTIN check & user activity log',
     icon: Target,
     accent: 'text-slate-600 dark:text-slate-400',
     bgTint: 'bg-slate-100 dark:bg-slate-900 border-slate-200 dark:border-slate-700',
@@ -181,13 +199,15 @@ const FRIENDLY_CATEGORIES: Record<string, FriendlyCategoryMeta> = {
 };
 
 const MOST_USED_REPORTS: Array<{ code: string; title: string; hint: string; icon: React.ComponentType<{ className?: string }> }> = [
-  { code: 'R171', title: 'Daily Sales', hint: 'Today & recent bills', icon: TrendingUp },
+  { code: 'R171', title: 'Daily Sales', hint: "Today's & recent bills", icon: TrendingUp },
   { code: 'R207', title: 'Pending Bills (Dues)', hint: 'Who needs to pay', icon: Wallet },
   { code: 'R176', title: 'Pending Contracts', hint: 'Orders yet to supply', icon: ClipboardList },
   { code: 'R231', title: 'Govt PCSO Orders', hint: 'Bales, bags & status', icon: Building2 },
-  { code: 'R204', title: 'GST Sales Register', hint: 'For GST filing', icon: Receipt },
+  { code: 'R204', title: 'GST Sales Register', hint: 'Ready for GST filing', icon: Receipt },
   { code: 'R195', title: 'Daily Dispatch', hint: 'Trucks & loaded bales', icon: Truck },
 ];
+
+const QUICK_SEARCH_WORDS = ['sales', 'bills', 'gst', 'pcso', 'stock', 'bale', 'broker', 'overdue'];
 
 const FAV_KEY = 'velora_report_favorites_v1';
 
@@ -220,6 +240,7 @@ function getFriendlyCategory(cat: string): FriendlyCategoryMeta {
     FRIENDLY_CATEGORIES[cat] || {
       title: cat,
       hint: 'View and download reports in this group',
+      fullGuide: 'View and download reports in this group',
       icon: FolderOpen,
       accent: 'text-[var(--velora-ocean)]',
       bgTint: 'bg-[var(--velora-surface-tint)] border-[var(--velora-border)]',
@@ -234,10 +255,12 @@ export function MisReportsStudio({ onNavigate }: { onNavigate?: (route: string) 
   const [customerPerformance, setCustomerPerformance] = useState<CustomerPerfRow[]>([]);
   const [brokerPerformance, setBrokerPerformance] = useState<BrokerPerfRow[]>([]);
 
-  // Simple two-step navigation: null = Browse Home, string = Open Report View
+  // Two-step navigation: null = Reports Home, string = Open Report
   const [activeReportCode, setActiveReportCode] = useState<string | null>(null);
   const [selectedFolder, setSelectedFolder] = useState<string | null>(null);
+  const [folderLayout, setFolderLayout] = useState<'table' | 'cards'>('table');
   const [searchText, setSearchText] = useState('');
+  const [manualOpen, setManualOpen] = useState(false);
 
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
@@ -349,6 +372,17 @@ export function MisReportsStudio({ onNavigate }: { onNavigate?: (route: string) 
     }));
   }, [catalog]);
 
+  const manualFolderRows = useMemo(
+    () =>
+      groupedFolders.map(({ category, meta, reports }) => ({
+        category,
+        title: meta.title,
+        count: reports.length,
+        hint: meta.fullGuide,
+      })),
+    [groupedFolders]
+  );
+
   const searchResults = useMemo(() => {
     const q = searchText.trim().toLowerCase();
     if (!q) return [];
@@ -359,7 +393,7 @@ export function MisReportsStudio({ onNavigate }: { onNavigate?: (route: string) 
         r.description.toLowerCase().includes(q) ||
         r.code.toLowerCase().includes(q) ||
         friendly.title.toLowerCase().includes(q) ||
-        friendly.hint.toLowerCase().includes(q)
+        friendly.fullGuide.toLowerCase().includes(q)
       );
     });
   }, [catalog, searchText]);
@@ -460,17 +494,17 @@ export function MisReportsStudio({ onNavigate }: { onNavigate?: (route: string) 
   const tooltipText = theme === 'dark' ? '#F8FAFC' : '#0F172A';
 
   // ------------------------------------------------------------------
-  // VIEW 2: OPEN REPORT (SIMPLE, CLEAN, FULL-WIDTH)
+  // VIEW 2: OPEN REPORT (MATCHES MANUAL SECTION 3 & 4)
   // ------------------------------------------------------------------
   if (activeReportCode) {
     const isFav = favorites.includes(activeReportCode);
     const friendlyCat = activeMeta ? getFriendlyCategory(activeMeta.category) : null;
 
     return (
-      <div className="space-y-4">
+      <div className="space-y-3">
         {/* Top Back Bar & Title */}
         <div className="flex flex-wrap items-start justify-between gap-3 bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-xl p-4 shadow-2xs">
-          <div className="min-w-0 space-y-1.5">
+          <div className="min-w-0 space-y-1">
             <button
               type="button"
               onClick={() => setActiveReportCode(null)}
@@ -490,7 +524,7 @@ export function MisReportsStudio({ onNavigate }: { onNavigate?: (route: string) 
               )}
             </div>
             {activeMeta?.description && (
-              <p className="text-sm text-[var(--velora-ink-muted)] max-w-3xl">
+              <p className="text-xs text-[var(--velora-ink-muted)] max-w-3xl">
                 {activeMeta.description}
               </p>
             )}
@@ -499,16 +533,24 @@ export function MisReportsStudio({ onNavigate }: { onNavigate?: (route: string) 
           <div className="flex flex-wrap items-center gap-2 no-print">
             <button
               type="button"
+              onClick={() => setManualOpen(true)}
+              className="velora-btn-outline h-8 text-xs"
+            >
+              <HelpCircle className="w-3.5 h-3.5 text-[var(--velora-ocean)]" />
+              <span>Guide</span>
+            </button>
+            <button
+              type="button"
               onClick={() => toggleFavorite(activeReportCode)}
-              className="velora-btn-outline h-9 text-xs"
+              className="velora-btn-outline h-8 text-xs"
             >
               <Star className={`w-3.5 h-3.5 ${isFav ? 'fill-amber-500 text-amber-500' : ''}`} />
-              <span>{isFav ? 'Saved in Favorites' : 'Add to Favorites'}</span>
+              <span>{isFav ? 'Saved' : 'Favorite'}</span>
             </button>
             <button
               type="button"
               onClick={() => setSaveOpen(true)}
-              className="velora-btn-outline h-9 text-xs"
+              className="velora-btn-outline h-8 text-xs"
             >
               <Bookmark className="w-3.5 h-3.5 text-[var(--velora-coral)]" />
               <span>Save View</span>
@@ -517,7 +559,7 @@ export function MisReportsStudio({ onNavigate }: { onNavigate?: (route: string) 
               type="button"
               onClick={() => void runReport(activeReportCode)}
               disabled={loading}
-              className="velora-btn-primary h-9 text-xs"
+              className="velora-btn-primary h-8 text-xs"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
               <span>Refresh</span>
@@ -526,9 +568,9 @@ export function MisReportsStudio({ onNavigate }: { onNavigate?: (route: string) 
         </div>
 
         {/* Simple Date Filter & View Switch */}
-        <div className="bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-xl p-3.5 flex flex-wrap items-center justify-between gap-3 no-print">
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs font-semibold text-[var(--velora-ink-secondary)] mr-1">
+        <div className="bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-xl p-3 flex flex-wrap items-center justify-between gap-3 no-print">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-xs font-bold text-[var(--velora-ink-secondary)] mr-1">
               Show dates:
             </span>
             {(
@@ -543,7 +585,7 @@ export function MisReportsStudio({ onNavigate }: { onNavigate?: (route: string) 
                 key={key}
                 type="button"
                 onClick={() => applyPreset(key)}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${
+                className={`px-2.5 py-1 rounded-md text-xs font-semibold border transition-colors ${
                   activePreset === key
                     ? 'bg-[#E6324B] text-white border-[#E6324B]'
                     : 'bg-[var(--velora-surface)] text-[var(--velora-ink)] border-[var(--velora-border)] hover:border-[var(--velora-coral)]'
@@ -562,7 +604,7 @@ export function MisReportsStudio({ onNavigate }: { onNavigate?: (route: string) 
                   setStartDate(e.target.value);
                   setActivePreset('custom');
                 }}
-                className="velora-mono-input h-8 text-xs w-36"
+                className="velora-mono-input h-8 text-xs w-32"
               />
               <span className="text-xs text-[var(--velora-ink-muted)]">to</span>
               <input
@@ -573,7 +615,7 @@ export function MisReportsStudio({ onNavigate }: { onNavigate?: (route: string) 
                   setEndDate(e.target.value);
                   setActivePreset('custom');
                 }}
-                className="velora-mono-input h-8 text-xs w-36"
+                className="velora-mono-input h-8 text-xs w-32"
               />
               {activePreset === 'custom' && (
                 <button
@@ -587,7 +629,7 @@ export function MisReportsStudio({ onNavigate }: { onNavigate?: (route: string) 
             </div>
           </div>
 
-          <div className="flex items-center gap-1 p-1 rounded-lg bg-[var(--velora-surface-tint)] border border-[var(--velora-border)]">
+          <div className="flex items-center gap-1 p-0.5 rounded-lg bg-[var(--velora-surface-tint)] border border-[var(--velora-border)]">
             <button
               type="button"
               onClick={() => setViewMode('list')}
@@ -640,16 +682,16 @@ export function MisReportsStudio({ onNavigate }: { onNavigate?: (route: string) 
 
         {/* Quick Totals Row */}
         {result && summaryTotals.length > 0 && (
-          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
+          <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
             {summaryTotals.map((t) => (
               <div
                 key={t.key}
-                className="rounded-xl border border-[var(--velora-border)] bg-[var(--velora-surface)] px-4 py-3 shadow-2xs"
+                className="rounded-xl border border-[var(--velora-border)] bg-[var(--velora-surface)] px-3.5 py-2.5 shadow-2xs"
               >
-                <div className="text-xs font-medium text-[var(--velora-ink-muted)] truncate">
+                <div className="text-[11px] font-medium text-[var(--velora-ink-muted)] truncate">
                   Total {t.label}
                 </div>
-                <div className="mt-1 text-lg font-bold font-mono tabular-nums text-[var(--velora-ink)] truncate">
+                <div className="mt-0.5 text-base font-bold font-mono tabular-nums text-[var(--velora-ink)] truncate">
                   {t.value}
                 </div>
               </div>
@@ -657,7 +699,7 @@ export function MisReportsStudio({ onNavigate }: { onNavigate?: (route: string) 
           </div>
         )}
 
-        {/* Empty State Hint */}
+        {/* Empty State Hint (matches Manual Section 6) */}
         {!loading && result && result.rows.length === 0 && (
           <div className="rounded-xl border border-dashed border-[var(--velora-border-strong)] bg-[var(--velora-surface)] px-6 py-10 text-center">
             <CheckCircle2 className="w-8 h-8 text-[var(--velora-ink-muted)] mx-auto mb-2 opacity-60" />
@@ -666,8 +708,8 @@ export function MisReportsStudio({ onNavigate }: { onNavigate?: (route: string) 
             </div>
             <p className="text-xs text-[var(--velora-ink-muted)] mt-1">
               {startDate || endDate
-                ? 'Try clicking "All Time" above to check older or newer dates.'
-                : 'Once entries are saved in this module, they will appear here automatically.'}
+                ? 'Click "All Time" in the date bar above. If still empty, no entries exist yet.'
+                : 'No entries have been saved in this module yet. Once saved, click Refresh.'}
             </p>
             {(startDate || endDate) && (
               <button
@@ -681,7 +723,7 @@ export function MisReportsStudio({ onNavigate }: { onNavigate?: (route: string) 
           </div>
         )}
 
-        {/* LIST VIEW (with built-in Search, Excel, PDF, CSV, Print) */}
+        {/* LIST VIEW */}
         {viewMode === 'list' && result && result.rows.length > 0 && (
           <EnterpriseTable
             title={result.meta.name}
@@ -693,7 +735,7 @@ export function MisReportsStudio({ onNavigate }: { onNavigate?: (route: string) 
           />
         )}
 
-        {/* Loading State when switching reports */}
+        {/* Loading State */}
         {loading && !result && (
           <div className="rounded-xl border border-[var(--velora-border)] bg-[var(--velora-surface)] px-6 py-14 text-center text-sm text-[var(--velora-ink-muted)]">
             <RefreshCw className="w-5 h-5 animate-spin mx-auto mb-2 text-[var(--velora-coral)]" />
@@ -701,16 +743,19 @@ export function MisReportsStudio({ onNavigate }: { onNavigate?: (route: string) 
           </div>
         )}
 
-        {/* SUMMARY VIEW (plain-English grouping) */}
+        {/* SUMMARY VIEW */}
         {viewMode === 'summary' && result && result.rows.length > 0 && (
-          <div className="rounded-xl border border-[var(--velora-border)] bg-[var(--velora-surface)] p-4 space-y-4">
+          <div className="rounded-xl border border-[var(--velora-border)] bg-[var(--velora-surface)] p-4 space-y-3">
+            <p className="text-xs text-[var(--velora-ink-muted)]">
+              Pick a column in <b>Group rows by</b> and <b>Add up totals of</b> to see combined totals.
+            </p>
             <div className="flex flex-wrap items-end gap-3">
               <div className="min-w-[200px]">
                 <label className="velora-label">Group rows by</label>
                 <select
                   value={groupByKey}
                   onChange={(e) => setGroupByKey(e.target.value)}
-                  className="velora-input h-9 text-xs"
+                  className="velora-input h-8 text-xs"
                 >
                   {result.columns.map((c) => (
                     <option key={c.key} value={c.key}>
@@ -724,7 +769,7 @@ export function MisReportsStudio({ onNavigate }: { onNavigate?: (route: string) 
                 <select
                   value={totalOfKey}
                   onChange={(e) => setTotalOfKey(e.target.value)}
-                  className="velora-input h-9 text-xs"
+                  className="velora-input h-8 text-xs"
                 >
                   {result.columns
                     .filter((c) => c.type === 'currency' || c.type === 'number' || c.type === 'percent')
@@ -738,14 +783,14 @@ export function MisReportsStudio({ onNavigate }: { onNavigate?: (route: string) 
             </div>
 
             {summaryRows.length === 0 ? (
-              <p className="text-sm text-[var(--velora-ink-muted)] py-8 text-center">
+              <p className="text-xs text-[var(--velora-ink-muted)] py-8 text-center">
                 Pick a number column above to see totals.
               </p>
             ) : (
               <div className="overflow-x-auto">
-                <table className="workspace-data w-full text-sm">
+                <table className="workspace-data w-full text-xs">
                   <thead>
-                    <tr className="border-b border-[var(--velora-border)] text-xs uppercase text-[var(--velora-ink-muted)]">
+                    <tr className="border-b border-[var(--velora-border)] text-[11px] uppercase text-[var(--velora-ink-muted)]">
                       <th className="py-2 text-left">Name</th>
                       <th className="py-2 text-right">How Many</th>
                       <th className="py-2 text-right">Total ({totalOfCol?.label})</th>
@@ -770,14 +815,17 @@ export function MisReportsStudio({ onNavigate }: { onNavigate?: (route: string) 
 
         {/* CHART VIEW */}
         {viewMode === 'chart' && result && result.rows.length > 0 && (
-          <div className="rounded-xl border border-[var(--velora-border)] bg-[var(--velora-surface)] p-4 space-y-4">
+          <div className="rounded-xl border border-[var(--velora-border)] bg-[var(--velora-surface)] p-4 space-y-3">
+            <p className="text-xs text-[var(--velora-ink-muted)]">
+              Visual bar chart of your top 12 items. Pick <b>Compare by</b> and <b>Show value of</b>.
+            </p>
             <div className="flex flex-wrap items-end gap-3">
               <div className="min-w-[200px]">
                 <label className="velora-label">Compare by</label>
                 <select
                   value={groupByKey}
                   onChange={(e) => setGroupByKey(e.target.value)}
-                  className="velora-input h-9 text-xs"
+                  className="velora-input h-8 text-xs"
                 >
                   {result.columns.map((c) => (
                     <option key={c.key} value={c.key}>
@@ -791,7 +839,7 @@ export function MisReportsStudio({ onNavigate }: { onNavigate?: (route: string) 
                 <select
                   value={totalOfKey}
                   onChange={(e) => setTotalOfKey(e.target.value)}
-                  className="velora-input h-9 text-xs"
+                  className="velora-input h-8 text-xs"
                 >
                   {result.columns
                     .filter((c) => c.type === 'currency' || c.type === 'number' || c.type === 'percent')
@@ -822,7 +870,7 @@ export function MisReportsStudio({ onNavigate }: { onNavigate?: (route: string) 
           </div>
         )}
 
-        {/* Save View Modal (simple first, schedule hidden under toggle) */}
+        {/* Save View Modal */}
         {saveOpen && (
           <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 velora-modal-backdrop flex items-center justify-center p-4 no-print">
             <div className="w-full max-w-md bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-xl overflow-hidden shadow-xl">
@@ -833,7 +881,7 @@ export function MisReportsStudio({ onNavigate }: { onNavigate?: (route: string) 
                   <span>Save This Report</span>
                 </h3>
                 <p className="mt-1 text-xs text-[var(--velora-ink-muted)]">
-                  Give this report a short name so you can open it quickly anytime from the Reports page.
+                  Give this report a short name so you can open it quickly anytime from <b>Your Saved Reports</b>.
                 </p>
                 <form onSubmit={handleSaveConfig} className="mt-4 space-y-3 text-xs">
                   <div>
@@ -894,48 +942,91 @@ export function MisReportsStudio({ onNavigate }: { onNavigate?: (route: string) 
             </div>
           </div>
         )}
+
+        <ReportManualModal
+          open={manualOpen}
+          onClose={() => setManualOpen(false)}
+          totalReports={catalog.length}
+          folders={manualFolderRows}
+          onOpenFolder={(cat) => {
+            setActiveReportCode(null);
+            setSelectedFolder(cat);
+          }}
+        />
       </div>
     );
   }
 
   // ------------------------------------------------------------------
-  // VIEW 1: SIMPLE REPORTS HOME (CLEAN, FRIENDLY, NO CONFUSING CODES)
+  // VIEW 1: SIMPLE REPORTS HOME (MIRRORS THE USER MANUAL EXACTLY)
   // ------------------------------------------------------------------
   return (
-    <div className="space-y-5">
-      {/* Header + Big Friendly Search */}
-      <div className="bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-xl p-5 shadow-2xs space-y-4">
-        <div>
-          <h1 className="text-2xl font-bold text-[var(--velora-ink)] tracking-tight">
-            Reports
-          </h1>
-          <p className="text-sm text-[var(--velora-ink-muted)] mt-1">
-            Choose a quick report below, pick a folder, or type what you want to see. Every report can be downloaded to Excel or PDF.
-          </p>
+    <div className="space-y-4">
+      {/* Header + Help Manual Button + Search */}
+      <div className="bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-xl p-4 shadow-2xs space-y-3">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <h1 className="text-xl font-bold text-[var(--velora-ink)] tracking-tight">
+              Reports
+            </h1>
+            <p className="text-xs text-[var(--velora-ink-muted)] mt-0.5">
+              Bally Jute Company Limited · <b>{catalog.length} live reports</b> in plain, everyday words. Click any card or folder to open, print, or download Excel/PDF.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setManualOpen(true)}
+            className="velora-btn-outline h-8 text-xs shrink-0"
+          >
+            <BookOpen className="w-3.5 h-3.5 text-[var(--velora-ocean)]" />
+            <span>How to Use (Manual)</span>
+          </button>
         </div>
 
-        <div className="relative max-w-2xl">
-          <Search className="w-4 h-4 text-[var(--velora-ink-muted)] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-          <input
-            type="text"
-            value={searchText}
-            onChange={(e) => {
-              setSearchText(e.target.value);
-              if (e.target.value.trim()) setSelectedFolder(null);
-            }}
-            placeholder="Search any report... e.g. Daily Sales, Pending Bills, PCSO, GST, Stock, Dispatch"
-            className="velora-input h-11 pl-10 pr-9 text-sm rounded-lg"
-          />
-          {searchText && (
-            <button
-              type="button"
-              onClick={() => setSearchText('')}
-              aria-label="Clear search"
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--velora-ink-muted)] hover:text-[var(--velora-ink)]"
-            >
-              <X className="w-4 h-4" />
-            </button>
-          )}
+        <div className="space-y-2">
+          <div className="relative max-w-2xl">
+            <Search className="w-4 h-4 text-[var(--velora-ink-muted)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <input
+              type="text"
+              value={searchText}
+              onChange={(e) => {
+                setSearchText(e.target.value);
+                if (e.target.value.trim()) setSelectedFolder(null);
+              }}
+              placeholder="Search in plain words... e.g. sales, bills, gst, pcso, stock, broker"
+              className="velora-input h-10 pl-9 pr-9 text-sm rounded-lg"
+            />
+            {searchText && (
+              <button
+                type="button"
+                onClick={() => setSearchText('')}
+                aria-label="Clear search"
+                className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--velora-ink-muted)] hover:text-[var(--velora-ink)]"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+            <span className="text-[var(--velora-ink-muted)] font-medium mr-0.5">Quick search:</span>
+            {QUICK_SEARCH_WORDS.map((word) => (
+              <button
+                key={word}
+                type="button"
+                onClick={() => {
+                  setSearchText(word);
+                  setSelectedFolder(null);
+                }}
+                className={`px-2 py-0.5 rounded border capitalize transition-colors ${
+                  searchText.toLowerCase() === word
+                    ? 'bg-[#E6324B] text-white border-[#E6324B]'
+                    : 'bg-[var(--velora-surface-tint)] text-[var(--velora-ink-secondary)] border-[var(--velora-border)] hover:border-[var(--velora-coral)]'
+                }`}
+              >
+                {word}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -956,7 +1047,7 @@ export function MisReportsStudio({ onNavigate }: { onNavigate?: (route: string) 
           </div>
           {searchResults.length === 0 ? (
             <div className="rounded-xl border border-dashed border-[var(--velora-border-strong)] bg-[var(--velora-surface)] p-8 text-center text-sm text-[var(--velora-ink-muted)]">
-              No report matched &ldquo;{searchText.trim()}&rdquo;. Try simpler words like <b>sales</b>, <b>bills</b>, <b>stock</b>, <b>pcso</b>, or <b>gst</b>.
+              No report matched &ldquo;{searchText.trim()}&rdquo;. Try clicking one of the quick search words above like <b>sales</b>, <b>bills</b>, <b>stock</b>, <b>pcso</b>, or <b>gst</b>.
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
@@ -992,68 +1083,92 @@ export function MisReportsStudio({ onNavigate }: { onNavigate?: (route: string) 
       {/* OPEN FOLDER VIEW */}
       {searchText.trim() === '' && activeFolderObj && (
         <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="space-y-0.5">
-              <button
-                type="button"
-                onClick={() => setSelectedFolder(null)}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--velora-ocean)] hover:underline"
-              >
-                <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Back to All Folders</span>
-              </button>
-              <h2 className="text-xl font-bold text-[var(--velora-ink)]">
-                {activeFolderObj.meta.title}
-              </h2>
-              <p className="text-xs text-[var(--velora-ink-muted)]">
-                {activeFolderObj.meta.hint} · Click any report to open it
-              </p>
-            </div>
+          <div className="bg-[var(--velora-surface)] border border-[var(--velora-border)] rounded-xl p-4">
+            <button
+              type="button"
+              onClick={() => setSelectedFolder(null)}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--velora-ocean)] hover:underline mb-1"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Back to All Folders</span>
+            </button>
+            <h2 className="text-lg font-bold text-[var(--velora-ink)]">
+              {activeFolderObj.meta.title}{' '}
+              <span className="text-xs font-semibold text-[var(--velora-ink-muted)]">
+                ({activeFolderObj.reports.length} reports)
+              </span>
+            </h2>
+            <p className="text-xs text-[var(--velora-ink-muted)] mt-0.5">
+              {activeFolderObj.meta.fullGuide}
+            </p>
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
-            {activeFolderObj.reports.map((r) => {
-              const starred = favorites.includes(r.code);
-              return (
-                <div
-                  key={r.code}
-                  className="rounded-xl border border-[var(--velora-border)] bg-[var(--velora-surface)] p-4 hover:border-[var(--velora-coral)] hover:shadow-xs transition-all flex items-start justify-between gap-2"
-                >
-                  <button
-                    type="button"
-                    onClick={() => openReport(r.code)}
-                    className="flex-1 min-w-0 text-left group"
-                  >
-                    <div className="text-sm font-bold text-[var(--velora-ink)] group-hover:text-[var(--velora-coral)]">
-                      {r.name}
-                    </div>
-                    <p className="text-xs text-[var(--velora-ink-muted)] mt-1 leading-relaxed">
-                      {r.description}
-                    </p>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => toggleFavorite(r.code)}
-                    title={starred ? 'Remove from favorites' : 'Save to favorites'}
-                    className="p-1 shrink-0 text-[var(--velora-ink-muted)] hover:text-amber-500"
-                  >
-                    <Star className={`w-4 h-4 ${starred ? 'fill-amber-500 text-amber-500' : ''}`} />
-                  </button>
-                </div>
-              );
-            })}
+          <div className="overflow-x-auto rounded-xl border border-[var(--velora-border)] bg-[var(--velora-surface)]">
+            <table className="w-full text-xs">
+              <thead>
+                <tr className="bg-[var(--velora-surface-tint)] border-b border-[var(--velora-border)] text-[11px] uppercase text-[var(--velora-ink-secondary)]">
+                  <th className="px-4 py-2.5 text-left font-bold">Report Name</th>
+                  <th className="px-4 py-2.5 text-left font-bold">What It Shows</th>
+                  <th className="px-3 py-2.5 text-center font-bold w-16">Star</th>
+                  <th className="px-4 py-2.5 text-right font-bold w-24">Open</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--velora-border)]/70">
+                {activeFolderObj.reports.map((r) => {
+                  const starred = favorites.includes(r.code);
+                  return (
+                    <tr
+                      key={r.code}
+                      onClick={() => openReport(r.code)}
+                      className="cursor-pointer hover:bg-[var(--velora-rose-tint)]/50 transition-colors"
+                    >
+                      <td className="px-4 py-2.5 font-bold text-[var(--velora-ink)] whitespace-nowrap">
+                        {r.name}
+                      </td>
+                      <td className="px-4 py-2.5 text-[var(--velora-ink-secondary)]">
+                        {r.description}
+                      </td>
+                      <td className="px-3 py-2.5 text-center">
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleFavorite(r.code);
+                          }}
+                          title={starred ? 'Remove from favorites' : 'Save to favorites'}
+                          className="p-1 text-[var(--velora-ink-muted)] hover:text-amber-500"
+                        >
+                          <Star className={`w-4 h-4 ${starred ? 'fill-amber-500 text-amber-500' : ''}`} />
+                        </button>
+                      </td>
+                      <td className="px-4 py-2.5 text-right">
+                        <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-[var(--velora-coral)]">
+                          Open
+                          <ChevronRight className="w-3.5 h-3.5" />
+                        </span>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
         </div>
       )}
 
-      {/* DEFAULT HOME: MOST USED + FOLDERS */}
+      {/* DEFAULT HOME: EXACTLY LIKE THE MANUAL */}
       {searchText.trim() === '' && !activeFolderObj && (
         <>
-          {/* Quick 1-Click Most Used Reports */}
-          <div className="space-y-2.5">
-            <h2 className="text-sm font-bold text-[var(--velora-ink)] uppercase tracking-wide">
-              Most Used Reports
-            </h2>
+          {/* Way 1: Most Used Reports */}
+          <div className="space-y-2">
+            <div className="flex items-center gap-2">
+              <span className="w-5 h-5 rounded-full bg-[#E6324B] text-white text-[11px] font-bold flex items-center justify-center shrink-0">
+                1
+              </span>
+              <h2 className="text-sm font-bold text-[var(--velora-ink)]">
+                Most Used Reports <span className="text-xs font-normal text-[var(--velora-ink-muted)]">(Fastest — click to open)</span>
+              </h2>
+            </div>
             <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
               {MOST_USED_REPORTS.map((q) => {
                 const Icon = q.icon;
@@ -1062,12 +1177,12 @@ export function MisReportsStudio({ onNavigate }: { onNavigate?: (route: string) 
                     key={q.code}
                     type="button"
                     onClick={() => openReport(q.code)}
-                    className="group text-left rounded-xl border border-[var(--velora-border)] bg-[var(--velora-surface)] p-3.5 hover:border-[var(--velora-coral)] hover:shadow-xs transition-all"
+                    className="group text-left rounded-xl border border-[var(--velora-border)] bg-[var(--velora-surface)] p-3 hover:border-[var(--velora-coral)] hover:shadow-xs transition-all"
                   >
-                    <div className="w-9 h-9 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-[var(--velora-coral)] flex items-center justify-center mb-2.5 group-hover:bg-[#E6324B] group-hover:text-white transition-colors">
-                      <Icon className="w-4.5 h-4.5" />
+                    <div className="w-8 h-8 rounded-lg bg-rose-50 dark:bg-rose-950/40 text-[var(--velora-coral)] flex items-center justify-center mb-2 group-hover:bg-[#E6324B] group-hover:text-white transition-colors">
+                      <Icon className="w-4 h-4" />
                     </div>
-                    <div className="text-sm font-bold text-[var(--velora-ink)] leading-snug">
+                    <div className="text-xs font-bold text-[var(--velora-ink)] leading-snug">
                       {q.title}
                     </div>
                     <div className="text-[11px] text-[var(--velora-ink-muted)] mt-0.5">
@@ -1079,10 +1194,10 @@ export function MisReportsStudio({ onNavigate }: { onNavigate?: (route: string) 
             </div>
           </div>
 
-          {/* Favorites & Saved Reports (only shown if user saved any) */}
+          {/* Your Saved Reports (only shown if user saved/starred any) */}
           {(favoriteReports.length > 0 || savedReports.length > 0) && (
-            <div className="space-y-2.5">
-              <h2 className="text-sm font-bold text-[var(--velora-ink)] uppercase tracking-wide">
+            <div className="space-y-2">
+              <h2 className="text-sm font-bold text-[var(--velora-ink)]">
                 Your Saved Reports
               </h2>
               <div className="flex flex-wrap gap-2">
@@ -1112,154 +1227,261 @@ export function MisReportsStudio({ onNavigate }: { onNavigate?: (route: string) 
             </div>
           )}
 
-          {/* Simple Category Folders */}
-          <div className="space-y-2.5">
-            <h2 className="text-sm font-bold text-[var(--velora-ink)] uppercase tracking-wide">
-              Browse by Topic ({catalog.length} Reports)
-            </h2>
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
-              {groupedFolders.map(({ category, meta, reports }) => {
-                const Icon = meta.icon;
-                return (
-                  <button
-                    key={category}
-                    type="button"
-                    onClick={() => setSelectedFolder(category)}
-                    className="group text-left rounded-xl border border-[var(--velora-border)] bg-[var(--velora-surface)] p-4 hover:border-[var(--velora-coral)] hover:shadow-xs transition-all flex items-start gap-3.5"
-                  >
-                    <div className={`w-10 h-10 rounded-lg border flex items-center justify-center shrink-0 ${meta.bgTint} ${meta.accent}`}>
-                      <Icon className="w-5 h-5" />
-                    </div>
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-sm font-bold text-[var(--velora-ink)] group-hover:text-[var(--velora-coral)] truncate">
-                          {meta.title}
-                        </span>
-                        <ChevronRight className="w-4 h-4 text-[var(--velora-ink-muted)] shrink-0 group-hover:text-[var(--velora-coral)]" />
-                      </div>
-                      <p className="text-xs text-[var(--velora-ink-muted)] mt-0.5 line-clamp-2">
-                        {meta.hint}
-                      </p>
-                      <div className="text-[11px] font-semibold text-[var(--velora-ink-secondary)] mt-2">
-                        {reports.length} report{reports.length === 1 ? '' : 's'}
-                      </div>
-                    </div>
-                  </button>
-                );
-              })}
+          {/* Way 2: Topic Folders Table (EXACT same simple table as the manual!) */}
+          <div className="space-y-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <span className="w-5 h-5 rounded-full bg-[#1D4ED8] text-white text-[11px] font-bold flex items-center justify-center shrink-0">
+                  2
+                </span>
+                <h2 className="text-sm font-bold text-[var(--velora-ink)]">
+                  All Report Folders ({catalog.length} Reports){' '}
+                  <span className="text-xs font-normal text-[var(--velora-ink-muted)]">— click any row to open</span>
+                </h2>
+              </div>
+
+              <div className="flex items-center gap-1 p-0.5 rounded-lg bg-[var(--velora-surface-tint)] border border-[var(--velora-border)]">
+                <button
+                  type="button"
+                  onClick={() => setFolderLayout('table')}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-semibold ${
+                    folderLayout === 'table'
+                      ? 'bg-[var(--velora-surface)] text-[var(--velora-coral)] shadow-2xs'
+                      : 'text-[var(--velora-ink-muted)]'
+                  }`}
+                >
+                  <List className="w-3.5 h-3.5" />
+                  <span>Table</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setFolderLayout('cards')}
+                  className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-semibold ${
+                    folderLayout === 'cards'
+                      ? 'bg-[var(--velora-surface)] text-[var(--velora-coral)] shadow-2xs'
+                      : 'text-[var(--velora-ink-muted)]'
+                  }`}
+                >
+                  <LayoutGrid className="w-3.5 h-3.5" />
+                  <span>Cards</span>
+                </button>
+              </div>
             </div>
+
+            {folderLayout === 'table' ? (
+              <div className="overflow-x-auto rounded-xl border border-[var(--velora-border)] bg-[var(--velora-surface)] shadow-2xs">
+                <table className="w-full text-xs">
+                  <thead>
+                    <tr className="bg-[var(--velora-surface-tint)] border-b border-[var(--velora-border-strong)] text-[11px] uppercase text-[var(--velora-ink-secondary)]">
+                      <th className="px-4 py-2.5 text-left font-bold whitespace-nowrap">Folder Name</th>
+                      <th className="px-3 py-2.5 text-center font-bold whitespace-nowrap w-20">Reports</th>
+                      <th className="px-4 py-2.5 text-left font-bold">What Is Inside</th>
+                      <th className="px-4 py-2.5 text-right font-bold whitespace-nowrap w-20">Action</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[var(--velora-border)]/70">
+                    {groupedFolders.map(({ category, meta, reports }) => {
+                      const Icon = meta.icon;
+                      return (
+                        <tr
+                          key={category}
+                          onClick={() => setSelectedFolder(category)}
+                          className="cursor-pointer hover:bg-[var(--velora-rose-tint)]/55 transition-colors group"
+                        >
+                          <td className="px-4 py-2.5 whitespace-nowrap">
+                            <div className="flex items-center gap-2.5">
+                              <span className={`w-7 h-7 rounded-md border flex items-center justify-center shrink-0 ${meta.bgTint} ${meta.accent}`}>
+                                <Icon className="w-3.5 h-3.5" />
+                              </span>
+                              <span className="text-[13px] font-bold text-[var(--velora-ink)] group-hover:text-[var(--velora-coral)]">
+                                {meta.title}
+                              </span>
+                            </div>
+                          </td>
+                          <td className="px-3 py-2.5 text-center font-mono text-xs font-bold text-[var(--velora-ocean)]">
+                            {reports.length}
+                          </td>
+                          <td className="px-4 py-2.5 text-[var(--velora-ink-secondary)] leading-snug">
+                            {meta.fullGuide}
+                          </td>
+                          <td className="px-4 py-2.5 text-right whitespace-nowrap">
+                            <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-[var(--velora-coral)]">
+                              Open
+                              <ChevronRight className="w-3.5 h-3.5" />
+                            </span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-3">
+                {groupedFolders.map(({ category, meta, reports }) => {
+                  const Icon = meta.icon;
+                  return (
+                    <button
+                      key={category}
+                      type="button"
+                      onClick={() => setSelectedFolder(category)}
+                      className="group text-left rounded-xl border border-[var(--velora-border)] bg-[var(--velora-surface)] p-4 hover:border-[var(--velora-coral)] hover:shadow-xs transition-all flex items-start gap-3"
+                    >
+                      <div className={`w-9 h-9 rounded-lg border flex items-center justify-center shrink-0 ${meta.bgTint} ${meta.accent}`}>
+                        <Icon className="w-4.5 h-4.5" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-sm font-bold text-[var(--velora-ink)] group-hover:text-[var(--velora-coral)] truncate">
+                            {meta.title}
+                          </span>
+                          <ChevronRight className="w-4 h-4 text-[var(--velora-ink-muted)] shrink-0 group-hover:text-[var(--velora-coral)]" />
+                        </div>
+                        <p className="text-xs text-[var(--velora-ink-muted)] mt-0.5 line-clamp-2">
+                          {meta.hint}
+                        </p>
+                        <div className="text-[11px] font-semibold text-[var(--velora-ocean)] mt-1.5">
+                          {reports.length} report{reports.length === 1 ? '' : 's'}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
-          {/* Simple Summary: Top Customers & Top Brokers */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 pt-1">
-            <div className="rounded-xl border border-[var(--velora-border)] bg-[var(--velora-surface)] p-4">
-              <div className="flex items-center justify-between mb-3">
-                <div>
-                  <h3 className="text-sm font-bold text-[var(--velora-ink)]">Top Customers</h3>
-                  <p className="text-xs text-[var(--velora-ink-muted)]">Highest sales and pending balance</p>
-                </div>
-                {onNavigate && (
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('/master/customers')}
-                    className="text-xs font-semibold text-[var(--velora-coral)] hover:underline"
-                  >
-                    View All
-                  </button>
-                )}
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs">
-                  <thead>
-                    <tr className="border-b border-[var(--velora-border-strong)] text-[11px] uppercase text-[var(--velora-ink-secondary)]">
-                      <th className="py-1.5 text-left font-bold">Customer</th>
-                      <th className="py-1.5 text-left font-bold">Type</th>
-                      <th className="py-1.5 text-right font-bold">Total Sales</th>
-                      <th className="py-1.5 text-right font-bold">Pending Due</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--velora-border)]/60">
-                    {customerPerformance.length === 0 ? (
-                      <tr>
-                        <td colSpan={4} className="py-4 text-center text-[var(--velora-ink-muted)]">
-                          No customer records yet.
-                        </td>
-                      </tr>
-                    ) : (
-                      customerPerformance.map((c) => (
-                        <tr key={c.id}>
-                          <td className="py-1.5 pr-2 font-medium text-[var(--velora-ink)]">{c.name}</td>
-                          <td className="py-1.5 pr-2 text-[var(--velora-ink-muted)]">{c.segment}</td>
-                          <td className="py-1.5 text-right font-mono tabular-nums font-semibold text-[var(--velora-ink)]">
-                            {formatINR(c.sales_inr, numberMode)}
-                          </td>
-                          <td
-                            className={`py-1.5 text-right font-mono tabular-nums ${
-                              c.outstanding_inr > 0 ? 'text-[var(--velora-ocean)] font-semibold' : 'text-[var(--velora-ink-muted)]'
-                            }`}
-                          >
-                            {formatINR(c.outstanding_inr, numberMode)}
-                          </td>
-                        </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
-              </div>
+          {/* Section 3: Top Customers & Top Brokers */}
+          <div className="space-y-2 pt-1">
+            <div className="flex items-center gap-2">
+              <span className="w-5 h-5 rounded-full bg-emerald-600 text-white text-[11px] font-bold flex items-center justify-center shrink-0">
+                3
+              </span>
+              <h2 className="text-sm font-bold text-[var(--velora-ink)]">
+                Quick Summary — Top Customers &amp; Top Brokers
+              </h2>
             </div>
-
-            <div className="rounded-xl border border-[var(--velora-border)] bg-[var(--velora-surface)] p-4">
-              <div className="flex items-center justify-between mb-3">
-                <div>
-                  <h3 className="text-sm font-bold text-[var(--velora-ink)]">Top Brokers</h3>
-                  <p className="text-xs text-[var(--velora-ink-muted)]">Orders booked vs delivered</p>
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+              <div className="rounded-xl border border-[var(--velora-border)] bg-[var(--velora-surface)] p-4">
+                <div className="flex items-center justify-between mb-2.5">
+                  <div>
+                    <h3 className="text-sm font-bold text-[var(--velora-ink)]">Top Customers</h3>
+                    <p className="text-xs text-[var(--velora-ink-muted)]">Highest sales and pending balance</p>
+                  </div>
+                  {onNavigate && (
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('/master/customers')}
+                      className="text-xs font-semibold text-[var(--velora-coral)] hover:underline"
+                    >
+                      View All
+                    </button>
+                  )}
                 </div>
-                {onNavigate && (
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('/brokerage/settlements')}
-                    className="text-xs font-semibold text-[var(--velora-ocean)] hover:underline"
-                  >
-                    View All
-                  </button>
-                )}
-              </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-xs">
-                  <thead>
-                    <tr className="border-b border-[var(--velora-border-strong)] text-[11px] uppercase text-[var(--velora-ink-secondary)]">
-                      <th className="py-1.5 text-left font-bold">Broker</th>
-                      <th className="py-1.5 text-right font-bold">Booked (MT)</th>
-                      <th className="py-1.5 text-right font-bold">Delivered (MT)</th>
-                      <th className="py-1.5 text-right font-bold">Value</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[var(--velora-border)]/60">
-                    {brokerPerformance.length === 0 ? (
-                      <tr>
-                        <td colSpan={4} className="py-4 text-center text-[var(--velora-ink-muted)]">
-                          No broker records yet.
-                        </td>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs">
+                    <thead>
+                      <tr className="border-b border-[var(--velora-border-strong)] text-[11px] uppercase text-[var(--velora-ink-secondary)]">
+                        <th className="py-1.5 text-left font-bold">Customer</th>
+                        <th className="py-1.5 text-left font-bold">Type</th>
+                        <th className="py-1.5 text-right font-bold">Total Sales</th>
+                        <th className="py-1.5 text-right font-bold">Pending Due</th>
                       </tr>
-                    ) : (
-                      brokerPerformance.map((b) => (
-                        <tr key={b.id}>
-                          <td className="py-1.5 pr-2 font-medium text-[var(--velora-ink)]">{b.name}</td>
-                          <td className="py-1.5 text-right font-mono tabular-nums">{formatQuantity(b.contracted_qty_mt)}</td>
-                          <td className="py-1.5 text-right font-mono tabular-nums text-[var(--velora-coral)]">{formatQuantity(b.delivered_qty_mt)}</td>
-                          <td className="py-1.5 text-right font-mono tabular-nums font-semibold text-[var(--velora-ink)]">
-                            {formatINR(b.contract_value_inr, numberMode)}
+                    </thead>
+                    <tbody className="divide-y divide-[var(--velora-border)]/60">
+                      {customerPerformance.length === 0 ? (
+                        <tr>
+                          <td colSpan={4} className="py-4 text-center text-[var(--velora-ink-muted)]">
+                            No customer records yet.
                           </td>
                         </tr>
-                      ))
-                    )}
-                  </tbody>
-                </table>
+                      ) : (
+                        customerPerformance.map((c) => (
+                          <tr key={c.id}>
+                            <td className="py-1.5 pr-2 font-medium text-[var(--velora-ink)]">{c.name}</td>
+                            <td className="py-1.5 pr-2 text-[var(--velora-ink-muted)]">{c.segment}</td>
+                            <td className="py-1.5 text-right font-mono tabular-nums font-semibold text-[var(--velora-ink)]">
+                              {formatINR(c.sales_inr, numberMode)}
+                            </td>
+                            <td
+                              className={`py-1.5 text-right font-mono tabular-nums ${
+                                c.outstanding_inr > 0 ? 'text-[var(--velora-ocean)] font-semibold' : 'text-[var(--velora-ink-muted)]'
+                              }`}
+                            >
+                              {formatINR(c.outstanding_inr, numberMode)}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </div>
+
+              <div className="rounded-xl border border-[var(--velora-border)] bg-[var(--velora-surface)] p-4">
+                <div className="flex items-center justify-between mb-2.5">
+                  <div>
+                    <h3 className="text-sm font-bold text-[var(--velora-ink)]">Top Brokers</h3>
+                    <p className="text-xs text-[var(--velora-ink-muted)]">Orders booked vs delivered</p>
+                  </div>
+                  {onNavigate && (
+                    <button
+                      type="button"
+                      onClick={() => onNavigate('/brokerage/settlements')}
+                      className="text-xs font-semibold text-[var(--velora-ocean)] hover:underline"
+                    >
+                      View All
+                    </button>
+                  )}
+                </div>
+                <div className="overflow-x-auto">
+                  <table className="w-full text-xs">
+                    <thead>
+                      <tr className="border-b border-[var(--velora-border-strong)] text-[11px] uppercase text-[var(--velora-ink-secondary)]">
+                        <th className="py-1.5 text-left font-bold">Broker</th>
+                        <th className="py-1.5 text-right font-bold">Booked (MT)</th>
+                        <th className="py-1.5 text-right font-bold">Delivered (MT)</th>
+                        <th className="py-1.5 text-right font-bold">Value</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[var(--velora-border)]/60">
+                      {brokerPerformance.length === 0 ? (
+                        <tr>
+                          <td colSpan={4} className="py-4 text-center text-[var(--velora-ink-muted)]">
+                            No broker records yet.
+                          </td>
+                        </tr>
+                      ) : (
+                        brokerPerformance.map((b) => (
+                          <tr key={b.id}>
+                            <td className="py-1.5 pr-2 font-medium text-[var(--velora-ink)]">{b.name}</td>
+                            <td className="py-1.5 text-right font-mono tabular-nums">{formatQuantity(b.contracted_qty_mt)}</td>
+                            <td className="py-1.5 text-right font-mono tabular-nums text-[var(--velora-coral)]">{formatQuantity(b.delivered_qty_mt)}</td>
+                            <td className="py-1.5 text-right font-mono tabular-nums font-semibold text-[var(--velora-ink)]">
+                              {formatINR(b.contract_value_inr, numberMode)}
+                            </td>
+                          </tr>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
               </div>
             </div>
           </div>
         </>
       )}
+
+      <ReportManualModal
+        open={manualOpen}
+        onClose={() => setManualOpen(false)}
+        totalReports={catalog.length}
+        folders={manualFolderRows}
+        onOpenFolder={(cat) => {
+          setSearchText('');
+          setSelectedFolder(cat);
+        }}
+      />
     </div>
   );
 }
