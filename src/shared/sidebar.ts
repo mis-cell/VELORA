@@ -11,7 +11,7 @@ const labels: Record<string, string> = {
   VELORA_EXPORT_ARN: 'Export ARN Entry',
   FIN_INVOICES: 'Invoice & GST Register',
   BI_PERCENTAGES: 'KPI Percentages',
-  BI_MIS_REPORTS: 'MIS Reports',
+  BI_MIS_REPORTS: 'All Reports',
 };
 
 function stage(code: string, name: string, icon: string, ...items: string[]): ModuleGroupDef {
@@ -63,7 +63,7 @@ export const SIDEBAR = [
     'RET_EXCEPTIONS', 'RET_REPLACEMENTS', 'PRICING_RATE_DIFF', 'FIN_NOTES', 'VELORA_PROCESS_CDN_IRN'),
   stage('FINANCE', 'Collections & Brokerage', 'Receipt',
     'VELORA_APPLY_TDS_TCS', 'FIN_RECEIPTS', 'VELORA_JC_TDS', 'BROK_RULES', 'BROK_SETTLEMENTS'),
-  stage('REPORTS', 'Reports & Documents', 'BarChart3',
+  stage('REPORTS', 'Report', 'BarChart3',
     'BI_PERCENTAGES', 'BI_MIS_REPORTS', 'BI_DOCUMENTS'),
   stage('ADMIN', 'Administration', 'Shield',
     ...MASTER_DATA, 'ADMIN_DASHBOARD', 'ADMIN_ROLES', 'ADMIN_USERS', 'ADMIN_AUDIT', 'ADMIN_DB_VIEWER'),

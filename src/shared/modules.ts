@@ -224,7 +224,7 @@ export const MODULE_TREE: ModuleGroupDef[] = [
     icon: 'BarChart3',
     submodules: [
       { code: 'BI_PERCENTAGES', name: '50 Percentage Analytics', parentCode: 'ANALYTICS', route: '/analytics/percentages', requirements: Array.from({ length: 50 }, (_, i) => 121 + i), description: 'All 50 database-computed commercial, contract, financial & jute KPIs.' },
-      { code: 'BI_MIS_REPORTS', name: '50 MIS Reports Studio', parentCode: 'ANALYTICS', route: '/analytics/mis-reports', requirements: Array.from({ length: 80 }, (_, i) => 171 + i), description: 'All 50 MIS reports with Pivot, Drill-Down, Charts, Excel/PDF/CSV export.' },
+      { code: 'BI_MIS_REPORTS', name: 'Enterprise Reports Studio', parentCode: 'ANALYTICS', route: '/analytics/mis-reports', requirements: Array.from({ length: 80 }, (_, i) => 171 + i), description: 'Complete suite of Bally Jute commercial, GST, PCSO, stock, dispatch, CRM & audit reports with Pivot, Charts, and Excel/PDF/CSV export.' },
       { code: 'BI_WORKFLOWS', name: 'Approvals & Worklist', parentCode: 'ANALYTICS', route: '/workflow/approvals', requirements: [38, 117], description: 'Multi-level commercial approvals, maker-checker and escalation inbox.' },
       { code: 'BI_DOCUMENTS', name: 'Document Management Vault', parentCode: 'ANALYTICS', route: '/workflow/documents', requirements: [118], entityKey: 'documents', description: 'Centralised repository for contracts, invoices, LCs, PDLSC & lab COAs.' },
     ],

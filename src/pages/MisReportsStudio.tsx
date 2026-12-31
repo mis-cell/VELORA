@@ -1,6 +1,18 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { Bar, BarChart, CartesianGrid, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
-import { BarChart3, Bookmark, CalendarClock, Play, Search, Table2, Grid2x2 } from 'lucide-react';
+import {
+  AlertCircle,
+  BarChart3,
+  Bookmark,
+  CalendarClock,
+  Clock,
+  Grid2x2,
+  Play,
+  RefreshCw,
+  Search,
+  Star,
+  Table2,
+} from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { apiGet, apiPost } from '../lib/api';
 import { EnterpriseTable, type TableColumnDef } from '../components/EnterpriseTable';
@@ -59,6 +71,40 @@ interface BrokerPerfRow {
   contract_value_inr: number;
 }
 
+const FAV_KEY = 'velora_report_favorites_v1';
+const RECENT_KEY = 'velora_report_recent_v1';
+
+function readStringList(key: string): string[] {
+  try {
+    const raw = localStorage.getItem(key);
+    const parsed = raw ? JSON.parse(raw) : [];
+    return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+function getDatePreset(preset: 'all' | 'today' | 'month' | 'quarter' | 'fy'): { start: string; end: string } {
+  const now = new Date();
+  const iso = (d: Date) => d.toISOString().slice(0, 10);
+  if (preset === 'all') return { start: '', end: '' };
+  if (preset === 'today') return { start: iso(now), end: iso(now) };
+  if (preset === 'month') {
+    const first = new Date(now.getFullYear(), now.getMonth(), 1);
+    const last = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+    return { start: iso(first), end: iso(last) };
+  }
+  if (preset === 'quarter') {
+    const qStartMonth = Math.floor(now.getMonth() / 3) * 3;
+    const first = new Date(now.getFullYear(), qStartMonth, 1);
+    const last = new Date(now.getFullYear(), qStartMonth + 3, 0);
+    return { start: iso(first), end: iso(last) };
+  }
+  // Indian FY (Apr 1 - Mar 31)
+  const fyStartYear = now.getMonth() >= 3 ? now.getFullYear() : now.getFullYear() - 1;
+  return { start: `${fyStartYear}-04-01`, end: `${fyStartYear + 1}-03-31` };
+}
+
 export function MisReportsStudio({ onNavigate }: { onNavigate?: (route: string) => void } = {}) {
   const { selectedCompanyId, selectedMillId, numberMode, notify, theme } = useAuth();
   const [catalog, setCatalog] = useState<MisReportMeta[]>([]);
@@ -71,7 +117,11 @@ export function MisReportsStudio({ onNavigate }: { onNavigate?: (route: string) 
   const [startDate, setStartDate] = useState('');
   const [endDate, setEndDate] = useState('');
   const [result, setResult] = useState<MisResult | null>(null);
+  const [reportError, setReportError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  const [favorites, setFavorites] = useState<string[]>(() => readStringList(FAV_KEY));
+  const [recents, setRecents] = useState<string[]>(() => readStringList(RECENT_KEY));
 
   // View modes: table | pivot | chart
   const [viewMode, setViewMode] = useState<'table' | 'pivot' | 'chart'>('table');
@@ -105,22 +155,52 @@ export function MisReportsStudio({ onNavigate }: { onNavigate?: (route: string) 
       .catch(() => {});
   }, [selectedCompanyId, selectedMillId]);
 
-  const runReport = async (code = selectedCode) => {
+  const toggleFavorite = (code: string) => {
+    setFavorites((prev) => {
+      const next = prev.includes(code) ? prev.filter((c) => c !== code) : [code, ...prev].slice(0, 20);
+      try {
+        localStorage.setItem(FAV_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  const recordRecent = (code: string) => {
+    setRecents((prev) => {
+      const next = [code, ...prev.filter((c) => c !== code)].slice(0, 8);
+      try {
+        localStorage.setItem(RECENT_KEY, JSON.stringify(next));
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  };
+
+  const runReport = async (code = selectedCode, overrideStart?: string, overrideEnd?: string) => {
     setLoading(true);
+    setReportError(null);
+    const sDate = overrideStart !== undefined ? overrideStart : startDate;
+    const eDate = overrideEnd !== undefined ? overrideEnd : endDate;
     try {
       const res = await apiGet<MisResult>(`/reports/run/${code}`, {
         companyId: selectedCompanyId !== 'ALL' ? selectedCompanyId : undefined,
         millId: selectedMillId !== 'ALL' ? selectedMillId : undefined,
-        startDate: startDate || undefined,
-        endDate: endDate || undefined,
+        startDate: sDate || undefined,
+        endDate: eDate || undefined,
       });
       setResult(res);
+      recordRecent(code);
       const firstText = res.columns.find((c) => c.type === 'text' || c.type === 'status')?.key || res.columns[0]?.key || '';
       const firstNum = res.columns.find((c) => c.type === 'currency' || c.type === 'number')?.key || '';
       setPivotRowKey(firstText);
       setPivotValKey(firstNum);
     } catch (err) {
-      notify('error', err instanceof Error ? err.message : 'Unable to execute MIS report.');
+      const msg = err instanceof Error ? err.message : 'Unable to execute report.';
+      setReportError(msg);
+      notify('error', msg);
     } finally {
       setLoading(false);
     }
@@ -131,16 +211,36 @@ export function MisReportsStudio({ onNavigate }: { onNavigate?: (route: string) 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selectedCode, selectedCompanyId, selectedMillId]);
 
-  const categories = useMemo(() => ['ALL', ...Array.from(new Set(catalog.map((c) => c.category)))], [catalog]);
+  const categoryCounts = useMemo(() => {
+    const map = new Map<string, number>();
+    for (const r of catalog) map.set(r.category, (map.get(r.category) || 0) + 1);
+    return map;
+  }, [catalog]);
+
+  const categories = useMemo(
+    () => ['ALL', 'FAVORITES', ...Array.from(categoryCounts.keys())],
+    [categoryCounts]
+  );
 
   const filteredCatalog = useMemo(() => {
     const q = reportSearch.trim().toLowerCase();
     return catalog.filter((r) => {
-      if (categoryFilter !== 'ALL' && r.category !== categoryFilter) return false;
+      if (categoryFilter === 'FAVORITES' && !favorites.includes(r.code)) return false;
+      if (categoryFilter !== 'ALL' && categoryFilter !== 'FAVORITES' && r.category !== categoryFilter) return false;
       if (!q) return true;
-      return r.name.toLowerCase().includes(q) || r.code.toLowerCase().includes(q) || r.description.toLowerCase().includes(q);
+      return (
+        r.name.toLowerCase().includes(q) ||
+        r.code.toLowerCase().includes(q) ||
+        r.category.toLowerCase().includes(q) ||
+        r.description.toLowerCase().includes(q)
+      );
     });
-  }, [catalog, categoryFilter, reportSearch]);
+  }, [catalog, categoryFilter, favorites, reportSearch]);
+
+  const recentMetas = useMemo(
+    () => recents.map((code) => catalog.find((c) => c.code === code)).filter((x): x is MisReportMeta => Boolean(x)),
+    [recents, catalog]
+  );
 
   const tableColumns: TableColumnDef[] = useMemo(() => {
     if (!result) return [];
@@ -158,6 +258,22 @@ export function MisReportsStudio({ onNavigate }: { onNavigate?: (route: string) 
           : undefined,
     }));
   }, [result]);
+
+  const summaryMetrics = useMemo(() => {
+    if (!result) return [];
+    return result.columns
+      .filter((c) => c.summable && result.totals[c.key] !== undefined)
+      .slice(0, 6)
+      .map((c) => ({
+        key: c.key,
+        label: c.label,
+        value:
+          c.type === 'currency'
+            ? formatINR(result.totals[c.key], numberMode)
+            : formatQuantity(result.totals[c.key]),
+        type: c.type,
+      }));
+  }, [result, numberMode]);
 
   const pivotRows = useMemo(() => {
     if (!result || !pivotRowKey || !pivotValKey) return [];
@@ -197,102 +313,190 @@ export function MisReportsStudio({ onNavigate }: { onNavigate?: (route: string) 
     }
   };
 
+  const applyPreset = (preset: 'all' | 'today' | 'month' | 'quarter' | 'fy') => {
+    const { start, end } = getDatePreset(preset);
+    setStartDate(start);
+    setEndDate(end);
+    void runReport(selectedCode, start, end);
+  };
+
+  const activeMeta = catalog.find((c) => c.code === selectedCode) || result?.meta;
+  const isFav = favorites.includes(selectedCode);
+
   const axisColor = theme === 'dark' ? '#CBD5E1' : '#334155';
   const gridColor = theme === 'dark' ? '#334155' : '#CBD5E1';
   const tooltipBg = theme === 'dark' ? '#1E293B' : '#FFFFFF';
   const tooltipText = theme === 'dark' ? '#F8FAFC' : '#0F172A';
 
   return (
-    <div className="space-y-4">
-      <div className="register-heading flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <h1 className="text-xl font-bold text-[var(--velora-ink)] tracking-tight">
-            Enterprise MIS Reports Studio (All 50 Reports · #171–#220)
-          </h1>
+    <div className="space-y-3">
+      {/* Compact Header */}
+      <div className="register-heading flex flex-wrap items-center justify-between gap-2">
+        <div className="min-w-0">
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-lg font-bold text-[var(--velora-ink)] tracking-tight">
+              Report Studio
+            </h1>
+            <ErpBadge tone="ocean">{catalog.length} Reports · {categoryCounts.size} Domains</ErpBadge>
+          </div>
           <p className="text-xs text-[var(--velora-ink-muted)] mt-0.5">
-            Bally Jute Company Limited · Live database reports with dynamic grouping, pivot analysis, visual charts, and Excel/PDF/CSV export
+            Bally Jute Company Limited · Live database reports across sales, allocations, contracts, PCSO/PDLSC, stock, dispatch, GST, AR, CRM &amp; audit
           </p>
         </div>
-        <button
-          type="button"
-          onClick={() => setSaveOpen(true)}
-          className="velora-btn-outline"
-        >
-          <Bookmark className="w-3.5 h-3.5 text-[var(--velora-coral)]" />
-          <span>Save / Schedule View</span>
-        </button>
+        <div className="flex items-center gap-2 no-print">
+          <button
+            type="button"
+            onClick={() => void runReport(selectedCode)}
+            className="velora-btn-outline"
+            disabled={loading}
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+            <span>Refresh</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSaveOpen(true)}
+            className="velora-btn-outline"
+          >
+            <Bookmark className="w-3.5 h-3.5 text-[var(--velora-coral)]" />
+            <span>Save / Schedule</span>
+          </button>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-start">
         {/* Left Catalog Sidebar */}
         <div className="lg:col-span-3 no-print">
           <ERPFormSection
             stepNumber={filteredCatalog.length}
-            title="MIS Catalog"
+            title="Report Catalog"
             tone="ocean"
-            bodyClassName="flex flex-col max-h-[730px]"
+            bodyClassName="flex flex-col max-h-[760px]"
           >
             <div className="space-y-2 pb-2.5 border-b border-[var(--velora-border)]">
               <div className="relative">
-                <Search className="w-3.5 h-3.5 text-[var(--velora-ink-secondary)] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Search className="w-3.5 h-3.5 text-[var(--velora-ink-secondary)] absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
-                  placeholder="Search 50 MIS reports..."
+                  placeholder={`Search ${catalog.length} reports...`}
                   value={reportSearch}
                   onChange={(e) => setReportSearch(e.target.value)}
-                  className="velora-input pl-9"
+                  className="velora-input pl-8 h-8 text-xs"
                 />
               </div>
               <select
                 value={categoryFilter}
                 onChange={(e) => setCategoryFilter(e.target.value)}
-                className="velora-input"
+                className="velora-input h-8 text-xs"
               >
                 {categories.map((c) => (
                   <option key={c} value={c}>
-                    {c === 'ALL' ? `All Categories (${catalog.length})` : c}
+                    {c === 'ALL'
+                      ? `All Domains (${catalog.length})`
+                      : c === 'FAVORITES'
+                      ? `★ Favorites (${favorites.length})`
+                      : `${c} (${categoryCounts.get(c) || 0})`}
                   </option>
                 ))}
               </select>
             </div>
 
-            <div className="flex-1 overflow-y-auto mt-2 space-y-1 pr-1">
-              {filteredCatalog.map((r) => (
-                <button
-                  key={r.code}
-                  type="button"
-                  onClick={() => setSelectedCode(r.code)}
-                  className={`w-full text-left px-2.5 py-2 rounded-md text-xs transition-colors ${
-                    selectedCode === r.code
-                      ? 'bg-[#E6324B] text-white'
-                      : 'hover:bg-[var(--velora-rose-tint)] text-[var(--velora-ink)]'
-                  }`}
-                >
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold truncate">{r.name}</span>
-                    <span
-                      className={`font-mono text-[10px] shrink-0 ${
-                        selectedCode === r.code ? 'text-white/90' : 'text-[var(--velora-ink-muted)]'
+            {recentMetas.length > 0 && categoryFilter === 'ALL' && !reportSearch.trim() && (
+              <div className="py-2 border-b border-[var(--velora-border)]">
+                <div className="flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[var(--velora-ink-muted)] mb-1">
+                  <Clock className="w-3 h-3" />
+                  <span>Recent</span>
+                </div>
+                <div className="flex flex-wrap gap-1">
+                  {recentMetas.slice(0, 6).map((rm) => (
+                    <button
+                      key={rm.code}
+                      type="button"
+                      onClick={() => setSelectedCode(rm.code)}
+                      title={rm.name}
+                      className={`px-1.5 py-0.5 rounded text-[10px] font-mono border transition-colors ${
+                        selectedCode === rm.code
+                          ? 'bg-[#E6324B] text-white border-[#E6324B]'
+                          : 'bg-[var(--velora-surface-tint)] text-[var(--velora-ink-secondary)] border-[var(--velora-border)] hover:border-[var(--velora-coral)]'
                       }`}
                     >
-                      {r.code}
-                    </span>
-                  </div>
-                  <div
-                    className={`text-[10px] mt-0.5 truncate ${
-                      selectedCode === r.code ? 'text-white/80' : 'text-[var(--velora-ink-muted)]'
-                    }`}
-                  >
-                    {r.category}
-                  </div>
-                </button>
-              ))}
+                      {rm.code}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="flex-1 overflow-y-auto mt-2 space-y-1 pr-1">
+              {filteredCatalog.length === 0 ? (
+                <p className="text-[11px] text-[var(--velora-ink-muted)] py-6 text-center">
+                  No reports match your filter.
+                </p>
+              ) : (
+                filteredCatalog.map((r) => {
+                  const active = selectedCode === r.code;
+                  const starred = favorites.includes(r.code);
+                  return (
+                    <div
+                      key={r.code}
+                      className={`flex items-start gap-1 px-2 py-1.5 rounded-md text-xs transition-colors ${
+                        active
+                          ? 'bg-[#E6324B] text-white'
+                          : 'hover:bg-[var(--velora-rose-tint)] text-[var(--velora-ink)]'
+                      }`}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setSelectedCode(r.code)}
+                        className="flex-1 min-w-0 text-left"
+                      >
+                        <div className="flex items-center justify-between gap-1.5">
+                          <span className="font-semibold truncate leading-tight">{r.name}</span>
+                          <span
+                            className={`font-mono text-[10px] shrink-0 ${
+                              active ? 'text-white/90' : 'text-[var(--velora-ink-muted)]'
+                            }`}
+                          >
+                            {r.code}
+                          </span>
+                        </div>
+                        <div
+                          className={`text-[10px] mt-0.5 truncate ${
+                            active ? 'text-white/80' : 'text-[var(--velora-ink-muted)]'
+                          }`}
+                        >
+                          {r.category}
+                        </div>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          toggleFavorite(r.code);
+                        }}
+                        title={starred ? 'Remove from favorites' : 'Add to favorites'}
+                        className={`p-0.5 shrink-0 ${
+                          starred
+                            ? active
+                              ? 'text-yellow-200'
+                              : 'text-amber-500'
+                            : active
+                            ? 'text-white/60 hover:text-white'
+                            : 'text-[var(--velora-ink-muted)]/60 hover:text-amber-500'
+                        }`}
+                      >
+                        <Star className={`w-3 h-3 ${starred ? 'fill-current' : ''}`} />
+                      </button>
+                    </div>
+                  );
+                })
+              )}
             </div>
 
             {savedReports.length > 0 && (
-              <div className="mt-2.5 pt-2.5 border-t border-[var(--velora-border)]">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--velora-ink-muted)] mb-1.5">
-                  Saved Configurations
+              <div className="mt-2 pt-2 border-t border-[var(--velora-border)]">
+                <div className="text-[10px] font-bold uppercase tracking-wider text-[var(--velora-ink-muted)] mb-1">
+                  Saved Configurations ({savedReports.length})
                 </div>
                 <div className="space-y-1 max-h-28 overflow-y-auto">
                   {savedReports.map((s) => (
@@ -313,14 +517,28 @@ export function MisReportsStudio({ onNavigate }: { onNavigate?: (route: string) 
         </div>
 
         {/* Right Report Workspace */}
-        <div className="lg:col-span-9 space-y-4">
+        <div className="lg:col-span-9 space-y-3 min-w-0">
           {/* Active Report Header + Filters + Mode Switch */}
           <ERPFormSection
             stepNumber={1}
-            title={result?.meta.name || 'Loading Report...'}
-            subtitle={result?.meta.description}
+            title={activeMeta?.name || 'Loading Report...'}
+            subtitle={activeMeta?.description}
             tone="coral"
-            badge={<ErpBadge tone="ocean">{result?.meta.code || selectedCode} · {result?.meta.category || 'MIS'}</ErpBadge>}
+            badge={
+              <div className="flex items-center gap-1.5">
+                <ErpBadge tone="ocean">
+                  {activeMeta?.code || selectedCode} · {activeMeta?.category || 'Report'}
+                </ErpBadge>
+                <button
+                  type="button"
+                  onClick={() => toggleFavorite(selectedCode)}
+                  title={isFav ? 'Remove from favorites' : 'Pin report to favorites'}
+                  className="p-1 rounded hover:bg-[var(--velora-surface-tint)] no-print"
+                >
+                  <Star className={`w-3.5 h-3.5 ${isFav ? 'fill-amber-500 text-amber-500' : 'text-[var(--velora-ink-muted)]'}`} />
+                </button>
+              </div>
+            }
             rightSlot={
               <div className="flex items-center gap-1 p-0.5 rounded-md bg-[var(--velora-surface-tint)] border border-[var(--velora-border)] no-print">
                 <button
@@ -362,33 +580,54 @@ export function MisReportsStudio({ onNavigate }: { onNavigate?: (route: string) 
               </div>
             }
           >
-            <div className="flex flex-wrap items-end gap-3 no-print">
-              <div className="w-40">
+            <div className="flex flex-wrap items-end gap-2.5 no-print">
+              <div className="w-36">
                 <label className="velora-label">From Date</label>
                 <input
                   type="date"
                   value={startDate}
                   onChange={(e) => setStartDate(e.target.value)}
-                  className="velora-mono-input"
+                  className="velora-mono-input h-8 text-xs"
                 />
               </div>
-              <div className="w-40">
+              <div className="w-36">
                 <label className="velora-label">To Date</label>
                 <input
                   type="date"
                   value={endDate}
                   onChange={(e) => setEndDate(e.target.value)}
-                  className="velora-mono-input"
+                  className="velora-mono-input h-8 text-xs"
                 />
               </div>
               <button
                 type="button"
                 onClick={() => void runReport(selectedCode)}
-                className="velora-btn-primary h-[32px]"
+                className="velora-btn-primary h-8"
+                disabled={loading}
               >
                 <Play className="w-3.5 h-3.5" />
                 <span>Run Report</span>
               </button>
+              <div className="flex flex-wrap items-center gap-1 pb-0.5">
+                {(
+                  [
+                    ['all', 'All'],
+                    ['today', 'Today'],
+                    ['month', 'This Month'],
+                    ['quarter', 'Quarter'],
+                    ['fy', 'FY 26-27'],
+                  ] as const
+                ).map(([key, label]) => (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => applyPreset(key)}
+                    className="px-2 py-1 rounded text-[11px] font-medium border border-[var(--velora-border)] bg-[var(--velora-surface)] text-[var(--velora-ink-secondary)] hover:border-[var(--velora-coral)] hover:text-[var(--velora-coral)] transition-colors"
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
               {result && (
                 <span className="ml-auto text-[11px] font-mono tabular-nums text-[var(--velora-ink-muted)]">
                   {result.rows.length} row(s) · {formatDateIN(result.refreshedAt, true)}
@@ -396,6 +635,36 @@ export function MisReportsStudio({ onNavigate }: { onNavigate?: (route: string) 
               )}
             </div>
           </ERPFormSection>
+
+          {/* Error Banner (non-blocking) */}
+          {reportError && (
+            <div className="flex items-start gap-2 rounded-lg border border-red-300 bg-red-50 dark:bg-red-950/30 dark:border-red-800 px-3 py-2 text-xs text-red-700 dark:text-red-300">
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <div className="min-w-0">
+                <div className="font-semibold">Report execution failed for {selectedCode}</div>
+                <div className="mt-0.5 opacity-90">{reportError}</div>
+              </div>
+            </div>
+          )}
+
+          {/* Live Headline Totals Strip */}
+          {result && summaryMetrics.length > 0 && (
+            <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+              {summaryMetrics.map((m) => (
+                <div
+                  key={m.key}
+                  className="rounded-lg border border-[var(--velora-border)] bg-[var(--velora-surface)] px-3 py-2 min-w-0"
+                >
+                  <div className="text-[10px] font-semibold uppercase tracking-wide text-[var(--velora-ink-muted)] truncate">
+                    {m.label}
+                  </div>
+                  <div className="mt-0.5 text-sm font-bold font-mono tabular-nums text-[var(--velora-ink)] truncate">
+                    {m.value}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
 
           {/* Mode: Tabular */}
           {viewMode === 'table' && result && (
@@ -423,7 +692,7 @@ export function MisReportsStudio({ onNavigate }: { onNavigate?: (route: string) 
                   <select
                     value={pivotRowKey}
                     onChange={(e) => setPivotRowKey(e.target.value)}
-                    className="velora-input"
+                    className="velora-input h-8 text-xs"
                   >
                     {result.columns.map((c) => (
                       <option key={c.key} value={c.key}>
@@ -437,7 +706,7 @@ export function MisReportsStudio({ onNavigate }: { onNavigate?: (route: string) 
                   <select
                     value={pivotValKey}
                     onChange={(e) => setPivotValKey(e.target.value)}
-                    className="velora-input"
+                    className="velora-input h-8 text-xs"
                   >
                     {result.columns
                       .filter((c) => c.type === 'currency' || c.type === 'number' || c.type === 'percent')
@@ -485,7 +754,7 @@ export function MisReportsStudio({ onNavigate }: { onNavigate?: (route: string) 
           {viewMode === 'chart' && result && (
             <ERPFormSection
               stepNumber={2}
-              title="MIS Visual Chart Breakdown"
+              title="Visual Chart Breakdown"
               subtitle="Top 15 grouped dimensions"
               tone="ocean"
             >
@@ -495,7 +764,7 @@ export function MisReportsStudio({ onNavigate }: { onNavigate?: (route: string) 
                   <select
                     value={pivotRowKey}
                     onChange={(e) => setPivotRowKey(e.target.value)}
-                    className="velora-input"
+                    className="velora-input h-8 text-xs"
                   >
                     {result.columns.map((c) => (
                       <option key={c.key} value={c.key}>
@@ -509,7 +778,7 @@ export function MisReportsStudio({ onNavigate }: { onNavigate?: (route: string) 
                   <select
                     value={pivotValKey}
                     onChange={(e) => setPivotValKey(e.target.value)}
-                    className="velora-input"
+                    className="velora-input h-8 text-xs"
                   >
                     {result.columns
                       .filter((c) => c.type === 'currency' || c.type === 'number' || c.type === 'percent')
@@ -670,7 +939,7 @@ export function MisReportsStudio({ onNavigate }: { onNavigate?: (route: string) 
                   <input
                     type="text"
                     required
-                    placeholder="e.g. Weekly Bally Jute Mill Receivable Ageing"
+                    placeholder="e.g. Weekly Bally Jute Receivable Ageing"
                     value={saveName}
                     onChange={(e) => setSaveName(e.target.value)}
                     className="velora-input"
